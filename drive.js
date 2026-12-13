@@ -17,7 +17,8 @@ var FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 // ================= تسجيل الدخول =================
 var Auth = (function () {
-  var KEY = 'hc_token', SKEY = 'hc_state';
+  // hc_token2: الصلاحية اتغيرت من drive.file لـ drive، فالتوكن القديم مايتقبلش ويتطلب دخول جديد
+  var KEY = 'hc_token2', SKEY = 'hc_state';
   function cfg() { return window.HERITAGE_CONFIG || {}; }
   function redirectUri() { return location.origin + location.pathname.replace(/index\.html$/, ''); }
   function get() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
@@ -43,7 +44,8 @@ var Auth = (function () {
     localStorage.setItem(SKEY, st);
     var p = {
       client_id: cfg().clientId, redirect_uri: redirectUri(), response_type: 'token',
-      scope: 'https://www.googleapis.com/auth/drive.file', include_granted_scopes: 'true', state: st
+      // صلاحية الدرايف كاملة علشان الآب يشوف المشاريع اللي حساب تاني شاركها معاك
+      scope: 'https://www.googleapis.com/auth/drive', include_granted_scopes: 'true', state: st
     };
     if (silent) p.prompt = 'none';
     location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams(p).toString();
@@ -105,8 +107,11 @@ var DriveReal = (function () {
       return json('POST', API + '?fields=id', meta).then(function (r) { return r.id; });
     },
     findByProp: function (key) {
-      return list("appProperties has { key='" + key + "' and value='1' }", 'id,name,description,createdTime')
+      return list("appProperties has { key='" + key + "' and value='1' }", 'id,name,description,createdTime,ownedByMe')
         .then(function (fs) { return fs.sort(function (a, b) { return a.createdTime < b.createdTime ? 1 : -1; }); });
+    },
+    share: function (id, email) {
+      return json('POST', API + '/' + id + '/permissions?sendNotificationEmail=false&fields=id', { type: 'user', role: 'writer', emailAddress: email });
     },
     findFile: function (parent, name) {
       return list("'" + parent + "' in parents and name='" + esc(name) + "'").then(function (fs) { return fs[0] ? fs[0].id : null; });
@@ -142,7 +147,11 @@ var DriveMock = (function () {
     },
     findByProp: function (key) {
       return wait(Object.keys(db.files).map(function (k) { return db.files[k]; })
-        .filter(function (f) { return live(f) && f.appProperties && f.appProperties[key] === '1'; }).reverse());
+        .filter(function (f) { return live(f) && f.appProperties && f.appProperties[key] === '1'; })
+        .map(function (f) { return Object.assign({ ownedByMe: true }, f); }).reverse());
+    },
+    share: function (i, email) {
+      var f = db.files[i]; f.shared = (f.shared || []).concat(email); save(); return wait({ id: 'perm' });
     },
     findFile: function (parent, name) {
       var f = Object.keys(db.files).map(function (k) { return db.files[k]; }).filter(function (f) { return live(f) && f.name === name && f.parents.indexOf(parent) >= 0; })[0];
@@ -205,6 +214,9 @@ var SERVER = (function () {
   function rootFolder() {
     if (rootId) return Promise.resolve(rootId);
     return D.findByProp('hcRoot').then(function (fs) {
+      // لو فيه فولدر مشاريع متشارك معاك من حساب تاني، نشتغل عليه هو
+      var shared = fs.filter(function (f) { return f.ownedByMe === false; });
+      if (shared.length) return (rootId = shared[shared.length - 1].id);
       if (fs.length) return (rootId = fs[fs.length - 1].id);
       return D.createFolder(APP_ROOT_NAME, null, { appProperties: { hcRoot: '1' } }).then(function (id) { return (rootId = id); });
     });
@@ -238,7 +250,8 @@ var SERVER = (function () {
   /** يحمّل المشروع، يشتغل على نسخة، ويحفظ لو نجح. */
   function mutate(id, fn) {
     return serial(function () {
-      return loadProject(id).then(function (entry) {
+      // نقرا آخر نسخة من الدرايف قبل أي تعديل، علشان لو حد تاني من الفريق عدّل في نفس المشروع ما نمسحش شغله
+      return loadProject(id, true).then(function (entry) {
         var p = clone(entry.p);
         return Promise.resolve(fn(p)).then(function (result) {
           if (result && result.__noSave) return result.value;
@@ -496,6 +509,12 @@ var SERVER = (function () {
       });
     },
 
+    /** يشارك فولدر المشاريع كله مع إيميل تاني (صلاحية تعديل). */
+    shareRoot: function (email) {
+      email = String(email || '').trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return Promise.reject(new Error('الإيميل مش مظبوط'));
+      return rootFolder().then(function (id) { return D.share(id, email); }).then(function () { return email; });
+    },
     exportRegisterJson: function (id) {
       return loadProject(id).then(function (e) {
         return JSON.stringify({ building: e.p.building, rules: { count: 'building', zones: 'all', surface_number: false }, rows: e.p.rows }, null, 2);

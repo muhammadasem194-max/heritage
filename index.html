@@ -143,7 +143,16 @@ function renderHome() {
     h += '<div class="list-item" onclick="openProject(\'' + p.id + '\')"><div class="grow"><b>' + esc(p.name) + '</b><div class="muted">' +
       esc(p.site || '') + '</div></div><span class="chip code">' + esc(p.building) + '</span></div>';
   });
+  h += '<div class="card"><h3>👥 مشاركة مع الفريق</h3><div class="muted">اكتب إيميل حد من الفريق، فيشوف كل المشاريع ويعدّل فيها من الآب على حسابه. ' +
+    'لازم إيميله يكون متضاف في Google Cloud الأول.</div>' +
+    '<div class="row" style="margin-top:8px"><input id="shareEmail" class="grow" type="email" dir="ltr" placeholder="name@example.com">' +
+    '<button class="btn secondary" onclick="shareRoot()">شارك</button></div></div>';
   $('app').innerHTML = h;
+}
+function shareRoot() {
+  var em = $('shareEmail').value;
+  busy('بشارك فولدر المشاريع…');
+  api('shareRoot', em).then(function (e) { done(); toast('اتشارك مع ' + e, 4000); $('shareEmail').value = ''; }, fail);
 }
 
 // ================= مشروع جديد =================
