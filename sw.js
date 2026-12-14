@@ -1,9 +1,12 @@
 // Service worker: يخزّن ملفات الآب علشان يفتح بسرعة. البيانات نفسها دايمًا من الدرايف.
-var CACHE = 'heritage-v7';
+var CACHE = 'heritage-v8';
 var FILES = ['./', 'index.html', 'coding.js', 'drive.js', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'hero.jpg', 'logo.svg', 'logo-dark.svg'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+  // cache:'reload' = هات من السيرفر مش من كاش المتصفح، علشان كل الملفات تبقى من نفس النسخة
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
@@ -14,7 +17,8 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(function (r) {
+  // no-cache: نسأل السيرفر كل مرة (GitHub Pages بيخلي المتصفح يحتفظ بالملفات 10 دقايق، فكان index الجديد يتحمّل مع drive القديم)
+  e.respondWith(fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(function (r) {
     var copy = r.clone();
     caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
     return r;
