@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>التكويد المعماري</title>
+<title>التوثيق والتكويد الأثري</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -131,7 +131,7 @@
 <body>
 <header>
   <button id="backBtn" class="hide" onclick="goBack()">→ رجوع</button>
-  <h1 id="title">التكويد المعماري</h1>
+  <h1 id="title">التوثيق والتكويد الأثري</h1>
   <button id="outBtn" class="hide" onclick="signOut()">خروج</button>
 </header>
 <main id="app"></main>
@@ -150,7 +150,7 @@ function api(fn) {
 
 // mode: before (توثيق قبل الأعمال = التكويد) أو during (توثيق أثناء الأعمال)
 var S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null };
-var MODE_AR = { before: 'توثيق قبل الأعمال', during: 'توثيق أثناء الأعمال' };
+var MODE_AR = { before: 'التوثيق الفوتوغرافي قبل بدء الأعمال', during: 'التوثيق الفوتوغرافي أثناء الأعمال' };
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -170,7 +170,7 @@ var KIND_AR = { space: 'فراغ', zone: 'زون', WL: 'وجه حائط', D: 'ب
 // ================= التنقل =================
 function render() {
   $('backBtn').classList.toggle('hide', S.view === 'home');
-  if (S.view === 'home') { $('title').textContent = 'Egyrestorer'; renderHome(); }
+  if (S.view === 'home') { $('title').textContent = 'التوثيق والتكويد الأثري'; renderHome(); }
   else if (S.view === 'list') { $('title').textContent = MODE_AR[S.mode]; renderList(); }
   else if (S.view === 'new') { $('title').textContent = 'مشروع جديد'; renderNew(); }
   else if (S.view === 'project') { $('title').textContent = S.project.name; if (S.mode === 'during') renderDuring(); else renderProject(); }
@@ -189,13 +189,14 @@ function openProject(id, mode) {
   if (mode) S.mode = mode;
   busy('بفتح المشروع…');
   api('getProject', id).then(function (p) {
-    S.project = p; S.view = 'project'; S.tab = 'plans'; S.dtab = 'log'; S.level = p.levels[0] ? p.levels[0].code : null;
+    S.project = p; S.view = 'project'; S.tab = isAdmin() ? 'plans' : 'site'; S.dtab = 'log'; S.level = p.levels[0] ? p.levels[0].code : null;
     S.space = null; S.zone = ''; S.capture = null; W = null; done(); render();
   }).catch(fail);
 }
 
 // ================= الرئيسية =================
 var SITE_URL = 'https://www.egyrestorer.com';
+var NEW_PROJECT_NOTE = 'لإنشاء مشروع جديد يُرجى التواصل مع الإدارة لتجهيز هيكل المشروع. يمكنك فقط إضافة المشروع وتحديد الاسم وكود المشروع وعدد الأدوار.';
 function renderHome() {
   var nb = S.projects.length, nd = S.projects.filter(function (p) { return p.during; }).length;
   var h = '<div class="hero"><img class="hero-bg" src="hero.jpg" alt=""><div class="hero-in">' +
@@ -205,10 +206,10 @@ function renderHome() {
     '<a class="btn small hero-btn" href="' + SITE_URL + '" target="_blank" rel="noopener">زيارة الموقع ↗</a></div></div>';
   h += '<button class="btn block big" onclick="S.newPhase=null;S.view=\'new\';render()">+ مشروع جديد</button>';
   h += '<div class="phase-grid">' +
-    '<button class="phase" onclick="openList(\'before\')"><span class="ph-ic">📐</span><b>توثيق قبل الأعمال</b>' +
-    '<small>رفع المساقط والتكويد وتصوير الحالة الراهنة لكل عنصر.</small><span class="chip">' + nb + ' مشروع</span></button>' +
-    '<button class="phase during" onclick="openList(\'during\')"><span class="ph-ic">🏗</span><b>توثيق أثناء الأعمال</b>' +
-    '<small>توثيق التنفيذ ببند المقايسة والكود المعتمد، وتقارير متابعة أسبوعية وشهرية.</small><span class="chip">' + nd + ' مشروع</span></button></div>';
+    '<button class="phase" onclick="openList(\'before\')"><span class="ph-ic">📐</span><b>' + MODE_AR.before + '</b>' +
+    '<small>يُرجى الرجوع للإدارة قبل بداية أي مشروع جديد لتجهيز الأكواد الخاصة به — يُرجى التواصل مع المكتب الفني.</small><span class="chip">' + nb + ' مشروع</span></button>' +
+    '<button class="phase during" onclick="openList(\'during\')"><span class="ph-ic">🏗</span><b>' + MODE_AR.during + '</b>' +
+    '<small>التوثيق الفوتوغرافي للأعمال أثناء التنفيذ.</small><span class="chip">' + nd + ' مشروع</span></button></div>';
   h += '<div class="card"><h3>👥 مشاركة مع الفريق</h3><div class="muted">اكتب إيميل حد من الفريق، فيشوف كل المشاريع ويعدّل فيها من الآب على حسابه. ' +
     'لازم إيميله يكون متضاف في Google Cloud الأول.</div>' +
     '<div class="row" style="margin-top:8px"><input id="shareEmail" class="grow" type="email" dir="ltr" placeholder="name@example.com">' +
@@ -225,7 +226,7 @@ function renderList() {
   var during = S.mode === 'during';
   var list = during ? S.projects.filter(function (p) { return p.during; }) : S.projects;
   var h = '<div class="card"><div class="row"><div class="grow"><h2>' + MODE_AR[S.mode] + '</h2><div class="muted">' +
-    (during ? 'كل صورة بتتنسب لبند من المقايسة المعتمدة وللكود المعتمد، ومنها بتطلع تقارير المتابعة.' : 'كل مشروع له فولدر على Google Drive وسجل عناصر.') + '</div></div>' +
+    NEW_PROJECT_NOTE + '</div></div>' +
     '<button class="btn" onclick="S.newPhase=S.mode;S.view=\'new\';render()">+ مشروع جديد</button></div></div>';
   if (!list.length) h += '<div class="empty">' + (during
     ? 'مفيش مشاريع في مرحلة أثناء الأعمال لسه.<br>افتح مشروع من «توثيق قبل الأعمال» ودوس «🏗 نقل لمرحلة أثناء الأعمال»، أو اعمل مشروع جديد.'
@@ -297,13 +298,26 @@ function renderProject() {
     '<div style="margin-top:10px">' + (p.during
       ? '<button class="btn block" onclick="S.mode=\'during\';render()">🏗 فتح التوثيق أثناء الأعمال ←</button>'
       : '<button class="btn ghost block" onclick="enableDuring()">🏗 نقل المشروع لمرحلة أثناء الأعمال</button>') + '</div></div>';
-  h += '<div class="tabs">' + [['plans', 'المساقط'], ['site', 'الموقع والتصوير'], ['register', 'سجل العناصر']].map(function (t) {
-    return '<button class="' + (S.tab === t[0] ? 'on' : '') + '" onclick="S.tab=\'' + t[0] + '\';render()">' + t[1] + '</button>';
+  if (S.tab === 'plans' && !isAdmin()) S.tab = 'site';
+  h += '<div class="tabs">' + [['plans', (isAdmin() ? '' : '🔒 ') + 'المساقط'], ['site', 'الموقع والتصوير'], ['register', 'سجل العناصر']].map(function (t) {
+    return '<button class="' + (S.tab === t[0] ? 'on' : '') + '" onclick="goTab(\'' + t[0] + '\')">' + t[1] + '</button>';
   }).join('') + '</div><div id="tab"></div>';
   $('app').innerHTML = h;
   if (S.tab === 'plans') renderPlans();
   else if (S.tab === 'site') renderSite();
   else renderRegister();
+}
+
+// تبويب المساقط (التكويد والاستيراد) مقفول بكود الإدارة — بيفضل مفتوح لحد ما الآب يتقفل
+function isAdmin() { return sessionStorage.getItem('hc_admin') === '1'; }
+function goTab(t) {
+  if (t === 'plans' && !isAdmin()) {
+    var pin = prompt('تبويب المساقط للإدارة والمكتب الفني.\nاكتب كود الإدارة (4 أرقام):');
+    if (pin === null) return;
+    if (String(pin).trim() !== String((window.HERITAGE_CONFIG || {}).adminPin || '')) return alert('الكود غلط');
+    sessionStorage.setItem('hc_admin', '1');
+  }
+  S.tab = t; render();
 }
 
 function levelSelect(onchange) {
@@ -530,7 +544,8 @@ function renderSpacePanel() {
       (r.label ? ' <b>' + esc(r.label) + '</b>' : '') +
       ' <span class="muted">' + KIND_AR[r.kind] + (r.orientation ? ' — ' + esc(r.orientation) : '') + (r.description ? ' — ' + esc(r.description) : '') + '</span>' +
       (r.pending ? '<div><span class="chip warn">⚠ ' + esc(r.pending) + '</span></div>' : '') +
-      (n ? '<div class="muted">' + (r.folderUrl ? '<a target="_blank" href="' + r.folderUrl + '">' + n + ' صورة على الدرايف</a>' : n + ' صورة') + '</div>' : '') + '</div>' +
+      (n ? '<div class="muted">' + (r.folderUrl ? '<a target="_blank" href="' + r.folderUrl + '">' + n + ' صورة على الدرايف</a>' : n + ' صورة') + '</div>' : '') +
+      ((r.kind === 'D' || r.kind === 'W') ? leavesHtml(r) : '') + '</div>' +
       '<label class="btn small" style="margin:0" title="كاميرا">📷<input type="file" accept="image/*" capture="environment" class="hide" onchange="addPhotosTo(\'' + r.id + '\', this)"></label>' +
       '<label class="btn ghost small" style="margin:0" title="من المعرض">🖼<input type="file" accept="image/*" multiple class="hide" onchange="addPhotosTo(\'' + r.id + '\', this)"></label>' +
       (r.pending && r.kind === 'D' ? '<button class="btn ghost small" onclick="resolvePending(\'' + r.id + '\')">حسم</button>' : '') + '</div>';
@@ -538,6 +553,34 @@ function renderSpacePanel() {
   h += '</div>';
   h += renderCapture();
   return h;
+}
+
+// ---------- الضلف (للأبواب والشبابيك) ----------
+var LEAVES_EDIT = null;
+function leavesText(r) {
+  var m = +r.leaves_moving || 0, f = +r.leaves_fixed || 0;
+  if (!m && !f) return '';
+  var n = m + f;
+  return (n === 1 ? 'ضلفة واحدة' : n === 2 ? 'ضلفتين' : n + ' ضلف') + (m ? ' · ' + m + ' متحركة' : '') + (f ? ' · ' + f + ' ثابتة' : '');
+}
+function leavesHtml(r) {
+  if (LEAVES_EDIT === r.id) {
+    return '<div class="row" style="margin-top:6px"><span class="muted">الضلف:</span>' +
+      '<input id="lv_m" type="number" min="0" max="20" inputmode="numeric" style="width:70px" value="' + (r.leaves_moving || '') + '" placeholder="0"><span class="muted">متحركة</span>' +
+      '<input id="lv_f" type="number" min="0" max="20" inputmode="numeric" style="width:70px" value="' + (r.leaves_fixed || '') + '" placeholder="0"><span class="muted">ثابتة</span>' +
+      '<button class="btn small" onclick="saveLeaves(\'' + r.id + '\')">حفظ</button><button class="btn ghost small" onclick="LEAVES_EDIT=null;keepScroll(render)">إلغاء</button></div>';
+  }
+  var t = leavesText(r);
+  return '<div style="margin-top:4px"><span class="chip tog' + (t ? ' sel' : '') + '" onclick="LEAVES_EDIT=\'' + r.id + '\';keepScroll(render)">🚪 ' + (t || 'إضافة عدد الضلف') + ' ✎</span></div>';
+}
+function keepScroll(fn) { var y = window.scrollY; fn(); window.scrollTo(0, y); }
+function saveLeaves(rowId) {
+  var m = $('lv_m').value === '' ? 0 : +$('lv_m').value, f = $('lv_f').value === '' ? 0 : +$('lv_f').value;
+  if (isNaN(m) || isNaN(f) || m < 0 || f < 0 || m % 1 || f % 1) return alert('اكتب أرقام صحيحة');
+  busy('بحفظ عدد الضلف…');
+  api('setLeaves', S.project.id, rowId, { moving: m, fixed: f }).then(function (p) {
+    S.project = p; LEAVES_EDIT = null; done(); toast('✔ اتحفظ'); keepScroll(render);
+  }).catch(fail);
 }
 
 function renderCapture() {
@@ -739,7 +782,7 @@ function renderRegister() {
     '<button class="btn secondary small" onclick="downloadCsv()">CSV ⬇</button><button class="btn secondary small" onclick="downloadJson()">JSON ⬇</button></div></div>';
   h += '<div class="table-wrap"><table><tr><th>الكود</th><th>الفئة</th><th>الفراغ</th><th>الوصف</th><th>📷</th></tr>' + rows.map(function (r) {
     return '<tr' + (r.kind === 'space' ? ' style="background:#faf5ec"' : '') + '><td class="code">' + esc(r.code || '—') + '</td><td>' + KIND_AR[r.kind] + '</td><td class="code">' + esc(r.space || '') + '</td><td>' +
-      esc(r.kind === 'space' ? r.usage : [r.orientation, r.description].filter(Boolean).join(' — ')) + (r.pending ? ' <span class="chip warn">⚠ ' + esc(r.pending) + '</span>' : '') + '</td><td>' +
+      esc(r.kind === 'space' ? r.usage : [r.orientation, r.description, leavesText(r)].filter(Boolean).join(' — ')) + (r.pending ? ' <span class="chip warn">⚠ ' + esc(r.pending) + '</span>' : '') + '</td><td>' +
       (r.folderUrl ? '<a target="_blank" href="' + r.folderUrl + '">' + (r.photos || []).length + '</a>' : ((r.photos || []).length || '')) + '</td></tr>';
   }).join('') + '</table></div>';
   if (S.tab === 'register') $('tab').innerHTML = h;
@@ -751,7 +794,7 @@ function download(name, text, type) {
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }
 function downloadCsv() {
-  var cols = ['code', 'kind', 'space', 'zone', 'type', 'serial', 'number', 'orientation', 'usage', 'description', 'material', 'condition', 'opens_into', 'adjacent', 'pending', 'id'];
+  var cols = ['code', 'kind', 'space', 'zone', 'type', 'serial', 'number', 'orientation', 'usage', 'description', 'material', 'condition', 'opens_into', 'adjacent', 'leaves', 'leaves_moving', 'leaves_fixed', 'pending', 'id'];
   var lines = [cols.join(',')].concat(S.project.rows.map(function (r) {
     return cols.map(function (c) { var v = r[c] == null ? '' : String(r[c]); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',');
   }));
@@ -1173,9 +1216,9 @@ function signOut() {
   Auth.clear(); S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null }; W = null; showSignIn();
 }
 function showSignIn(err) {
-  $('backBtn').classList.add('hide'); $('outBtn').classList.add('hide'); $('title').textContent = 'التكويد المعماري';
+  $('backBtn').classList.add('hide'); $('outBtn').classList.add('hide'); $('title').textContent = 'التوثيق والتكويد الأثري';
   $('app').innerHTML = '<div class="card" style="text-align:center;padding:28px 18px"><img src="icon-192.png" width="84" height="84" style="border-radius:20px"><h2 style="margin-top:14px">أهلًا بيك</h2>' +
-    '<div class="muted">الآب بيحفظ المشاريع والصور على Google Drive بتاعك. سجّل دخول بحساب جوجل مرة واحدة.</div>' +
+    '<div class="muted">المنصة الذكية لشركة المرمم المصري لتوثيق المباني التراثية طبقًا لنظام التوثيق والتكويد المعتمد.</div>' +
     (err ? '<div class="alert err">' + esc(err) + '</div>' : '') +
     '<button class="btn block" style="margin-top:16px" onclick="Auth.signIn()">تسجيل الدخول بجوجل</button></div>';
 }

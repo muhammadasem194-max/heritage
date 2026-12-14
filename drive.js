@@ -356,7 +356,8 @@ var SERVER = (function () {
     ['code', 'الكود'], ['label', 'المرجع'], ['kind', 'الفئة'], ['level', 'الدور'], ['space', 'الفراغ'], ['zone', 'الزون'],
     ['type', 'النوع'], ['serial', 'رقم النسخة'], ['number', 'الرقم'], ['orientation', 'الاتجاه'],
     ['usage', 'الاستخدام'], ['description', 'الوصف'], ['material', 'الخامة'], ['condition', 'الحالة'],
-    ['opens_into', 'يفتح داخل'], ['adjacent', 'المجاور'], ['pending', 'معلّق'], ['photosCount', 'عدد الصور'],
+    ['opens_into', 'يفتح داخل'], ['adjacent', 'المجاور'],
+    ['leaves', 'عدد الضلف'], ['leaves_moving', 'ضلف متحركة'], ['leaves_fixed', 'ضلف ثابتة'], ['pending', 'معلّق'], ['photosCount', 'عدد الصور'],
     ['folderUrl', 'فولدر الصور'], ['updated', 'آخر تحديث']
   ];
   function registerCsv(p) {
@@ -524,6 +525,19 @@ var SERVER = (function () {
         row.sources = (row.sources || []).concat(fileIds.map(function (f) { return 'photo:' + f; }));
         row.updated = new Date().toISOString();
         return movePhotos(p, row, fileIds).then(function () { return { row: row, project: clientView(p) }; });
+      });
+    },
+
+    /** عدد الضلف المتحركة والثابتة للباب أو الشباك. */
+    setLeaves: function (id, rowId, lv) {
+      return mutate(id, function (p) {
+        var row = p.rows.filter(function (r) { return r.id === rowId; })[0];
+        if (!row) throw new Error('العنصر مش موجود');
+        if (row.kind !== 'D' && row.kind !== 'W') throw new Error('الضلف للأبواب والشبابيك بس');
+        row.leaves_moving = +lv.moving || 0; row.leaves_fixed = +lv.fixed || 0;
+        row.leaves = row.leaves_moving + row.leaves_fixed;
+        row.updated = new Date().toISOString();
+        return clientView(p);
       });
     },
 
