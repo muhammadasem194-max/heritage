@@ -72,6 +72,60 @@
   #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 12px; display: none; z-index: 60; max-width: 90vw; }
   .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
   .hide { display: none !important; }
+  /* الرئيسية */
+  .hero { position: relative; border-radius: 18px; overflow: hidden; margin-bottom: 12px; min-height: 250px; display: flex; align-items: flex-end; background: #1b1512; }
+  .hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,14,10,.15) 0%, rgba(20,14,10,.85) 75%); }
+  .hero-in { position: relative; z-index: 1; padding: 18px; color: #fff; width: 100%; }
+  .hero-logo { width: 76px; height: auto; display: block; margin-bottom: 8px; }
+  .hero-tag { font-size: 12px; opacity: .85; }
+  .hero h2 { font-size: 17px; line-height: 1.6; margin: 4px 0 12px; font-weight: 700; }
+  .hero-btn { background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.45); backdrop-filter: blur(4px); }
+  .btn.big { padding: 14px; font-size: 16px; margin-bottom: 12px; }
+  .phase-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .phase { text-align: right; border: 1px solid var(--line); background: var(--card); border-radius: 16px; padding: 14px; cursor: pointer; font: inherit; color: var(--ink); display: flex; flex-direction: column; gap: 4px; }
+  .phase:hover { border-color: var(--accent-2); }
+  .phase .ph-ic { font-size: 26px; }
+  .phase b { font-size: 15px; }
+  .phase small { color: var(--muted); font-size: 12px; line-height: 1.5; flex: 1; }
+  .phase .chip { align-self: flex-start; }
+  .phase.during { border-color: #d9b48f; background: #fbf3ea; }
+  @media (max-width: 420px) { .phase-grid { grid-template-columns: 1fr; } }
+  /* أثناء الأعمال */
+  .pick { border: 1px solid var(--line); border-radius: 12px; max-height: 240px; overflow: auto; background: #fff; }
+  .pick div { padding: 8px 10px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+  .pick div:hover { background: #faf5ec; }
+  .chip.on { background: var(--accent); color: #fff; }
+  .chip.sel { background: #f7ebe0; border: 1px solid var(--accent-2); }
+  .tog { cursor: pointer; border: 1px solid var(--line); background: #fff; font: inherit; }
+  .entry { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 8px; background: #fff; }
+  .entry .thumbs img { width: 70px; height: 70px; background: #efe6d6; }
+  .stage-before { background: #e8eef7 !important; color: #2c4f7c; }
+  .stage-during { background: var(--warn-bg) !important; color: #7a5410; }
+  .stage-after { background: #e4f1e6 !important; color: var(--ok); }
+  .rep { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .rep h1 { font-size: 20px; margin: 0; }
+  .rep h2 { font-size: 16px; border-bottom: 2px solid var(--accent); padding-bottom: 4px; margin: 18px 0 8px; }
+  .rep h3 { font-size: 14px; margin: 14px 0 6px; background: #faf5ec; padding: 6px 8px; border-radius: 8px; }
+  .rep-head { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+  .rep-head img { width: 64px; }
+  .rep-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  .rep-stats div { background: #faf5ec; border-radius: 10px; padding: 8px; text-align: center; }
+  .rep-stats b { display: block; font-size: 20px; color: var(--accent); }
+  .rep-entry { border-right: 3px solid var(--accent-2); padding: 4px 10px; margin: 8px 0; break-inside: avoid; }
+  .rep-photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+  .rep-photos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 6px; background: #efe6d6; }
+  .rep table { font-size: 12px; }
+  .rep th { position: static; }
+  @media print {
+    @page { size: A4; margin: 12mm; }
+    body { background: #fff; font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    header, .no-print, #toast, #overlay { display: none !important; }
+    main { max-width: none; padding: 0; }
+    .rep { border: 0; padding: 0; }
+    .rep h2 { break-after: avoid; }
+    .rep-photos { grid-template-columns: repeat(4, 1fr); }
+  }
 </style>
 </head>
 <body>
@@ -94,7 +148,9 @@ function api(fn) {
   return Promise.resolve().then(function () { return SERVER[fn].apply(null, args); });
 }
 
-var S = { view: 'home', tab: 'plans', projects: [], project: null, level: null, space: null, zone: '', capture: null };
+// mode: before (توثيق قبل الأعمال = التكويد) أو during (توثيق أثناء الأعمال)
+var S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null };
+var MODE_AR = { before: 'توثيق قبل الأعمال', during: 'توثيق أثناء الأعمال' };
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -114,35 +170,45 @@ var KIND_AR = { space: 'فراغ', zone: 'زون', WL: 'وجه حائط', D: 'ب
 // ================= التنقل =================
 function render() {
   $('backBtn').classList.toggle('hide', S.view === 'home');
-  if (S.view === 'home') { $('title').textContent = 'التكويد المعماري'; renderHome(); }
+  if (S.view === 'home') { $('title').textContent = 'Egyrestorer'; renderHome(); }
+  else if (S.view === 'list') { $('title').textContent = MODE_AR[S.mode]; renderList(); }
   else if (S.view === 'new') { $('title').textContent = 'مشروع جديد'; renderNew(); }
-  else if (S.view === 'project') { $('title').textContent = S.project.name; renderProject(); }
+  else if (S.view === 'project') { $('title').textContent = S.project.name; if (S.mode === 'during') renderDuring(); else renderProject(); }
   window.scrollTo(0, 0);
 }
 function goBack() {
-  if (S.view === 'project' || S.view === 'new') { S.view = 'home'; S.project = null; loadProjects(); }
+  if (S.view === 'project') { S.view = 'list'; S.project = null; W = null; loadProjects(); }
+  else if (S.view === 'new' || S.view === 'list') { S.view = 'home'; render(); }
 }
+function openList(mode) { S.mode = mode; S.view = 'list'; render(); }
 function loadProjects() {
   busy();
   api('listProjects').then(function (list) { S.projects = list; done(); render(); }).catch(fail);
 }
-function openProject(id) {
+function openProject(id, mode) {
+  if (mode) S.mode = mode;
   busy('بفتح المشروع…');
   api('getProject', id).then(function (p) {
-    S.project = p; S.view = 'project'; S.tab = 'plans'; S.level = p.levels[0] ? p.levels[0].code : null;
-    S.space = null; S.zone = ''; S.capture = null; done(); render();
+    S.project = p; S.view = 'project'; S.tab = 'plans'; S.dtab = 'log'; S.level = p.levels[0] ? p.levels[0].code : null;
+    S.space = null; S.zone = ''; S.capture = null; W = null; done(); render();
   }).catch(fail);
 }
 
 // ================= الرئيسية =================
+var SITE_URL = 'https://www.egyrestorer.com';
 function renderHome() {
-  var h = '<div class="card"><div class="row"><div class="grow"><h2>المشاريع</h2><div class="muted">كل مشروع له فولدر على Google Drive وسجل عناصر.</div></div>' +
-    '<button class="btn" onclick="S.view=\'new\';render()">+ مشروع جديد</button></div></div>';
-  if (!S.projects.length) h += '<div class="empty">لسه مفيش مشاريع. ابدأ بمشروع جديد وارفع المساقط.</div>';
-  S.projects.forEach(function (p) {
-    h += '<div class="list-item" onclick="openProject(\'' + p.id + '\')"><div class="grow"><b>' + esc(p.name) + '</b><div class="muted">' +
-      esc(p.site || '') + '</div></div><span class="chip code">' + esc(p.building) + '</span></div>';
-  });
+  var nb = S.projects.length, nd = S.projects.filter(function (p) { return p.during; }).length;
+  var h = '<div class="hero"><img class="hero-bg" src="hero.jpg" alt=""><div class="hero-in">' +
+    '<img class="hero-logo" src="logo.svg" alt="Egyrestorer">' +
+    '<div class="hero-tag">المرمم المصري — الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر</div>' +
+    '<h2>خبراء ترميم وصيانة التراث المعماري والحفاظ على المباني الأثرية</h2>' +
+    '<a class="btn small hero-btn" href="' + SITE_URL + '" target="_blank" rel="noopener">زيارة الموقع ↗</a></div></div>';
+  h += '<button class="btn block big" onclick="S.newPhase=null;S.view=\'new\';render()">+ مشروع جديد</button>';
+  h += '<div class="phase-grid">' +
+    '<button class="phase" onclick="openList(\'before\')"><span class="ph-ic">📐</span><b>توثيق قبل الأعمال</b>' +
+    '<small>رفع المساقط والتكويد وتصوير الحالة الراهنة لكل عنصر.</small><span class="chip">' + nb + ' مشروع</span></button>' +
+    '<button class="phase during" onclick="openList(\'during\')"><span class="ph-ic">🏗</span><b>توثيق أثناء الأعمال</b>' +
+    '<small>توثيق التنفيذ ببند المقايسة والكود المعتمد، وتقارير متابعة أسبوعية وشهرية.</small><span class="chip">' + nd + ' مشروع</span></button></div>';
   h += '<div class="card"><h3>👥 مشاركة مع الفريق</h3><div class="muted">اكتب إيميل حد من الفريق، فيشوف كل المشاريع ويعدّل فيها من الآب على حسابه. ' +
     'لازم إيميله يكون متضاف في Google Cloud الأول.</div>' +
     '<div class="row" style="margin-top:8px"><input id="shareEmail" class="grow" type="email" dir="ltr" placeholder="name@example.com">' +
@@ -155,6 +221,23 @@ function shareRoot() {
   api('shareRoot', em).then(function (e) { done(); toast('اتشارك مع ' + e, 4000); $('shareEmail').value = ''; }, fail);
 }
 
+function renderList() {
+  var during = S.mode === 'during';
+  var list = during ? S.projects.filter(function (p) { return p.during; }) : S.projects;
+  var h = '<div class="card"><div class="row"><div class="grow"><h2>' + MODE_AR[S.mode] + '</h2><div class="muted">' +
+    (during ? 'كل صورة بتتنسب لبند من المقايسة المعتمدة وللكود المعتمد، ومنها بتطلع تقارير المتابعة.' : 'كل مشروع له فولدر على Google Drive وسجل عناصر.') + '</div></div>' +
+    '<button class="btn" onclick="S.newPhase=S.mode;S.view=\'new\';render()">+ مشروع جديد</button></div></div>';
+  if (!list.length) h += '<div class="empty">' + (during
+    ? 'مفيش مشاريع في مرحلة أثناء الأعمال لسه.<br>افتح مشروع من «توثيق قبل الأعمال» ودوس «🏗 نقل لمرحلة أثناء الأعمال»، أو اعمل مشروع جديد.'
+    : 'لسه مفيش مشاريع. ابدأ بمشروع جديد وارفع المساقط.') + '</div>';
+  list.forEach(function (p) {
+    h += '<div class="list-item" onclick="openProject(\'' + p.id + '\')"><div class="grow"><b>' + esc(p.name) + '</b><div class="muted">' +
+      esc(p.site || '') + '</div></div>' + (!during && p.during ? '<span class="chip stage-during">🏗 أثناء الأعمال</span>' : '') +
+      '<span class="chip code">' + esc(p.building) + '</span></div>';
+  });
+  $('app').innerHTML = h;
+}
+
 // ================= مشروع جديد =================
 var newLevels = [{ code: 'GF', name: 'الدور الأرضي' }];
 function renderNew() {
@@ -164,6 +247,10 @@ function renderNew() {
     '<label>كود المبنى (بيتكتب في السجل فقط، مش في كود العنصر)</label><input id="np_building" value="B01" dir="ltr">' +
     '<h3>الأدوار</h3><div class="muted">رمز الدور بالإنجليزي: GF للأرضي، FF للأول، SF للتاني، B1 للبدروم… حسب نظام المشروع.</div><div id="np_levels"></div>' +
     '<button class="btn ghost small" onclick="newLevels.push({code:\'\',name:\'\'});drawLevels()">+ دور</button>' +
+    '<h3>المرحلة</h3><div class="row">' + ['before', 'during'].map(function (m) {
+      var ph = S.newPhase || 'before';
+      return '<button class="btn small ' + (ph === m ? '' : 'ghost') + '" onclick="S.newPhase=\'' + m + '\';keepNewForm()">' + (m === 'before' ? '📐 ' : '🏗 ') + MODE_AR[m] + '</button>';
+    }).join('') + '</div><div class="muted">مشروع «أثناء الأعمال» برضه بيستخدم نفس التكويد: استورده من «قبل الأعمال» ← المساقط.</div>' +
     '<div style="margin-top:14px"><button class="btn block" onclick="submitNew()">إنشاء المشروع والفولدرات</button></div></div>';
   $('app').innerHTML = h;
   drawLevels();
@@ -175,12 +262,22 @@ function drawLevels() {
       (newLevels.length > 1 ? '<button class="btn ghost small" onclick="newLevels.splice(' + i + ',1);drawLevels()">✕</button>' : '') + '</div>';
   }).join('');
 }
+function keepNewForm() {
+  var v = { n: $('np_name').value, s: $('np_site').value, b: $('np_building').value };
+  renderNew(); $('np_name').value = v.n; $('np_site').value = v.s; $('np_building').value = v.b;
+}
 function submitNew() {
   var name = $('np_name').value.trim();
   if (!name) return alert('اكتب اسم المشروع');
+  var phase = S.newPhase || 'before';
   busy('بعمل فولدر المشروع على الدرايف…');
   api('createProject', { name: name, site: $('np_site').value.trim(), building: $('np_building').value.trim(), levels: newLevels.filter(function (l) { return l.code; }) })
-    .then(function (p) { done(); newLevels = [{ code: 'GF', name: 'الدور الأرضي' }]; S.projects.unshift({ id: p.id, name: p.name, building: p.building, site: p.site }); openProject(p.id); })
+    .then(function (p) {
+      if (phase !== 'during') return p;
+      busy('بجهّز فولدر التوثيق أثناء الأعمال…');
+      return api('enableDuring', p.id);
+    })
+    .then(function (p) { done(); newLevels = [{ code: 'GF', name: 'الدور الأرضي' }]; S.projects.unshift({ id: p.id, name: p.name, building: p.building, site: p.site, during: !!p.during }); openProject(p.id, phase); })
     .catch(fail);
 }
 
@@ -196,7 +293,10 @@ function renderProject() {
   var h = '<div class="card"><div class="row"><div class="grow"><b>' + esc(p.name) + '</b> <span class="chip code">' + esc(p.building) + '</span>' +
     '<div class="muted">' + counts.spaces + ' فراغ · ' + counts.elements + ' عنصر · ' + counts.photos + ' صورة' + (counts.pending ? ' · <span style="color:var(--warn)">' + counts.pending + ' معلّق</span>' : '') + '</div></div>' +
     '<a class="btn secondary small" target="_blank" href="' + p.folderUrl + '">فولدر الدرايف</a>' +
-    (p.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + p.sheetUrl + '">السجل</a>' : '') + '</div></div>';
+    (p.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + p.sheetUrl + '">السجل</a>' : '') + '</div>' +
+    '<div style="margin-top:10px">' + (p.during
+      ? '<button class="btn block" onclick="S.mode=\'during\';render()">🏗 فتح التوثيق أثناء الأعمال ←</button>'
+      : '<button class="btn ghost block" onclick="enableDuring()">🏗 نقل المشروع لمرحلة أثناء الأعمال</button>') + '</div></div>';
   h += '<div class="tabs">' + [['plans', 'المساقط'], ['site', 'الموقع والتصوير'], ['register', 'سجل العناصر']].map(function (t) {
     return '<button class="' + (S.tab === t[0] ? 'on' : '') + '" onclick="S.tab=\'' + t[0] + '\';render()">' + t[1] + '</button>';
   }).join('') + '</div><div id="tab"></div>';
@@ -661,14 +761,416 @@ function downloadJson() {
   download('register_' + S.project.building + '.json', JSON.stringify({ building: S.project.building, rules: { count: 'building', zones: 'all', surface_number: false }, rows: S.project.rows }, null, 2), 'application/json');
 }
 
+// ================= توثيق أثناء الأعمال =================
+var STAGES = [['before', 'قبل التنفيذ'], ['during', 'أثناء التنفيذ'], ['after', 'بعد التنفيذ']];
+var STAGE_LABEL = { before: 'قبل التنفيذ', during: 'أثناء التنفيذ', after: 'بعد التنفيذ' };
+var W = null;          // مسودة التوثيق الحالي
+var LOG_LIMIT = 30;
+function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2); }
+function today() { return ymd(new Date()); }
+function addDays(s, n) { var d = new Date(s + 'T00:00'); d.setDate(d.getDate() + n); return ymd(d); }
+function fmtDate(s) { try { return new Date(s + 'T00:00').toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return s; } }
+function newWork() { return { date: today(), boq: '', q: '', codes: [], stage: 'during', percent: '', note: '', photos: [], level: S.level, space: null }; }
+function rr() { var y = window.scrollY; renderDuring(); window.scrollTo(0, y); }
+function boqItem(no) { return ((S.project.during && S.project.during.boq) || []).filter(function (b) { return !b.section && b.no === no; })[0]; }
+function boqItems() { return S.project.during.boq.filter(function (b) { return !b.section; }); }
+function rowByCode(c) { return S.project.rows.filter(function (r) { return r.code === c; })[0]; }
+
+function enableDuring() {
+  if (!confirm('نقل المشروع لمرحلة أثناء الأعمال؟\nالتكويد والصور الحالية هيفضلوا زي ما هما، وهيتعمل فولدر للتوثيق وسجل أعمال.')) return;
+  busy('بجهّز فولدر التوثيق أثناء الأعمال…');
+  api('enableDuring', S.project.id).then(function (p) {
+    S.project = p; S.mode = 'during'; S.dtab = 'boq'; done();
+    var li = S.projects.filter(function (x) { return x.id === p.id; })[0]; if (li) li.during = true;
+    toast('✔ المشروع بقى في مرحلة أثناء الأعمال — ارفع المقايسة المعتمدة', 4500); render();
+  }).catch(fail);
+}
+
+function renderDuring() {
+  var p = S.project, d = p.during;
+  if (!d) {
+    $('app').innerHTML = '<div class="card"><h2>' + esc(p.name) + '</h2><div class="muted">المشروع ده لسه في مرحلة قبل الأعمال.</div>' +
+      '<button class="btn block" style="margin-top:10px" onclick="enableDuring()">🏗 نقل المشروع لمرحلة أثناء الأعمال</button>' +
+      '<button class="btn ghost block" style="margin-top:8px" onclick="S.mode=\'before\';render()">📐 فتح التكويد (قبل الأعمال)</button></div>';
+    return;
+  }
+  var nPh = 0; d.entries.forEach(function (e) { nPh += e.photos.length; });
+  var h = '<div class="card no-print"><div class="row"><div class="grow"><b>' + esc(p.name) + '</b> <span class="chip stage-during">🏗 أثناء الأعمال</span>' +
+    '<div class="muted">' + boqItems().length + ' بند في المقايسة · ' + d.entries.length + ' توثيق · ' + nPh + ' صورة</div></div>' +
+    '<a class="btn secondary small" target="_blank" href="' + d.folderUrl + '">فولدر التوثيق</a>' +
+    (d.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + d.sheetUrl + '">سجل الأعمال</a>' : '') +
+    '<button class="btn ghost small" onclick="S.mode=\'before\';render()">📐 التكويد</button></div></div>';
+  h += '<div class="tabs no-print">' + [['log', '📷 التوثيق'], ['boq', 'المقايسة'], ['report', 'التقارير']].map(function (t) {
+    return '<button class="' + (S.dtab === t[0] ? 'on' : '') + '" onclick="S.dtab=\'' + t[0] + '\';render()">' + t[1] + '</button>';
+  }).join('') + '</div><div id="tab"></div>';
+  $('app').innerHTML = h;
+  if (S.dtab === 'boq') renderBoq();
+  else if (S.dtab === 'report') renderReportTab();
+  else renderWorkLog();
+}
+
+// ---------- التوثيق ----------
+function renderWorkLog() {
+  var h = '';
+  if (!boqItems().length) {
+    h += '<div class="alert warn">ارفع المقايسة المعتمدة الأول، علشان كل صورة تتنسب لبند منها. ' +
+      '<button class="btn small" onclick="S.dtab=\'boq\';render()">فتح المقايسة</button></div>';
+  } else {
+    W = W || newWork();
+    h += renderWorkForm();
+  }
+  h += renderEntries();
+  $('tab').innerHTML = h;
+  drawBoqPick(); loadImages();
+}
+
+function renderWorkForm() {
+  var h = '<div class="card"><h2>📷 توثيق جديد</h2>';
+  h += '<div class="thumbs">' + W.photos.map(function (ph, i) {
+    return '<span style="position:relative;display:inline-block"><img src="' + ph.preview + '"><button class="btn ghost small" style="position:absolute;top:3px;left:3px;padding:0 7px;background:#fff" onclick="W.photos.splice(' + i + ',1);rr()">✕</button></span>';
+  }).join('') + '</div>';
+  h += '<div class="row"><label class="btn" style="margin:0">📷 كاميرا<input type="file" accept="image/*" capture="environment" class="hide" onchange="pickWorkPhotos(this)"></label>' +
+    '<label class="btn ghost" style="margin:0">🖼 من المعرض<input type="file" accept="image/*" multiple class="hide" onchange="pickWorkPhotos(this)"></label>' +
+    '<span class="muted">' + (W.photos.length ? W.photos.length + ' صورة' : 'صوّر الشغل') + '</span></div>';
+
+  h += '<label>1) بند المقايسة المعتمدة</label>';
+  if (W.boq) {
+    var it = boqItem(W.boq) || {};
+    h += '<div class="list-item" style="cursor:default;background:#f7ebe0;margin:0"><div class="grow"><span class="code">' + esc(W.boq) + '</span> ' + esc(it.title || '') +
+      '<div class="muted">' + esc(it.unit || '') + (it.qty ? ' · الكمية ' + esc(it.qty) : '') + '</div></div><button class="btn ghost small" onclick="W.boq=\'\';rr()">تغيير</button></div>';
+  } else {
+    h += '<input placeholder="ابحث برقم البند أو جزء من الوصف…" value="' + esc(W.q) + '" oninput="W.q=this.value;drawBoqPick()"><div id="boqPick" class="pick" style="margin-top:6px"></div>';
+  }
+
+  h += '<label>2) التكويد المعتمد (الفراغ أو العنصر)</label>';
+  if (W.codes.length) h += '<div style="margin-bottom:6px">' + W.codes.map(function (c) {
+    return '<span class="chip sel tog" onclick="toggleCode(\'' + c + '\')"><span class="code">' + esc(c) + '</span> ✕</span>';
+  }).join('') + '</div>';
+  if (!S.project.rows.some(function (r) { return r.kind === 'space'; })) {
+    h += '<div class="alert warn">مفيش تكويد معتمد في المشروع لسه. استورده من «📐 التكويد» ← المساقط. تقدر تحفظ التوثيق بالبند بس دلوقتي.</div>';
+  } else {
+    if (!W.level) W.level = S.project.levels[0] && S.project.levels[0].code;
+    h += '<select onchange="W.level=this.value;W.space=null;rr()">' + S.project.levels.map(function (l) {
+      return '<option value="' + l.code + '"' + (l.code === W.level ? ' selected' : '') + '>' + l.code + (l.name ? ' — ' + esc(l.name) : '') + '</option>';
+    }).join('') + '</select>';
+    h += '<div class="grid" style="margin-top:8px">' + spacesOf(W.level).map(function (s) {
+      return '<button class="space-btn' + (W.space === s.code ? ' on' : '') + '" onclick="W.space=\'' + s.code + '\';rr()"><span class="code">' + s.code + '</span><small>' + esc(s.usage || '—') + '</small></button>';
+    }).join('') + '</div>';
+    if (W.space) {
+      var order = { space: 0, zone: 1, WL: 2, D: 3, W: 4, FL: 5, CL: 6 };
+      var els = S.project.rows.filter(function (r) { return r.code && (r.code === W.space || r.space === W.space); })
+        .sort(function (a, b) { return (order[a.kind] - order[b.kind]) || (a.code < b.code ? -1 : 1); });
+      h += '<div class="muted" style="margin-top:8px">اختار الفراغ كله أو عنصر/أكتر:</div><div>' + els.map(function (r) {
+        var on = W.codes.indexOf(r.code) >= 0;
+        var tip = r.kind === 'space' ? (r.usage || 'الفراغ كله') : (KIND_AR[r.kind] + (r.orientation ? ' — ' + r.orientation : '') + (r.label ? ' — ' + r.label : ''));
+        return '<span class="chip tog' + (on ? ' on' : '') + '" title="' + esc(tip) + '" onclick="toggleCode(\'' + r.code + '\')"><span class="code">' + esc(r.code) + '</span>' +
+          (r.kind === 'space' ? ' (الفراغ كله)' : '') + '</span>';
+      }).join('') + '</div>';
+    }
+  }
+
+  h += '<label>3) مرحلة العمل في الصورة</label><div class="row">' + STAGES.map(function (s) {
+    return '<button class="btn small ' + (W.stage === s[0] ? '' : 'ghost') + '" onclick="W.stage=\'' + s[0] + '\';rr()">' + s[1] + '</button>';
+  }).join('') + '</div>';
+  h += '<div class="row"><div class="grow"><label>التاريخ</label><input type="date" value="' + W.date + '" onchange="W.date=this.value||today()"></div>' +
+    '<div style="width:140px"><label>نسبة تنفيذ البند %</label><input type="number" min="0" max="100" inputmode="numeric" placeholder="اختياري" value="' + esc(W.percent) + '" oninput="W.percent=this.value"></div></div>';
+  h += '<label>ملاحظات (اختياري)</label><textarea placeholder="مثال: إزالة البياض المتهالك حتى الوصول لطبقة الحجر" oninput="W.note=this.value">' + esc(W.note) + '</textarea>';
+  h += '<div class="row" style="margin-top:10px"><button class="btn ghost" onclick="W=newWork();rr()">مسح</button><div class="grow"></div>' +
+    '<button class="btn" onclick="saveWork()">✔ حفظ التوثيق على الدرايف</button></div></div>';
+  return h;
+}
+
+function drawBoqPick() {
+  var el = $('boqPick'); if (!el) return;
+  var q = (W.q || '').trim().toLowerCase();
+  var m = boqItems().filter(function (b) { return !q || (b.no + ' ' + b.title).toLowerCase().indexOf(q) >= 0; });
+  el.innerHTML = m.slice(0, 40).map(function (b) {
+    return '<div data-no="' + esc(b.no) + '" onclick="W.boq=this.getAttribute(\'data-no\');W.q=\'\';rr()"><span class="code">' + esc(b.no) + '</span> ' + esc(b.title.slice(0, 160)) + '</div>';
+  }).join('') || '<div class="muted">مفيش بند بالبحث ده</div>';
+}
+function toggleCode(c) { var i = W.codes.indexOf(c); if (i >= 0) W.codes.splice(i, 1); else W.codes.push(c); rr(); }
+
+function pickWorkPhotos(input) {
+  var files = Array.prototype.slice.call(input.files, 0, 12); if (!files.length) return;
+  busy('بجهّز الصور…');
+  Promise.all(files.map(function (f) { return Promise.all([compressImage(f, 1600, 0.85), compressImage(f, 420, 0.7)]); })).then(function (list) {
+    list.forEach(function (x) { W.photos.push({ data: x[0].data, preview: x[1].preview, thumb: x[1].data }); });
+    done(); rr();
+  }).catch(fail);
+}
+
+function saveWork() {
+  if (!W.photos.length) return alert('صوّر صورة واحدة على الأقل');
+  if (!W.boq) return alert('اختار بند المقايسة');
+  if (!W.codes.length && S.project.rows.some(function (r) { return r.kind === 'space'; }) && !confirm('مفيش كود متحدد — تحفظ التوثيق بالبند بس؟')) return;
+  var pct = W.percent === '' ? '' : +W.percent;
+  if (pct !== '' && (isNaN(pct) || pct < 0 || pct > 100)) return alert('نسبة التنفيذ لازم تكون من 0 لـ 100');
+  busy('برفع ' + W.photos.length + ' صورة على الدرايف…');
+  api('addWorkEntry', S.project.id, { date: W.date, boq: W.boq, codes: W.codes, stage: W.stage, percent: pct, note: W.note },
+    W.photos.map(function (ph) { return { data: ph.data, thumb: ph.thumb }; }))
+    .then(function (res) {
+      S.project = res.project;
+      // نسيب نفس البند والكود والمرحلة علشان الصورة اللي بعدها غالبًا لنفس الشغل
+      var keep = { boq: W.boq, codes: W.codes, level: W.level, space: W.space, stage: W.stage, date: W.date };
+      W = newWork(); Object.assign(W, keep);
+      done(); toast('✔ اتحفظ التوثيق: ' + res.entry.photos.length + ' صورة', 4000); rr();
+    }).catch(fail);
+}
+
+function entryHtml(e, withDelete) {
+  var it = boqItem(e.boq) || {};
+  return '<div class="entry"><div class="row"><div class="grow"><span class="code">' + esc(e.boq) + '</span> <b>' + esc(it.title || '') + '</b></div>' +
+    '<span class="chip stage-' + e.stage + '">' + STAGE_LABEL[e.stage] + '</span>' + (e.percent != null ? '<span class="chip">' + e.percent + '%</span>' : '') + '</div>' +
+    (e.codes.length ? '<div>' + e.codes.map(function (c) { return '<span class="chip code">' + esc(c) + '</span>'; }).join('') + '</div>' : '') +
+    (e.note ? '<div style="margin-top:4px">' + esc(e.note) + '</div>' : '') +
+    '<div class="thumbs">' + e.photos.map(function (f) {
+      return '<a target="_blank" href="https://drive.google.com/file/d/' + f.f + '/view"><img data-fid="' + (f.t || f.f) + '" alt=""></a>';
+    }).join('') + '</div>' +
+    '<div class="row muted"><span class="grow">' + (e.by ? 'وثّقه: ' + esc(e.by) : '') + '</span>' +
+    (withDelete ? '<button class="btn ghost small" onclick="delWork(\'' + e.id + '\')">🗑 حذف</button>' : '') + '</div></div>';
+}
+function sortEntries(list, desc) {
+  return list.slice().sort(function (a, b) {
+    var x = a.date + a.created, y = b.date + b.created;
+    return desc ? (x < y ? 1 : -1) : (x < y ? -1 : 1);
+  });
+}
+function renderEntries() {
+  var es = sortEntries(S.project.during.entries, true);
+  var h = '<div class="card"><h2>سجل التوثيق (' + es.length + ')</h2>';
+  if (!es.length) h += '<div class="muted">لسه مفيش توثيق.</div>';
+  var last = '';
+  es.slice(0, LOG_LIMIT).forEach(function (e) {
+    if (e.date !== last) { h += '<h3>' + fmtDate(e.date) + '</h3>'; last = e.date; }
+    h += entryHtml(e, true);
+  });
+  if (es.length > LOG_LIMIT) h += '<button class="btn ghost block" onclick="LOG_LIMIT+=30;rr()">عرض أكتر</button>';
+  return h + '</div>';
+}
+function delWork(id) {
+  if (!confirm('حذف التوثيق ده؟\nصوره هتتنقل لسلة مهملات الدرايف (تقدر ترجّعها من هناك خلال 30 يوم).')) return;
+  busy('بحذف التوثيق…');
+  api('deleteWorkEntry', S.project.id, id).then(function (p) { S.project = p; done(); toast('اتحذف'); rr(); }).catch(fail);
+}
+
+/** يحمّل الصور المصغرة من الدرايف (4 في نفس الوقت). */
+function loadImages() {
+  var imgs = Array.prototype.slice.call(document.querySelectorAll('img[data-fid]:not([data-loading])'));
+  imgs.forEach(function (i) { i.setAttribute('data-loading', '1'); });
+  var k = 0;
+  function next() {
+    if (k >= imgs.length) return Promise.resolve();
+    var img = imgs[k++];
+    return api('imageUrl', img.getAttribute('data-fid')).then(function (u) { img.src = u; }, function () { img.alt = '⚠'; img.setAttribute('data-failed', '1'); }).then(next);
+  }
+  return Promise.all([next(), next(), next(), next()]);
+}
+
+// ---------- المقايسة ----------
+var BI = { text: '', parsed: null, open: false };
+function parseDelim(text, delim) {
+  var rows = [], row = [], cell = '', q = false;
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i];
+    if (q) {
+      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += ch;
+    } else if (ch === '"' && cell === '') q = true;
+    else if (ch === delim) { row.push(cell); cell = ''; }
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (ch !== '\r') cell += ch;
+  }
+  row.push(cell); rows.push(row);
+  return rows;
+}
+function parseBoq(text) {
+  text = String(text || '').replace(/^﻿/, '').trim();
+  var items = [], errors = [];
+  if (!text) return { items: items, errors: ['الصق المقايسة الأول'] };
+  if (/^[\[{]/.test(text)) {
+    try {
+      var j = JSON.parse(text), arr = Array.isArray(j) ? j : (j.boq || j.items || []);
+      arr.forEach(function (x) {
+        var no = String(x.no != null ? x.no : (x.item || x.number || '')).trim(), title = String(x.title || x.description || x.desc || '').trim();
+        if (!title) return;
+        if (!no || x.section) items.push({ section: true, title: title });
+        else items.push({ no: no, title: title, unit: String(x.unit || ''), qty: x.qty != null ? String(x.qty) : (x.quantity != null ? String(x.quantity) : '') });
+      });
+    } catch (e) { errors.push('الـ JSON مش سليم: ' + e.message); }
+  } else {
+    var first = text.split('\n')[0];
+    var delim = text.indexOf('\t') >= 0 ? '\t' : (first.split(';').length > first.split(',').length ? ';' : ',');
+    parseDelim(text, delim).forEach(function (c) {
+      c = c.map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); });
+      while (c.length && !c[c.length - 1]) c.pop();
+      if (!c.length) return;
+      var no = c[0] || '', title = c[1] || '', unit = c[2] || '', qty = c[3] || '';
+      if (c.length === 1) { title = c[0]; no = ''; }
+      if (/رقم|^م$|^no\.?$|item|^البند$/i.test(no) && /بيان|وصف|description|البند|الأعمال/i.test(title)) return; // سطر العناوين
+      if (!title) return;
+      if (!no) items.push({ section: true, title: title });
+      else items.push({ no: no, title: title, unit: unit, qty: qty });
+    });
+  }
+  var seen = {};
+  items.forEach(function (it) { if (it.section) return; if (seen[it.no]) errors.push('رقم البند متكرر: ' + it.no); seen[it.no] = 1; });
+  if (!items.some(function (x) { return !x.section; })) errors.push('مالقيتش بنود — اتأكد إن أول عمود رقم البند والتاني البيان');
+  return { items: items, errors: errors };
+}
+function boqStats() {
+  var st = {};
+  sortEntries(S.project.during.entries).forEach(function (e) {
+    var c = st[e.boq] = st[e.boq] || { n: 0, ph: 0, pct: null, last: '' };
+    c.n++; c.ph += e.photos.length; c.last = e.date;
+    if (e.percent != null) c.pct = e.percent;
+  });
+  return st;
+}
+function renderBoq() {
+  var d = S.project.during, items = d.boq, has = boqItems().length;
+  if (!has) BI.open = true;
+  var h = '<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">📥 ' + (has ? 'تحديث المقايسة' : 'رفع المقايسة المعتمدة') + '</h2>' +
+    '<div class="muted">من Excel: حدد الأعمدة بالترتيب <b>رقم البند · البيان · الوحدة · الكمية</b> وانسخها والصقها هنا. أو ارفع ملف CSV.</div></div>' +
+    (has ? '<button class="btn small ' + (BI.open ? 'ghost' : '') + '" onclick="BI.open=!BI.open;rr()">' + (BI.open ? 'إخفاء' : 'تحديث') + '</button>' : '') + '</div>';
+  if (BI.open) {
+    h += '<textarea id="boqText" style="min-height:130px;margin-top:10px;font-size:13px" placeholder="1-1	إزالة البياض المتهالك للحوائط حتى طبقة الحجر	م2	350" oninput="BI.text=this.value;BI.parsed=null">' + esc(BI.text) + '</textarea>' +
+      '<div class="row" style="margin-top:8px"><label class="btn ghost small" style="margin:0">ملف CSV<input type="file" accept=".csv,.txt,.json,.xlsx,.xls" class="hide" onchange="loadBoqFile(this)"></label><div class="grow"></div>' +
+      '<button class="btn secondary" onclick="BI.parsed=parseBoq(BI.text);rr()">معاينة</button></div>';
+    var pv = BI.parsed;
+    if (pv) {
+      pv.errors.forEach(function (e) { h += '<div class="alert err">✕ ' + esc(e) + '</div>'; });
+      var n = pv.items.filter(function (x) { return !x.section; }).length;
+      h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '">' + n + ' بند · ' + (pv.items.length - n) + ' عنوان قسم</div>';
+      h += '<div class="table-wrap" style="max-height:40vh"><table><tr><th>البند</th><th>البيان</th><th>الوحدة</th><th>الكمية</th></tr>' + pv.items.slice(0, 300).map(function (it) {
+        return it.section ? '<tr style="background:#faf5ec"><td></td><td colspan="3"><b>' + esc(it.title) + '</b></td></tr>'
+          : '<tr><td class="code">' + esc(it.no) + '</td><td>' + esc(it.title) + '</td><td>' + esc(it.unit) + '</td><td>' + esc(it.qty) + '</td></tr>';
+      }).join('') + '</table></div>';
+      if (!pv.errors.length) h += '<div class="row" style="margin-top:10px">' + (has
+        ? '<button class="btn" onclick="saveBoq(\'merge\')">✔ تحديث وإضافة</button><button class="btn ghost" onclick="saveBoq(\'replace\')">استبدال المقايسة كلها</button>'
+        : '<button class="btn block" onclick="saveBoq(\'replace\')">✔ اعتماد المقايسة</button>') + '</div>';
+    }
+  }
+  h += '</div>';
+
+  if (has) {
+    var st = boqStats();
+    h += '<div class="card"><h2>المقايسة المعتمدة (' + boqItems().length + ' بند)</h2><div class="table-wrap"><table><tr><th>البند</th><th>البيان</th><th>الوحدة</th><th>الكمية</th><th>📷</th><th>التنفيذ</th></tr>' +
+      items.map(function (it) {
+        if (it.section) return '<tr style="background:#faf5ec"><td></td><td colspan="5"><b>' + esc(it.title) + '</b></td></tr>';
+        var s = st[it.no], url = d.boqFolderUrl[it.no];
+        return '<tr><td class="code">' + esc(it.no) + '</td><td>' + esc(it.title) + '</td><td>' + esc(it.unit) + '</td><td>' + esc(it.qty) + '</td><td>' +
+          (s ? (url ? '<a target="_blank" href="' + url + '">' + s.ph + '</a>' : s.ph) : '') + '</td><td>' + (s && s.pct != null ? s.pct + '%' : (s ? '—' : '')) + '</td></tr>';
+      }).join('') + '</table></div>' +
+      '<h3>+ بند يدوي</h3><div class="row"><input id="bi_no" style="width:80px" dir="ltr" placeholder="رقم"><input id="bi_title" class="grow" placeholder="البيان"><input id="bi_unit" style="width:70px" placeholder="الوحدة"><input id="bi_qty" style="width:80px" placeholder="الكمية"><button class="btn secondary small" onclick="addBoqItem()">إضافة</button></div></div>';
+  }
+  $('tab').innerHTML = h;
+}
+function loadBoqFile(input) {
+  var f = input.files[0]; if (!f) return;
+  if (/\.xlsx?$/i.test(f.name)) { input.value = ''; return alert('ملف Excel مش بيتقري مباشرة.\nافتحه في Excel وانسخ الأعمدة (رقم البند، البيان، الوحدة، الكمية) والصقها هنا، أو احفظه CSV UTF-8.'); }
+  var r = new FileReader();
+  r.onload = function () { BI.text = String(r.result); BI.parsed = parseBoq(BI.text); BI.open = true; rr(); };
+  r.readAsText(f, 'utf-8');
+}
+function saveBoq(mode) {
+  if (mode === 'replace' && boqItems().length && !confirm('استبدال المقايسة الحالية كلها بالجديدة؟')) return;
+  busy('بحفظ المقايسة…');
+  api('saveBoq', S.project.id, BI.parsed.items, mode).then(function (p) {
+    S.project = p; BI = { text: '', parsed: null, open: false }; done(); toast('✔ اتحفظت المقايسة: ' + boqItems().length + ' بند', 4000); rr();
+  }).catch(fail);
+}
+function addBoqItem() {
+  var it = { no: $('bi_no').value.trim(), title: $('bi_title').value.trim(), unit: $('bi_unit').value.trim(), qty: $('bi_qty').value.trim() };
+  if (!it.no || !it.title) return alert('اكتب رقم البند والبيان');
+  if (boqItem(it.no) && !confirm('البند ' + it.no + ' موجود — تحدّث بياناته؟')) return;
+  busy('بحفظ البند…');
+  api('saveBoq', S.project.id, [it], 'merge').then(function (p) { S.project = p; done(); toast('✔ اتضاف البند ' + it.no); rr(); }).catch(fail);
+}
+
+// ---------- التقارير ----------
+var R = { type: 'week', date: today(), month: today().slice(0, 7), html: '' };
+function weekStart(s) { var d = new Date(s + 'T00:00'); return addDays(s, -((d.getDay() + 1) % 7)); } // الأسبوع بيبدأ السبت
+function periodOf() {
+  if (R.type === 'week') { var f = weekStart(R.date); return { from: f, to: addDays(f, 6) }; }
+  var y = +R.month.slice(0, 4), m = +R.month.slice(5, 7);
+  return { from: R.month + '-01', to: ymd(new Date(y, m, 0)) };
+}
+function renderReportTab() {
+  var h = '<div class="card no-print"><h2>📊 تقارير المتابعة</h2><div class="row">' +
+    [['week', 'أسبوعي'], ['month', 'شهري']].map(function (t) {
+      return '<button class="btn small ' + (R.type === t[0] ? '' : 'ghost') + '" onclick="R.type=\'' + t[0] + '\';R.html=\'\';rr()">' + t[1] + '</button>';
+    }).join('') + '</div>' +
+    (R.type === 'week'
+      ? '<label>أي يوم في الأسبوع (الأسبوع من السبت للجمعة)</label><input type="date" value="' + R.date + '" onchange="R.date=this.value||today();R.html=\'\';rr()">'
+      : '<label>الشهر</label><input type="month" value="' + R.month + '" onchange="R.month=this.value||today().slice(0,7);R.html=\'\';rr()">') +
+    '<div class="row" style="margin-top:10px"><button class="btn" onclick="buildReport()">عرض التقرير</button>' +
+    (R.html ? '<button class="btn secondary" onclick="printReport()">🖨 طباعة / حفظ PDF</button>' : '') + '</div>' +
+    '<div class="muted" style="margin-top:6px">على الموبايل: من شاشة الطباعة دوس مشاركة ← حفظ في الملفات، وهيتحفظ PDF.</div></div>';
+  h += '<div id="report">' + R.html + '</div>';
+  $('tab').innerHTML = h;
+  loadImages();
+}
+function buildReport() {
+  var p = S.project, d = p.during, per = periodOf(), week = R.type === 'week';
+  var es = sortEntries(d.entries.filter(function (e) { return e.date >= per.from && e.date <= per.to; }));
+  var until = sortEntries(d.entries.filter(function (e) { return e.date <= per.to; }));
+  var byBoq = {}, nPh = 0, spaces = {};
+  es.forEach(function (e) {
+    (byBoq[e.boq] = byBoq[e.boq] || []).push(e); nPh += e.photos.length;
+    e.codes.forEach(function (c) { var r = rowByCode(c); spaces[r ? (r.kind === 'space' ? r.code : r.space || c) : c] = 1; });
+  });
+  var nos = boqItems().map(function (b) { return b.no; }).filter(function (n) { return byBoq[n]; });
+  Object.keys(byBoq).forEach(function (n) { if (nos.indexOf(n) < 0) nos.push(n); });
+  function pctAt(no) { var v = null; until.forEach(function (e) { if (e.boq === no && e.percent != null) v = e.percent; }); return v; }
+  var weekNo = week && d.started && per.to >= d.started ? Math.floor((new Date(per.from) - new Date(weekStart(d.started))) / 604800000) + 1 : 0;
+
+  var h = '<div class="rep"><div class="rep-head"><img src="logo-dark.svg" alt=""><div class="grow">' +
+    '<div class="muted">المرمم المصري — Egyrestorer</div><h1>تقرير متابعة ' + (week ? 'أسبوعي' : 'شهري') + ' — التوثيق أثناء الأعمال</h1>' +
+    '<div><b>' + esc(p.name) + '</b>' + (p.site ? ' — ' + esc(p.site) : '') + '</div>' +
+    '<div class="muted">الفترة: ' + fmtDate(per.from) + ' ← ' + fmtDate(per.to) + (weekNo > 0 ? ' · الأسبوع رقم ' + weekNo + ' من بدء التوثيق' : '') + '</div></div></div>';
+  h += '<div class="rep-stats"><div><b>' + es.length + '</b>توثيق</div><div><b>' + nPh + '</b>صورة</div><div><b>' + nos.length + '</b>بند اشتغل عليه</div><div><b>' + Object.keys(spaces).length + '</b>فراغ</div></div>';
+  if (!es.length) h += '<div class="alert warn">مفيش توثيق في الفترة دي.</div>';
+  else {
+    h += '<h2>ملخص البنود</h2><table><tr><th>البند</th><th>البيان</th><th>الوحدة</th><th>الكمية</th><th>توثيقات</th><th>صور</th><th>مراحل العمل</th><th>نسبة التنفيذ</th></tr>' + nos.map(function (no) {
+      var it = boqItem(no) || {}, list = byBoq[no], ph = 0, stg = {};
+      list.forEach(function (e) { ph += e.photos.length; stg[e.stage] = 1; });
+      var pc = pctAt(no);
+      return '<tr><td class="code">' + esc(no) + '</td><td>' + esc(it.title || '') + '</td><td>' + esc(it.unit || '') + '</td><td>' + esc(it.qty || '') + '</td><td>' + list.length + '</td><td>' + ph + '</td><td>' +
+        STAGES.filter(function (s) { return stg[s[0]]; }).map(function (s) { return s[1]; }).join('، ') + '</td><td>' + (pc != null ? pc + '%' : '—') + '</td></tr>';
+    }).join('') + '</table>';
+    h += '<h2>تفاصيل التوثيق</h2>' + nos.map(function (no) {
+      var it = boqItem(no) || {};
+      return '<h3><span class="code">' + esc(no) + '</span> — ' + esc(it.title || '') + '</h3>' + byBoq[no].map(function (e) {
+        return '<div class="rep-entry"><div><b>' + fmtDate(e.date) + '</b> · ' + STAGE_LABEL[e.stage] + (e.percent != null ? ' · التنفيذ ' + e.percent + '%' : '') +
+          (e.codes.length ? ' · الأكواد: <span class="code">' + e.codes.map(esc).join('، ') + '</span>' : '') + '</div>' +
+          (e.note ? '<div>' + esc(e.note) + '</div>' : '') + (e.by ? '<div class="muted">وثّقه: ' + esc(e.by) + '</div>' : '') +
+          '<div class="rep-photos">' + e.photos.map(function (f) { return '<img data-fid="' + (f.t || f.f) + '" alt="">'; }).join('') + '</div></div>';
+      }).join('');
+    }).join('');
+  }
+  h += '<div class="muted" style="margin-top:16px;border-top:1px solid var(--line);padding-top:8px">اتعمل التقرير ' + fmtDate(today()) +
+    ' من تطبيق Egyrestorer Heritage Coding · الصور الأصلية على Google Drive في فولدر «02 - توثيق أثناء الأعمال» مترتبة ببند المقايسة.</div></div>';
+  R.html = h; rr();
+  setTimeout(function () { var el = $('report'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 60);
+}
+function printReport() {
+  busy('بجهّز صور التقرير…');
+  var t0 = Date.now();
+  (function wait() {
+    var pending = Array.prototype.slice.call(document.querySelectorAll('#report img[data-fid]')).filter(function (i) { return !i.getAttribute('src') && !i.getAttribute('data-failed'); });
+    if (pending.length && Date.now() - t0 < 20000) return setTimeout(wait, 300);
+    done(); setTimeout(function () { window.print(); }, 150);
+  })();
+}
+
 // ================= تشغيل =================
 var MOCK = /[?&]mock=1/.test(location.search);
 function saveUiState() {
-  localStorage.setItem('hc_ui', JSON.stringify({ view: S.view, projectId: S.project && S.project.id, tab: S.tab, level: S.level, space: S.space, zone: S.zone }));
+  localStorage.setItem('hc_ui', JSON.stringify({ view: S.view, mode: S.mode, dtab: S.dtab, projectId: S.project && S.project.id, tab: S.tab, level: S.level, space: S.space, zone: S.zone }));
 }
 function signOut() {
   if (!confirm('تسجيل خروج من حساب جوجل في الآب؟')) return;
-  Auth.clear(); S = { view: 'home', tab: 'plans', projects: [], project: null, level: null, space: null, zone: '', capture: null }; showSignIn();
+  Auth.clear(); S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null }; W = null; showSignIn();
 }
 function showSignIn(err) {
   $('backBtn').classList.add('hide'); $('outBtn').classList.add('hide'); $('title').textContent = 'التكويد المعماري';
@@ -700,7 +1202,7 @@ function start() {
   if (ui && ui.projectId) {
     busy('بفتح المشروع…');
     api('getProject', ui.projectId).then(function (p) {
-      S.project = p; S.view = 'project'; S.tab = ui.tab || 'plans'; S.level = ui.level || (p.levels[0] && p.levels[0].code);
+      S.project = p; S.view = 'project'; S.mode = ui.mode || 'before'; S.dtab = ui.dtab || 'log'; S.tab = ui.tab || 'plans'; S.level = ui.level || (p.levels[0] && p.levels[0].code);
       S.space = ui.space || null; S.zone = ui.zone || ''; done(); render();
     }).catch(function (e) { fail(e); loadProjects(); });
   } else loadProjects();
