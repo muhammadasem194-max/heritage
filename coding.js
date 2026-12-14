@@ -184,7 +184,14 @@ function importBatchRows_(p, batch) {
   rows.forEach(function (item, i) {
     var it = JSON.parse(JSON.stringify(item));
     try {
+      // تحديث المسقط بس لعنصر موجود بالكود: {"code":"GF01","poly":[[x,y],…]}
+      if (!it.id && it.code) { var byCode = findRowByCode_(p, String(it.code).toUpperCase()); if (byCode) { it.id = byCode.id; delete it.code; } }
       if (!it.id) throw new Error('ملوش id');
+      if (it.poly !== undefined) {
+        var okPoly = Array.isArray(it.poly) && it.poly.length >= 3 && it.poly.every(function (pt) { return Array.isArray(pt) && pt.length >= 2 && isFinite(+pt[0]) && isFinite(+pt[1]); });
+        if (!okPoly) throw new Error('poly لازم يكون 3 نقط أو أكتر بالشكل [[x,y],[x,y],…]');
+        it.poly = it.poly.map(function (pt) { return [Math.round(+pt[0] * 100) / 100, Math.round(+pt[1] * 100) / 100]; });
+      }
       if (seen[it.id]) throw new Error('الـ id متكرر في الدفعة');
       seen[it.id] = true;
       if (it.level) it.level = String(it.level).toUpperCase();

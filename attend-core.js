@@ -234,6 +234,41 @@ function attHandle(store, email, action, p, now, extra) {
   if (extra.exempt) emp = null; // معفي من البصمة
   function needAdmin() { if (!isAdmin) throw new Error('الصفحة دي للإدارة بس.'); }
   var settings = attSettings(store.settings());
+  var deptAdmin = (extra.deptAdmin || []).filter(function (d) { return d !== 'hr'; });
+  var isSuper = !!extra.super;
+
+  /** {dept:[{email,name}], hr:[…], super:[…]} من حسابات الشركة. لو السيرفر مش متوصل بيها بترجع فاضية. */
+  function attApprovers(depts) {
+    var a = null;
+    try { a = store.approvers ? store.approvers(depts || []) : null; } catch (e) { a = null; }
+    a = a || {};
+    return { dept: a.dept || [], hr: a.hr || [], super: a.super || [] };
+  }
+  function attHrList(ap) {
+    var notMe = function (x) { return x.email !== email; }, hr = ap.hr.filter(notMe);
+    return hr.length ? hr : ap.super.filter(notMe);
+  }
+  function attNotify(list, subject, text) {
+    if (!store.notify || !list || !list.length) return;
+    var seen = {}, to = [];
+    list.forEach(function (x) { var e = String(x.email || x).toLowerCase(); if (e && !seen[e]) { seen[e] = 1; to.push(e); } });
+    try { store.notify(to, subject, text); } catch (e) { }
+  }
+  /** مين يقدر يرد على الطلب ده دلوقتي. */
+  function canAct(l) {
+    if (l.status !== 'pending') return false;
+    if (l.email === email && !isSuper) return false;
+    if (l.stage === 'dept') {
+      if (isSuper) return true;
+      var ds = String(l.depts || '').split(',');
+      return deptAdmin.some(function (d) { return ds.indexOf(d) >= 0; });
+    }
+    return isAdmin;
+  }
+  function mineToApprove(l) { // يخص أقسامي
+    var ds = String(l.depts || '').split(',');
+    return deptAdmin.some(function (d) { return ds.indexOf(d) >= 0; });
+  }
 
   var allLeaves = null;
   function leaves() { if (!allLeaves) allLeaves = store.leaves(); return allLeaves; }
@@ -247,7 +282,7 @@ function attHandle(store, email, action, p, now, extra) {
     var sites = store.sites();
     var month = now.date.slice(0, 7);
     var mine = emp ? store.recs(month + '-01', now.date).filter(function (r) { return r.email === email; }) : [];
-    var pendingCount = isAdmin ? leaves().filter(function (l) { return l.status === 'pending'; }).length : 0;
+    var pendingCount = isAdmin || deptAdmin.length ? leaves().filter(canAct).length : 0;
     return {
       email: email, name: emp ? emp.name : '', role: isAdmin ? 'admin' : emp && emp.active !== false ? 'employee' : 'none',
       isOwner: isOwner, employee: !!(emp && emp.active !== false), exempt: !!extra.exempt, settings: settings, now: now,
@@ -255,13 +290,56 @@ function attHandle(store, email, action, p, now, extra) {
       today: mine.filter(function (r) { return r.date === now.date; }).map(attPublicRec),
       month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,
       leaves: emp ? myLeaves() : [], balance: emp ? attLeaveBalance(emp, leaves(), settings, now.date.slice(0, 4)) : null,
-      pendingLeaves: pendingCount
+      pendingLeaves: pendingCount, leaveApprover: isAdmin || deptAdmin.length > 0
     };
+  }
+  // مدير قسم (مش موارد بشرية): يشوف ويرد على طلبات قسمه بس
+  if (!isAdmin && deptAdmin.length && (action === 'leaves' || action === 'leaveDecide')) {
+    if (action === 'leaves') {
+      var yr0 = /^\d{4}$/.test(String(p.year || '')) ? String(p.year) : now.date.slice(0, 4);
+      var mineL0 = leaves().filter(function (l) { return mineToApprove(l) && (l.status === 'pending' || String(l.from).slice(0, 4) === yr0); });
+      var who = {}; mineL0.forEach(function (l) { who[l.email] = 1; });
+      return {
+        year: yr0, now: now, deptOnly: true,
+        leaves: mineL0.map(function (l) { l.canAct = canAct(l); return l; })
+          .sort(function (a, b) { return (a.canAct ? 0 : 1) - (b.canAct ? 0 : 1) || (a.requested < b.requested ? 1 : -1); }),
+        balances: emps.filter(function (e) { return who[e.email]; }).map(function (e) { var b = attLeaveBalance(e, leaves(), settings, yr0); b.email = e.email; b.name = e.name; return b; })
+      };
+    }
+  }
+  if (action === 'leaveDecide' && (isAdmin || deptAdmin.length)) {
+    var L = leaves().filter(function (l) { return l.id === p.id; })[0];
+    if (!L) throw new Error('الطلب مش موجود');
+    if (p.decision !== 'approved' && p.decision !== 'rejected') throw new Error('قرار غير معروف');
+    var undo = L.status === 'approved' && p.decision === 'rejected';
+    if (undo ? !isAdmin : !canAct(L)) throw new Error(L.status !== 'pending' ? 'الطلب ده اتّرد عليه خلاص.' : 'الطلب ده مش مستني ردّك.');
+    var stamp = now.date + ' ' + now.time;
+    if (p.decision === 'approved' && L.stage === 'dept') {
+      L.stage = 'hr'; L.deptBy = email; L.deptAt = stamp; L.reply = String(p.reply || '').slice(0, 300);
+      store.saveLeave(L);
+      attNotify(attHrList(attApprovers([])), 'طلب إجازة مستني الموارد البشرية: ' + L.name,
+        L.name + ' طلب ' + LEAVE_TYPES[L.type] + ' ' + L.days + ' يوم (من ' + L.from + ' لـ ' + L.to + ').\nمدير القسم وافق، والطلب مستني الموافقة النهائية من الموارد البشرية.');
+      return L;
+    }
+    L.status = p.decision; L.reply = String(p.reply || '').slice(0, 300); L.by = email; L.decided = stamp;
+    store.saveLeave(L);
+    attNotify([L.email], (p.decision === 'approved' ? 'اتوافق على إجازتك' : (undo ? 'اتلغت الموافقة على إجازتك' : 'اترفض طلب إجازتك')),
+      LEAVE_TYPES[L.type] + ' ' + L.days + ' يوم (من ' + L.from + ' لـ ' + L.to + '): ' + (p.decision === 'approved' ? 'موافقة نهائية ✔' : 'مرفوضة') + (L.reply ? '\nالرد: ' + L.reply : ''));
+    return L;
   }
 
   if (action === 'leaveRequest') {
     var nl = attCheckLeave({ emp: emp, leave: p.leave, settings: settings, leaves: leaves(), now: now });
+    // الطلب بيروح لمدير القسم الأول (لو ليه مدير غيره)، وبعده للموارد البشرية
+    var rDepts = (extra.depts || []).filter(function (d) { return d !== 'hr' && deptAdmin.indexOf(d) < 0; });
+    var ap = attApprovers(rDepts);
+    var dAp = ap.dept.filter(function (a) { return a.email !== email; });
+    if (rDepts.length && dAp.length) { nl.stage = 'dept'; nl.depts = rDepts.join(','); }
+    else { nl.stage = 'hr'; nl.depts = ''; }
     store.saveLeave(nl);
+    attNotify(nl.stage === 'dept' ? dAp : attHrList(ap), 'طلب إجازة جديد من ' + nl.name,
+      nl.name + ' طلب ' + LEAVE_TYPES[nl.type] + ' ' + nl.days + ' يوم (من ' + nl.from + ' لـ ' + nl.to + ').' + (nl.note ? '\nالسبب: ' + nl.note : '') +
+      '\n\nالطلب مستني موافقتك' + (nl.stage === 'dept' ? ' كمدير القسم، وبعدها بيروح للموارد البشرية.' : ' (الموارد البشرية).'));
     return nl;
   }
   if (action === 'leaveCancel') {
@@ -307,18 +385,10 @@ function attHandle(store, email, action, p, now, extra) {
     return {
       year: yr, now: now,
       leaves: leaves().filter(function (l) { return l.status === 'pending' || String(l.from).slice(0, 4) === yr; })
+        .map(function (l) { l.canAct = canAct(l); return l; })
         .sort(function (a, b) { return (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || (a.requested < b.requested ? 1 : -1); }),
       balances: emps.filter(function (e) { return e.active !== false; }).map(function (e) { var b = attLeaveBalance(e, leaves(), settings, yr); b.email = e.email; b.name = e.name; return b; })
     };
-  }
-  if (action === 'leaveDecide') {
-    var L = leaves().filter(function (l) { return l.id === p.id; })[0];
-    if (!L) throw new Error('الطلب مش موجود');
-    if (p.decision !== 'approved' && p.decision !== 'rejected') throw new Error('قرار غير معروف');
-    if (L.status !== 'pending' && !(L.status === 'approved' && p.decision === 'rejected')) throw new Error('الطلب ده اتّرد عليه خلاص.');
-    L.status = p.decision; L.reply = String(p.reply || '').slice(0, 300); L.by = email; L.decided = now.date + ' ' + now.time;
-    store.saveLeave(L);
-    return L;
   }
   if (action === 'leaveAdd') {
     var target = emps.filter(function (e) { return e.email === String(p.email || '').toLowerCase(); })[0];

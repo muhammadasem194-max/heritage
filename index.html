@@ -105,6 +105,15 @@
   .ph-wrap { position: relative; display: inline-block; }
   .ph-x { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; line-height: 24px; padding: 0; cursor: pointer; }
   .btn.danger { color: #a33; border-color: #e2b4b4; }
+  .plan-wrap { background: #fbf7f1; border: 1px solid var(--line); border-radius: 12px; margin-top: 8px; padding: 6px; }
+  .plan-svg { width: 100%; max-height: 60vh; display: block; touch-action: manipulation; }
+  .plan-sp polygon { fill: #f3e6d4; stroke: #6b4f3a; stroke-width: 1.5; cursor: pointer; }
+  .plan-sp:hover polygon { fill: #ecd6b8; }
+  .plan-sp.on polygon { fill: #8a5a32; stroke: #3d2717; stroke-width: 2.5; }
+  .plan-sp text { fill: #3d2717; font-family: Consolas, monospace; font-weight: bold; pointer-events: none; }
+  .plan-sp text.u { font-family: inherit; font-weight: normal; fill: #6b5a4a; }
+  .plan-sp.on text { fill: #fff; }
+  .plan-zone { fill: none; stroke: #6b4f3a; stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
   .stage-before { background: #e8eef7 !important; color: #2c4f7c; }
   .stage-during { background: var(--warn-bg) !important; color: #7a5410; }
   .stage-after { background: #e4f1e6 !important; color: var(--ok); }
@@ -193,13 +202,13 @@
 <div id="toast"></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=15"></script>
-<script src="coding.js?v=15"></script>
-<script src="drive.js?v=15"></script>
-<script src="attend-core.js?v=15"></script>
-<script src="attend.js?v=15"></script>
-<script src="sb.js?v=15"></script>
-<script src="accounts.js?v=15"></script>
+<script src="config.js?v=16"></script>
+<script src="coding.js?v=16"></script>
+<script src="drive.js?v=16"></script>
+<script src="attend-core.js?v=16"></script>
+<script src="attend.js?v=16"></script>
+<script src="sb.js?v=16"></script>
+<script src="accounts.js?v=16"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -367,7 +376,7 @@ function shareRoot() {
 
 function renderList() {
   var during = S.mode === 'during';
-  var list = during ? S.projects.filter(function (p) { return p.during; }) : S.projects;
+  var list = S.projects.filter(function (p) { return during ? p.during : !p.onlyDuring; });
   var h = '<div class="card"><div class="row"><div class="grow"><h2>' + MODE_AR[S.mode] + '</h2><div class="muted">' +
     NEW_PROJECT_NOTE + '</div></div>' +
     '<button class="btn" onclick="S.newPhase=S.mode;S.view=\'new\';render()">+ مشروع جديد</button></div></div>';
@@ -415,13 +424,13 @@ function submitNew() {
   if (!name) return alert('اكتب اسم المشروع');
   var phase = S.newPhase || 'before';
   busy('بعمل فولدر المشروع على الدرايف…');
-  api('createProject', { name: name, site: $('np_site').value.trim(), building: $('np_building').value.trim(), levels: newLevels.filter(function (l) { return l.code; }) })
+  api('createProject', { name: name, site: $('np_site').value.trim(), building: $('np_building').value.trim(), levels: newLevels.filter(function (l) { return l.code; }), onlyDuring: phase === 'during' })
     .then(function (p) {
       if (phase !== 'during') return p;
       busy('بجهّز فولدر التوثيق أثناء الأعمال…');
       return api('enableDuring', p.id);
     })
-    .then(function (p) { done(); newLevels = [{ code: 'GF', name: 'الدور الأرضي' }]; S.projects.unshift({ id: p.id, name: p.name, building: p.building, site: p.site, during: !!p.during }); openProject(p.id, phase); })
+    .then(function (p) { done(); newLevels = [{ code: 'GF', name: 'الدور الأرضي' }]; S.projects.unshift({ id: p.id, name: p.name, building: p.building, site: p.site, during: !!p.during, onlyDuring: !!p.onlyDuring }); openProject(p.id, phase); })
     .catch(fail);
 }
 
@@ -557,6 +566,12 @@ function renderPlans() {
     var n = S.project.rows.filter(function (r) { return r.space === s.code && r.kind !== 'zone'; }).length;
     h += '<span class="chip"><span class="code">' + s.code + '</span> ' + esc(s.usage || '') + ' · ' + n + '</span>';
   });
+  if (sp.length) {
+    var pl = planSvg(lv.code, null, 'Boolean');
+    var miss = sp.filter(function (s) { return !validPoly(s.poly); }).length;
+    h += pl ? '<div class="muted" style="margin-top:8px">المسقط المرسوم من ملف التكويد' + (miss ? ' — ' + miss + ' فراغ لسه ملوش رسم' : '') + ':</div>' + pl
+      : '<div class="muted" style="margin-top:8px">الفراغات دي لسه ملهاش رسم على المسقط. اطلب من مشروع Claude يضيف poly لكل فراغ واستورد تاني، وساعتها المهندس هيدوس على الفراغ من المسقط.</div>';
+  }
   h += '</div>';
   $('tab').innerHTML = h;
 }
@@ -705,7 +720,8 @@ function renderSite() {
   var h = levelSelect('S.space=null;S.zone=\'\';S.capture=null;render()');
   var sp = spacesOf(S.level);
   if (!sp.length) { $('tab').innerHTML = h + '<div class="empty">مفيش فراغات معتمدة في الدور ده. روح لتبويب المساقط وحلّل المسقط الأول.</div>'; return; }
-  h += '<div class="card"><h2>اختار الفراغ</h2><div class="grid">' + sp.map(function (s) {
+  var plan = planSvg(S.level, S.space, 'pickSpace');
+  h += '<div class="card"><h2>اختار الفراغ</h2>' + (plan ? '<div class="muted">دوس على الفراغ اللي إنت فيه في المسقط، أو اختاره من تحت:</div>' + plan : '') + '<div class="grid"' + (plan ? ' style="margin-top:8px"' : '') + '>' + sp.map(function (s) {
     return '<button class="space-btn' + (S.space === s.code ? ' on' : '') + '" onclick="pickSpace(\'' + s.code + '\')"><span class="code">' + s.code + '</span><small>' + esc(s.usage || '—') + '</small></button>';
   }).join('') + '</div></div>';
   if (S.space) h += renderSpacePanel();
@@ -1046,14 +1062,44 @@ function renderDuring() {
     '<div class="muted">' + boqItems().length + ' بند في المقايسة · ' + d.entries.length + ' توثيق · ' + nPh + ' صورة</div></div>' +
     '<a class="btn secondary small" target="_blank" href="' + d.folderUrl + '">فولدر التوثيق</a>' +
     (d.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + d.sheetUrl + '">سجل الأعمال</a>' : '') +
-    '<button class="btn ghost small" onclick="S.mode=\'before\';render()">📐 التكويد</button></div></div>';
-  h += '<div class="tabs no-print">' + [['log', '📷 التوثيق'], ['boq', 'المقايسة'], ['report', 'التقارير']].map(function (t) {
-    return '<button class="' + (S.dtab === t[0] ? 'on' : '') + '" onclick="S.dtab=\'' + t[0] + '\';render()">' + t[1] + '</button>';
+    (p.onlyDuring ? '' : '<button class="btn ghost small" onclick="S.mode=\'before\';render()">📐 قبل الأعمال</button>') + '</div></div>';
+  if (S.dtab === 'coding' && !isAdmin() && !docsManager()) S.dtab = 'log';
+  h += '<div class="tabs no-print">' + [['log', '📷 التوثيق'], ['boq', 'المقايسة'], ['coding', (isAdmin() || docsManager() ? '' : '🔒 ') + '📐 التكويد والمسقط'], ['report', 'التقارير']].map(function (t) {
+    return '<button class="' + (S.dtab === t[0] ? 'on' : '') + '" onclick="goDTab(\'' + t[0] + '\')">' + t[1] + '</button>';
   }).join('') + '</div><div id="tab"></div>';
   $('app').innerHTML = h;
   if (S.dtab === 'boq') renderBoq();
   else if (S.dtab === 'report') renderReportTab();
+  else if (S.dtab === 'coding') renderDuringCoding();
   else renderWorkLog();
+}
+function goDTab(t) {
+  if (t === 'coding' && !isAdmin() && !docsManager()) {
+    var pin = prompt('التكويد والمساقط للإدارة والمكتب الفني.\nاكتب كود الإدارة (4 أرقام):');
+    if (pin === null) return;
+    if (normDigits(pin) !== normDigits((window.HERITAGE_CONFIG || {}).adminPin)) return alert('الكود غلط');
+    sessionStorage.setItem('hc_admin', '1');
+  }
+  S.dtab = t; render();
+}
+/** تبويب التكويد جوه «أثناء الأعمال»: نفس الاستيراد والمساقط بتوع «قبل»، والسجل مشترك. */
+function renderDuringCoding() {
+  var p = S.project;
+  if (!S.level || !levelObj()) S.level = p.levels[0] && p.levels[0].code;
+  renderPlans();
+  var note = p.onlyDuring
+    ? '<div class="alert ok">المشروع ده للتوثيق أثناء الأعمال بس. التكويد بتاعه بيتعمل هنا: الصق رد Claude في كارت الاستيراد، وبعدها الفراغات والمسقط هيظهروا في التوثيق.</div>'
+    : '<div class="alert ok">التكويد ده نفسه بتاع «قبل الأعمال» — أي فراغ أو عنصر اتكود هناك موجود هنا تلقائي، وأي تعديل هنا بيظهر هناك.</div>';
+  var tog = docsManager() ? '<label class="row" style="margin:4px 4px 12px;gap:8px;font-weight:normal"><input type="checkbox" style="width:auto"' + (p.onlyDuring ? ' checked' : '') +
+    ' onchange="setOnlyDuring(this.checked)"> المشروع ده «أثناء الأعمال» بس — ما يظهرش في قائمة «قبل الأعمال»</label>' : '';
+  $('tab').innerHTML = note + tog + $('tab').innerHTML;
+}
+function setOnlyDuring(v) {
+  busy();
+  api('setOnlyDuring', S.project.id, v).then(function (p) {
+    S.project = p; var li = S.projects.filter(function (x) { return x.id === p.id; })[0]; if (li) li.onlyDuring = !!p.onlyDuring;
+    done(); toast(v ? 'المشروع مش هيظهر في «قبل الأعمال»' : 'المشروع هيظهر في القائمتين'); render();
+  }).catch(fail);
 }
 
 // ---------- التوثيق ----------
@@ -1089,29 +1135,31 @@ function renderWorkForm() {
     h += '<input placeholder="ابحث برقم البند أو جزء من الوصف…" value="' + esc(W.q) + '" oninput="W.q=this.value;drawBoqPick()"><div id="boqPick" class="pick" style="margin-top:6px"></div>';
   }
 
-  h += '<label>2) التكويد المعتمد (الفراغ أو العنصر)</label>';
-  if (W.codes.length) h += '<div style="margin-bottom:6px">' + W.codes.map(function (c) {
-    return '<span class="chip sel tog" onclick="toggleCode(\'' + c + '\')"><span class="code">' + esc(c) + '</span> ✕</span>';
-  }).join('') + '</div>';
+  h += '<label>2) الفراغ المعماري <span style="color:var(--err)">*</span> — والعنصر جواه (اختياري)</label>';
   if (!S.project.rows.some(function (r) { return r.kind === 'space'; })) {
-    h += '<div class="alert warn">مفيش تكويد معتمد في المشروع لسه. استورده من «📐 التكويد» ← المساقط. تقدر تحفظ التوثيق بالبند بس دلوقتي.</div>';
+    h += '<div class="alert warn">مفيش تكويد معتمد في المشروع لسه، والفراغ لازم يتحدد مع كل توثيق. ' +
+      (S.project.onlyDuring ? 'استورد التكويد من تبويب «📐 التكويد والمسقط».' : 'التكويد بيتعمل في «قبل الأعمال» أو من تبويب «📐 التكويد والمسقط».') +
+      ' <button class="btn small" onclick="goDTab(\'coding\')">فتح التكويد</button></div>';
   } else {
-    if (!W.level) W.level = S.project.levels[0] && S.project.levels[0].code;
-    h += '<select onchange="W.level=this.value;W.space=null;rr()">' + S.project.levels.map(function (l) {
+    if (!W.level || !S.project.levels.some(function (l) { return l.code === W.level; })) W.level = S.project.levels[0] && S.project.levels[0].code;
+    h += '<select onchange="W.level=this.value;W.space=null;W.codes=[];rr()">' + S.project.levels.map(function (l) {
       return '<option value="' + l.code + '"' + (l.code === W.level ? ' selected' : '') + '>' + l.code + (l.name ? ' — ' + esc(l.name) : '') + '</option>';
     }).join('') + '</select>';
+    var plan = planSvg(W.level, W.space, 'pickWorkSpace');
+    if (plan) h += '<div class="muted" style="margin-top:6px">دوس على الفراغ اللي إنت فيه في المسقط:</div>' + plan;
     h += '<div class="grid" style="margin-top:8px">' + spacesOf(W.level).map(function (s) {
-      return '<button class="space-btn' + (W.space === s.code ? ' on' : '') + '" onclick="W.space=\'' + s.code + '\';rr()"><span class="code">' + s.code + '</span><small>' + esc(s.usage || '—') + '</small></button>';
+      return '<button class="space-btn' + (W.space === s.code ? ' on' : '') + '" onclick="pickWorkSpace(\'' + s.code + '\')"><span class="code">' + s.code + '</span><small>' + esc(s.usage || '—') + '</small></button>';
     }).join('') + '</div>';
     if (W.space) {
-      var order = { space: 0, zone: 1, WL: 2, D: 3, W: 4, FL: 5, CL: 6 };
-      var els = S.project.rows.filter(function (r) { return r.code && (r.code === W.space || r.space === W.space); })
+      var order = { zone: 1, WL: 2, D: 3, W: 4, FL: 5, CL: 6 };
+      var sp = rowByCode(W.space) || {};
+      var els = S.project.rows.filter(function (r) { return r.code && r.kind !== 'space' && r.space === W.space; })
         .sort(function (a, b) { return (order[a.kind] - order[b.kind]) || (a.code < b.code ? -1 : 1); });
-      h += '<div class="muted" style="margin-top:8px">اختار الفراغ كله أو عنصر/أكتر:</div><div>' + els.map(function (r) {
+      h += '<div class="alert ok" style="margin-top:8px">الفراغ: <b class="code">' + esc(W.space) + '</b> ' + esc(sp.usage || '') + '</div>';
+      if (els.length) h += '<div class="muted">العنصر المعماري (اختياري — لو مختارتش هيتسجل على الفراغ كله):</div><div>' + els.map(function (r) {
         var on = W.codes.indexOf(r.code) >= 0;
-        var tip = r.kind === 'space' ? (r.usage || 'الفراغ كله') : (KIND_AR[r.kind] + (r.orientation ? ' — ' + r.orientation : '') + (r.label ? ' — ' + r.label : ''));
-        return '<span class="chip tog' + (on ? ' on' : '') + '" title="' + esc(tip) + '" onclick="toggleCode(\'' + r.code + '\')"><span class="code">' + esc(r.code) + '</span>' +
-          (r.kind === 'space' ? ' (الفراغ كله)' : '') + '</span>';
+        var tip = KIND_AR[r.kind] + (r.orientation ? ' — ' + r.orientation : '') + (r.label ? ' — ' + r.label : '');
+        return '<span class="chip tog' + (on ? ' on' : '') + '" title="' + esc(tip) + '" onclick="toggleCode(\'' + r.code + '\')"><span class="code">' + esc(r.code) + '</span> <small>' + esc(KIND_AR[r.kind] || '') + '</small></span>';
       }).join('') + '</div>';
     }
   }
@@ -1136,6 +1184,45 @@ function drawBoqPick() {
   }).join('') || '<div class="muted">مفيش بند بالبحث ده</div>';
 }
 function toggleCode(c) { var i = W.codes.indexOf(c); if (i >= 0) W.codes.splice(i, 1); else W.codes.push(c); rr(); }
+function pickWorkSpace(code) { if (W.space !== code) W.codes = []; W.space = code; rr(); }
+
+/**
+ * المسقط المرسوم: كل فراغ ليه poly (نقط [x,y] من ملف التكويد) — بيترسم ويتداس عليه.
+ * بيرجّع '' لو مفيش ولا فراغ في الدور ده ليه poly.
+ */
+function planSvg(level, selected, onPick) {
+  var sp = spacesOf(level).filter(function (s) { return validPoly(s.poly); });
+  if (!sp.length) return '';
+  var zones = S.project.rows.filter(function (r) { return r.kind === 'zone' && validPoly(r.poly) && sp.some(function (s) { return s.code === r.space; }); });
+  var xs = [], ys = [];
+  sp.concat(zones).forEach(function (s) { s.poly.forEach(function (pt) { xs.push(+pt[0]); ys.push(+pt[1]); }); });
+  var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs), minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+  var w = Math.max(maxX - minX, 1e-6), hgt = Math.max(maxY - minY, 1e-6), pad = Math.max(w, hgt) * 0.03, fs = Math.max(w, hgt) * 0.035;
+  function pts(poly) { return poly.map(function (pt) { return (+pt[0]) + ',' + (+pt[1]); }).join(' '); }
+  function center(poly) {
+    var a = 0, cx = 0, cy = 0;
+    for (var i = 0; i < poly.length; i++) {
+      var p0 = poly[i], p1 = poly[(i + 1) % poly.length], f = p0[0] * p1[1] - p1[0] * p0[1];
+      a += f; cx += (+p0[0] + +p1[0]) * f; cy += (+p0[1] + +p1[1]) * f;
+    }
+    if (Math.abs(a) < 1e-9) { cx = 0; cy = 0; poly.forEach(function (p) { cx += +p[0]; cy += +p[1]; }); return [cx / poly.length, cy / poly.length]; }
+    return [cx / (3 * a), cy / (3 * a)];
+  }
+  var h = '<div class="plan-wrap"><svg class="plan-svg" viewBox="' + (minX - pad) + ' ' + (minY - pad) + ' ' + (w + 2 * pad) + ' ' + (hgt + 2 * pad) + '" preserveAspectRatio="xMidYMid meet">';
+  sp.forEach(function (s) {
+    var c = center(s.poly), on = s.code === selected;
+    h += '<g class="plan-sp' + (on ? ' on' : '') + '" onclick="' + onPick + '(\'' + s.code + '\')"><polygon points="' + pts(s.poly) + '" vector-effect="non-scaling-stroke"></polygon>' +
+      '<text x="' + c[0] + '" y="' + c[1] + '" font-size="' + fs + '" text-anchor="middle" dominant-baseline="middle">' + esc(s.code) + '</text>' +
+      (s.usage ? '<text x="' + c[0] + '" y="' + (c[1] + fs * 1.15) + '" font-size="' + (fs * 0.7) + '" text-anchor="middle" dominant-baseline="middle" class="u">' + esc(s.usage) + '</text>' : '') + '</g>';
+  });
+  zones.forEach(function (z) {
+    h += '<polygon class="plan-zone" points="' + pts(z.poly) + '" vector-effect="non-scaling-stroke"></polygon>';
+  });
+  return h + '</svg></div>';
+}
+function validPoly(p) {
+  return Array.isArray(p) && p.length >= 3 && p.every(function (pt) { return Array.isArray(pt) && pt.length >= 2 && isFinite(+pt[0]) && isFinite(+pt[1]); });
+}
 
 function pickWorkPhotos(input) {
   var files = Array.prototype.slice.call(input.files, 0, 12); if (!files.length) return;
@@ -1149,7 +1236,10 @@ function pickWorkPhotos(input) {
 function saveWork() {
   if (!W.photos.length) return alert('صوّر صورة واحدة على الأقل');
   if (!W.boq) return alert('اختار بند المقايسة');
-  if (!W.codes.length && S.project.rows.some(function (r) { return r.kind === 'space'; }) && !confirm('مفيش كود متحدد — تحفظ التوثيق بالبند بس؟')) return;
+  if (!S.project.rows.some(function (r) { return r.kind === 'space'; })) return alert('لازم تختار الفراغ المعماري، والمشروع لسه مفيهوش تكويد.\nاستورد التكويد من تبويب «📐 التكويد والمسقط» الأول.');
+  if (!W.space) return alert('اختار الفراغ المعماري اللي الصورة فيه');
+  var inSpace = W.codes.filter(function (c) { var r = rowByCode(c); return r && r.space === W.space; });
+  W.codes = inSpace.length ? inSpace : [W.space];
   var pct = W.percent === '' ? '' : +W.percent;
   if (pct !== '' && (isNaN(pct) || pct < 0 || pct > 100)) return alert('نسبة التنفيذ لازم تكون من 0 لـ 100');
   busy('برفع ' + W.photos.length + ' صورة على الدرايف…');

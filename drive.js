@@ -491,7 +491,7 @@ var SERVER = (function () {
         });
         return fs.map(function (f) {
           var info = {}; try { info = JSON.parse(f.description || '{}'); } catch (e) { }
-          return { id: f.id, name: info.name || f.name, building: info.building || '', site: info.site || '', during: !!info.during };
+          return { id: f.id, name: info.name || f.name, building: info.building || '', site: info.site || '', during: !!info.during, onlyDuring: !!info.onlyDuring };
         });
       });
     },
@@ -506,11 +506,11 @@ var SERVER = (function () {
       return serial(function () {
         return rootFolder().then(function (root) {
           return D.createFolder(data.name + ' — ' + building, root, {
-            description: JSON.stringify({ name: data.name, site: data.site || '', building: building }),
+            description: JSON.stringify(data.onlyDuring ? { name: data.name, site: data.site || '', building: building, onlyDuring: true } : { name: data.name, site: data.site || '', building: building }),
             appProperties: { hcProject: '1' }
           });
         }).then(function (pid) {
-          p = { id: pid, name: data.name, site: data.site || '', building: building, created: new Date().toISOString(),
+          p = { id: pid, name: data.name, site: data.site || '', building: building, created: new Date().toISOString(), onlyDuring: !!data.onlyDuring,
             levels: levels, rows: [], types: { W: [], D: [] }, folders: { levels: {}, spaces: {}, elements: {}, names: {} }, photoMeta: {} };
           return Promise.all([
             mkFolder(p, '00 - المساقط', pid).then(function (f) { p.folders.plans = f; }),
@@ -742,8 +742,21 @@ var SERVER = (function () {
           return D.uploadFile('سجل الأعمال أثناء التنفيذ — ' + p.name, p.id, new Blob([workCsv(p)], { type: 'text/csv' }), 'application/vnd.google-apps.spreadsheet');
         }).then(function (sid) {
           p.during.sheetId = sid;
-          return D.patch(p.id, { description: JSON.stringify({ name: p.name, site: p.site || '', building: p.building, during: true }) });
+          var info = { name: p.name, site: p.site || '', building: p.building, during: true };
+          if (p.onlyDuring) info.onlyDuring = true;
+          return D.patch(p.id, { description: JSON.stringify(info) });
         }).then(function () { return clientView(p); });
+      });
+    },
+
+    /** مشروع «أثناء الأعمال بس»: ما يظهرش في قائمة «قبل الأعمال». */
+    setOnlyDuring: function (id, val) {
+      return mutate(id, function (p) {
+        p.onlyDuring = !!val;
+        var info = { name: p.name, site: p.site || '', building: p.building };
+        if (p.during) info.during = true;
+        if (p.onlyDuring) info.onlyDuring = true;
+        return D.patch(p.id, { description: JSON.stringify(info) }).then(function () { return clientView(p); });
       });
     },
 
