@@ -174,11 +174,11 @@
 <div id="toast"></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=11"></script>
-<script src="coding.js?v=11"></script>
-<script src="drive.js?v=11"></script>
-<script src="attend-core.js?v=11"></script>
-<script src="attend.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="coding.js?v=12"></script>
+<script src="drive.js?v=12"></script>
+<script src="attend-core.js?v=12"></script>
+<script src="attend.js?v=12"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -207,13 +207,16 @@ var KIND_AR = { space: 'فراغ', zone: 'زون', WL: 'وجه حائط', D: 'ب
 
 // ================= التنقل =================
 // الشاشات: home (الشركة) ← docs (إدارة التوثيق) ← list/new/project، و hr (الموارد البشرية) ← att/leaves
-var DEPT_AR = { docs: 'إدارة التوثيق الأثري', hr: 'إدارة الموارد البشرية' };
+var DEPT_AR = { docs: 'الإدارة الهندسية', hr: 'إدارة الموارد البشرية', finance: 'الإدارة المالية', projects: 'إدارة المشاريع' };
+var DEPT_IC = { docs: '🏛', hr: '👥', finance: '💰', projects: '📋' };
+var DEPT_SUB = { docs: 'التوثيق الفوتوغرافي والتكويد للمشاريع.', hr: 'الحضور والانصراف، والإجازات.', finance: 'قريبًا', projects: 'قريبًا' };
 function render() {
   closeMenu();
   $('backBtn').classList.toggle('hide', S.view === 'home');
   if (S.view === 'home') { $('title').textContent = 'المرمم المصري'; renderHome(); }
   else if (S.view === 'docs') { $('title').textContent = DEPT_AR.docs; renderDocs(); }
   else if (S.view === 'hr') { $('title').textContent = DEPT_AR.hr; renderHr(); }
+  else if (S.view === 'finance' || S.view === 'projects') { $('title').textContent = DEPT_AR[S.view]; renderSoonDept(S.view); }
   else if (S.view === 'list') { $('title').textContent = MODE_AR[S.mode]; renderList(); }
   else if (S.view === 'new') { $('title').textContent = 'مشروع جديد'; renderNew(); }
   else if (S.view === 'att') { $('title').textContent = 'الحضور والانصراف'; renderAtt(); }
@@ -250,8 +253,9 @@ function toggleMenu() {
   };
   m.innerHTML = '<div class="menu-box">' + it('home', '🏠', 'الرئيسية') +
     '<div class="menu-h">الإدارات</div>' +
-    (canDocs() || !signedIn() ? it('docs', '🏛', DEPT_AR.docs) : '') +
-    it('hr', '👥', DEPT_AR.hr) + it('att', '🕘', 'الحضور والانصراف', true) + it('leaves', '🌴', 'الإجازات', true) + '</div>';
+    (canDocs() || !signedIn() ? it('docs', DEPT_IC.docs, DEPT_AR.docs) : '') +
+    it('hr', DEPT_IC.hr, DEPT_AR.hr) + it('att', '🕘', 'الحضور والانصراف', true) + it('leaves', '🌴', 'الإجازات', true) +
+    it('projects', DEPT_IC.projects, DEPT_AR.projects) + it('finance', DEPT_IC.finance, DEPT_AR.finance) + '</div>';
   m.classList.remove('hide');
 }
 function closeMenu() { var m = $('menu'); if (m) m.classList.add('hide'); }
@@ -279,9 +283,10 @@ function renderHome() {
     '<a class="btn small hero-btn" href="' + SITE_URL + '" target="_blank" rel="noopener">زيارة الموقع ↗</a></div></div>';
   h += '<button class="att-short" onclick="go(\'att\')"><span>🕘</span><b class="grow">الحضور والانصراف</b><span>←</span></button>';
   h += '<div class="section-head">الإدارات</div>';
-  if (canDocs() || !signedIn()) h += deptCard('docs', '🏛', DEPT_AR.docs, 'التوثيق الفوتوغرافي والتكويد للمشاريع.');
-  h += deptCard('hr', '👥', DEPT_AR.hr, 'الحضور والانصراف، والإجازات.', A.me && A.me.pendingLeaves ? A.me.pendingLeaves + ' طلب إجازة' : '');
-  h += '<div class="section-card soon"><span class="dept-ic">＋</span><div class="grow muted">إدارات تانية قريبًا</div></div>';
+  if (canDocs() || !signedIn()) h += deptCard('docs', DEPT_IC.docs, DEPT_AR.docs, DEPT_SUB.docs);
+  h += deptCard('hr', DEPT_IC.hr, DEPT_AR.hr, DEPT_SUB.hr, A.me && A.me.pendingLeaves ? A.me.pendingLeaves + ' طلب إجازة' : '');
+  h += deptCard('projects', DEPT_IC.projects, DEPT_AR.projects, DEPT_SUB.projects);
+  h += deptCard('finance', DEPT_IC.finance, DEPT_AR.finance, DEPT_SUB.finance);
   if (signedIn() && !canDocs()) h += '<div class="muted" style="text-align:center;margin-top:8px;font-size:12px">الإدارة وفريق التوثيق: <a href="#" onclick="loginSheet(\'docs\',\'\',\'\',true);return false">تسجيل دخول الإدارة</a></div>';
   $('app').innerHTML = h;
   if (signedIn() && !A.me) ATT.call('me').then(function (me) { A.me = me; if (S.view === 'home' && me.pendingLeaves) renderHome(); }).catch(function () { });
@@ -296,6 +301,10 @@ function renderHr() {
   h += '<div class="section-card soon"><span class="dept-ic">🗂</span><div class="grow muted">ملفات الموظفين — قريبًا</div></div>';
   $('app').innerHTML = h;
   if (!me) ATT.call('me').then(function (x) { A.me = x; if (S.view === 'hr') renderHr(); }).catch(function () { });
+}
+function renderSoonDept(d) {
+  $('app').innerHTML = '<div class="card" style="text-align:center;padding:32px 18px"><div class="dept-ic" style="margin:0 auto 10px;width:64px;height:64px;font-size:32px">' + DEPT_IC[d] + '</div>' +
+    '<h2>' + DEPT_AR[d] + '</h2><div class="muted">القسم ده لسه بيتجهّز، وهيتضاف قريبًا.</div></div>';
 }
 function renderDocs() {
   var nb = S.projects.length, nd = S.projects.filter(function (p) { return p.during; }).length, h = '';
@@ -1348,7 +1357,7 @@ function loginSheet(target, from, err, onlyFull) {
   };
   m.innerHTML = '<div class="login-box"><button class="login-x" onclick="closeMenu()" aria-label="إغلاق">✕</button>' +
     '<img src="logo-dark.svg" alt="" class="login-logo"><h2>تسجيل الدخول</h2>' +
-    '<div class="muted">' + (onlyFull ? 'إدارة التوثيق الأثري محتاجة «تسجيل دخول الإدارة» (بصلاحية Google Drive).' : 'سجّل دخول بحساب جوجل بتاعك علشان تكمّل.') + '</div>' +
+    '<div class="muted">' + (onlyFull ? 'الإدارة الهندسية محتاجة «تسجيل دخول الإدارة» (بصلاحية Google Drive).' : 'سجّل دخول بحساب جوجل بتاعك علشان تكمّل.') + '</div>' +
     (err ? '<div class="alert err">' + esc(err) + '</div>' : '') +
     (onlyFull ? '' : '<button class="btn block big" style="margin-top:14px" ' + keep('staff') + '>🕘 تسجيل دخول الموظفين</button>') +
     '<button class="btn ' + (onlyFull ? '' : 'secondary ') + 'block" style="margin-top:' + (onlyFull ? '14px' : '0') + '" ' + keep('full') + '>🏛 تسجيل دخول الإدارة</button>' +
