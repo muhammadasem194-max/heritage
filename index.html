@@ -309,12 +309,17 @@ function renderProject() {
 }
 
 // تبويب المساقط (التكويد والاستيراد) مقفول بكود الإدارة — بيفضل مفتوح لحد ما الآب يتقفل
+/** الكيبورد العربي بيكتب ٥٥٥٥ والفارسي ۵۵۵۵ — نحوّلهم لأرقام إنجليزي ونشيل أي مسافات. */
+function normDigits(s) {
+  return String(s == null ? '' : s).replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); })
+    .replace(/[۰-۹]/g, function (c) { return String(c.charCodeAt(0) - 0x6F0); }).replace(/\D/g, '');
+}
 function isAdmin() { return sessionStorage.getItem('hc_admin') === '1'; }
 function goTab(t) {
   if (t === 'plans' && !isAdmin()) {
     var pin = prompt('تبويب المساقط للإدارة والمكتب الفني.\nاكتب كود الإدارة (4 أرقام):');
     if (pin === null) return;
-    if (String(pin).trim() !== String((window.HERITAGE_CONFIG || {}).adminPin || '')) return alert('الكود غلط');
+    if (normDigits(pin) !== normDigits((window.HERITAGE_CONFIG || {}).adminPin)) return alert('الكود غلط');
     sessionStorage.setItem('hc_admin', '1');
   }
   S.tab = t; render();
