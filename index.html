@@ -213,13 +213,24 @@ function renderHome() {
   h += '<div class="card"><h3>👥 مشاركة مع الفريق</h3><div class="muted">اكتب إيميل حد من الفريق، فيشوف كل المشاريع ويعدّل فيها من الآب على حسابه. ' +
     'لازم إيميله يكون متضاف في Google Cloud الأول.</div>' +
     '<div class="row" style="margin-top:8px"><input id="shareEmail" class="grow" type="email" dir="ltr" placeholder="name@example.com">' +
-    '<button class="btn secondary" onclick="shareRoot()">شارك</button></div></div>';
+    '<button class="btn secondary" onclick="shareRoot()">شارك</button></div>' +
+    '<div id="teamList" class="muted" style="margin-top:10px">بحمّل مين عنده صلاحية…</div></div>';
   $('app').innerHTML = h;
+  drawTeam();
+}
+function drawTeam() {
+  api('teamList').then(function (list) {
+    var el = $('teamList'); if (!el) return;
+    if (!list.length) { el.innerHTML = 'لسه مفيش فولدر مشاريع.'; return; }
+    el.innerHTML = '<b>اللي يقدروا يشوفوا المشاريع (' + list.length + '):</b><div style="margin-top:4px">' + list.map(function (m) {
+      return '<span class="chip" dir="ltr">' + esc(m.email || m.name) + '</span>' + (m.role === 'owner' ? '<span class="chip">المالك</span>' : '');
+    }).join(' ') + '</div><div style="margin-top:6px">أي إيميل مش في القايمة دي مش هيشوف المشاريع حتى لو متضاف في Google Cloud.</div>';
+  }).catch(function () { var el = $('teamList'); if (el) el.textContent = ''; });
 }
 function shareRoot() {
   var em = $('shareEmail').value;
   busy('بشارك فولدر المشاريع…');
-  api('shareRoot', em).then(function (e) { done(); toast('اتشارك مع ' + e, 4000); $('shareEmail').value = ''; }, fail);
+  api('shareRoot', em).then(function (e) { done(); toast('اتشارك مع ' + e, 4000); $('shareEmail').value = ''; drawTeam(); }, fail);
 }
 
 function renderList() {

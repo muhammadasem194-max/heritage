@@ -113,6 +113,16 @@ var DriveReal = (function () {
     share: function (id, email) {
       return json('POST', API + '/' + id + '/permissions?sendNotificationEmail=false&fields=id', { type: 'user', role: 'writer', emailAddress: email });
     },
+    listPermissions: function (id) {
+      return req('GET', API + '/' + id + '/permissions?fields=permissions(id,emailAddress,displayName,role,type)').then(function (r) { return r.permissions || []; });
+    },
+    /** فولدرات اتشاركت معايا بالاسم ده (احتياطي لو الخصائص مش باينة للحساب التاني). */
+    findSharedFolders: function (name) {
+      return list("name='" + esc(name) + "' and mimeType='" + FOLDER_MIME + "' and sharedWithMe", 'id,name,createdTime,ownedByMe');
+    },
+    listFolders: function (parent) {
+      return list("'" + parent + "' in parents and mimeType='" + FOLDER_MIME + "'", 'id,name,description,createdTime');
+    },
     findFile: function (parent, name) {
       return list("'" + parent + "' in parents and name='" + esc(name) + "'").then(function (fs) { return fs[0] ? fs[0].id : null; });
     },
@@ -162,6 +172,15 @@ var DriveMock = (function () {
     },
     share: function (i, email) {
       var f = db.files[i]; f.shared = (f.shared || []).concat(email); save(); return wait({ id: 'perm' });
+    },
+    listPermissions: function (i) {
+      var f = db.files[i];
+      return wait([{ emailAddress: 'owner@example.com', role: 'owner', type: 'user' }].concat((f.shared || []).map(function (e) { return { emailAddress: e, role: 'writer', type: 'user' }; })));
+    },
+    findSharedFolders: function () { return wait([]); },
+    listFolders: function (parent) {
+      return wait(Object.keys(db.files).map(function (k) { return db.files[k]; })
+        .filter(function (f) { return live(f) && f.mimeType === FOLDER_MIME && f.parents.indexOf(parent) >= 0; }));
     },
     findFile: function (parent, name) {
       var f = Object.keys(db.files).map(function (k) { return db.files[k]; }).filter(function (f) { return live(f) && f.name === name && f.parents.indexOf(parent) >= 0; })[0];
@@ -225,13 +244,16 @@ var SERVER = (function () {
     return r;
   }
 
-  function rootFolder() {
+  function rootFolder(noCreate) {
     if (rootId) return Promise.resolve(rootId);
-    return D.findByProp('hcRoot').then(function (fs) {
+    return Promise.all([D.findByProp('hcRoot'), D.findSharedFolders(APP_ROOT_NAME).catch(function () { return []; })]).then(function (res) {
+      var fs = res[0];
       // لو فيه فولدر مشاريع متشارك معاك من حساب تاني، نشتغل عليه هو
       var shared = fs.filter(function (f) { return f.ownedByMe === false; });
+      if (!shared.length) shared = res[1].filter(function (f) { return f.ownedByMe === false; });
       if (shared.length) return (rootId = shared[shared.length - 1].id);
       if (fs.length) return (rootId = fs[fs.length - 1].id);
+      if (noCreate) return null;
       return D.createFolder(APP_ROOT_NAME, null, { appProperties: { hcRoot: '1' } }).then(function (id) { return (rootId = id); });
     });
   }
@@ -408,7 +430,15 @@ var SERVER = (function () {
   // ---------- الدوال اللي الواجهة بتناديها ----------
   return {
     listProjects: function () {
-      return D.findByProp('hcProject').then(function (fs) {
+      // المشاريع بالخاصية + فولدرات المشاريع جوه فولدر المشاريع (احتياطي للحسابات المتشارك معاها)
+      return Promise.all([
+        D.findByProp('hcProject'),
+        rootFolder(true).then(function (r) { return r ? D.listFolders(r) : []; }).catch(function () { return []; })
+      ]).then(function (res) {
+        var seen = {}, fs = [];
+        res[0].concat(res[1].filter(function (f) { return /"building"/.test(f.description || ''); })).forEach(function (f) {
+          if (!seen[f.id]) { seen[f.id] = 1; fs.push(f); }
+        });
         return fs.map(function (f) {
           var info = {}; try { info = JSON.parse(f.description || '{}'); } catch (e) { }
           return { id: f.id, name: info.name || f.name, building: info.building || '', site: info.site || '', during: !!info.during };
@@ -670,6 +700,17 @@ var SERVER = (function () {
     imageUrl: function (fid) {
       if (!imgCache[fid]) imgCache[fid] = D.readImageUrl(fid).catch(function (e) { delete imgCache[fid]; throw e; });
       return imgCache[fid];
+    },
+
+    /** مين عنده صلاحية على فولدر المشاريع. */
+    teamList: function () {
+      return rootFolder(true).then(function (r) {
+        if (!r) return [];
+        return D.listPermissions(r).then(function (ps) {
+          return ps.filter(function (x) { return x.type === 'user' || x.emailAddress; })
+            .map(function (x) { return { email: x.emailAddress || '', name: x.displayName || '', role: x.role }; });
+        });
+      });
     },
 
     exportRegisterJson: function (id) {
