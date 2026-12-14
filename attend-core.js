@@ -3,7 +3,9 @@
  * (السيرفر هو اللي بيقرر، والآب بيستخدمه بس في النسخة التجريبية ?mock=1).
  * من غير أي اعتماد على المتصفح أو Apps Script: دوال حسابية بس.
  */
-var ATT_DEFAULTS = { start: '08:00', end: '16:00', grace: 15, weekend: '5', maxAcc: 100 };
+var ATT_DEFAULTS = { start: '08:00', end: '16:00', grace: 15, weekend: '5', maxAcc: 100, annualDays: 21, casualMax: 6 };
+var LEAVE_TYPES = { annual: 'اعتيادية', casual: 'عارضة', sick: 'مرضية', unpaid: 'بدون أجر', other: 'أخرى' };
+var LEAVE_STATUS = { pending: 'مستنية الموافقة', approved: 'اتوافق عليها', rejected: 'اترفضت', cancelled: 'اتلغت' };
 var ATT_DOW = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 function attMins(hhmm) { var p = String(hhmm || '0:0').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); }
@@ -14,7 +16,70 @@ function attSettings(s) {
   s = s || {}; var o = {};
   Object.keys(ATT_DEFAULTS).forEach(function (k) { o[k] = s[k] == null || s[k] === '' ? ATT_DEFAULTS[k] : s[k]; });
   o.grace = +o.grace || 0; o.maxAcc = +o.maxAcc || ATT_DEFAULTS.maxAcc; o.weekend = String(o.weekend);
+  o.annualDays = +o.annualDays >= 0 ? +o.annualDays : ATT_DEFAULTS.annualDays; o.casualMax = +o.casualMax >= 0 ? +o.casualMax : ATT_DEFAULTS.casualMax;
   return o;
+}
+
+// ================= الإجازات =================
+function attDateAdd(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function attValidDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !isNaN(new Date(d + 'T00:00:00Z')); }
+/** أيام العمل في فترة (من غير أيام الإجازة الأسبوعية). */
+function attWorkDays(from, to, settings) {
+  var wk = attWeekend(attSettings(settings)), out = [], d = from, guard = 0;
+  while (d <= to && guard++ < 400) { if (wk.indexOf(attDow(d)) < 0) out.push(d); d = attDateAdd(d, 1); }
+  return out;
+}
+/** {email: {date: type}} للإجازات اللي اتوافق عليها. */
+function attLeaveMap(leaves, settings) {
+  var m = {};
+  (leaves || []).forEach(function (l) {
+    if (l.status !== 'approved') return;
+    attWorkDays(l.from, l.to, settings).forEach(function (d) { (m[l.email] = m[l.email] || {})[d] = l.type; });
+  });
+  return m;
+}
+/** رصيد الموظف في سنة: الاعتيادي والعارضة بيتخصموا من نفس الرصيد. */
+function attLeaveBalance(emp, leaves, settings, year) {
+  var st = attSettings(settings), annual = emp && emp.annual !== '' && emp.annual != null && !isNaN(+emp.annual) ? +emp.annual : st.annualDays;
+  var b = { year: year, annual: annual, used: 0, pending: 0, casualUsed: 0, casualMax: st.casualMax, sick: 0, unpaid: 0, other: 0 };
+  (leaves || []).forEach(function (l) {
+    if (!emp || l.email !== emp.email || String(l.from).slice(0, 4) !== String(year)) return;
+    if (l.status !== 'approved' && l.status !== 'pending') return;
+    var n = +l.days || 0;
+    if (l.type === 'annual' || l.type === 'casual') {
+      if (l.status === 'approved') b.used += n; else b.pending += n;
+      if (l.type === 'casual') b.casualUsed += n;
+    } else if (l.status === 'approved') b[l.type] = (b[l.type] || 0) + n;
+  });
+  b.remaining = b.annual - b.used - b.pending;
+  return b;
+}
+/** يتحقق من طلب إجازة ويرجّع الإجازة الجاهزة للحفظ، أو يرمي Error. */
+function attCheckLeave(o) {
+  var l = o.leave || {}, emp = o.emp, st = attSettings(o.settings);
+  if (!emp || emp.active === false) throw new Error('الموظف مش متسجل في النظام.');
+  if (!LEAVE_TYPES[l.type]) throw new Error('اختار نوع الإجازة');
+  if (!attValidDate(l.from) || !attValidDate(l.to)) throw new Error('اختار تاريخ البداية والنهاية');
+  if (l.to < l.from) throw new Error('تاريخ النهاية قبل البداية');
+  if (attWorkDays(l.from, l.to, st).length > 90 || l.from < attDateAdd(l.to, -120)) throw new Error('الفترة طويلة جدًا — قسّمها على كذا طلب');
+  if (!o.byAdmin && l.from < attDateAdd(o.now.date, -30)) throw new Error('ما ينفعش تطلب إجازة لتاريخ فات عليه أكتر من 30 يوم — كلّم الإدارة.');
+  var days = attWorkDays(l.from, l.to, st).length;
+  if (!days) throw new Error('الفترة دي كلها أيام إجازة أسبوعية.');
+  var clash = (o.leaves || []).filter(function (x) {
+    return x.email === emp.email && (x.status === 'pending' || x.status === 'approved') && x.from <= l.to && x.to >= l.from;
+  })[0];
+  if (clash) throw new Error('فيه طلب إجازة تاني في نفس الفترة (' + LEAVE_TYPES[clash.type] + ' من ' + clash.from + ' لـ ' + clash.to + ').');
+  if (l.type === 'annual' || l.type === 'casual') {
+    var b = attLeaveBalance(emp, o.leaves, st, l.from.slice(0, 4));
+    if (days > b.remaining) throw new Error('الرصيد مش كفاية: المتبقي ' + Math.max(0, b.remaining) + ' يوم' + (b.pending ? ' (منهم ' + b.pending + ' في طلبات مستنية الموافقة)' : '') + '، والطلب ' + days + ' يوم.');
+    if (l.type === 'casual' && b.casualUsed + days > b.casualMax) throw new Error('العارضة ليها حد أقصى ' + b.casualMax + ' أيام في السنة، واتاخد منها ' + b.casualUsed + '.');
+  }
+  return {
+    id: l.id || ('L' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase()),
+    email: emp.email, name: emp.name, type: l.type, from: l.from, to: l.to, days: days,
+    note: String(l.note || '').slice(0, 300), status: o.byAdmin ? 'approved' : 'pending',
+    requested: o.now.date + ' ' + o.now.time, by: o.byAdmin ? o.byEmail : '', decided: o.byAdmin ? o.now.date + ' ' + o.now.time : '', reply: String(l.reply || '').slice(0, 300)
+  };
 }
 
 /** المسافة بالمتر بين نقطتين (Haversine). */
@@ -116,24 +181,26 @@ function attMonthDays(month, today) {
  * تقرير شهر: لكل موظف أيام العمل والحضور والغياب والتأخير والساعات.
  * records = كل سجلات الشهر، month = 'YYYY-MM'، today = 'YYYY-MM-DD'
  */
-function attMonthReport(records, employees, settings, month, today) {
-  var st = attSettings(settings), wk = attWeekend(st), days = attMonthDays(month, today);
+function attMonthReport(records, employees, settings, month, today, leaves) {
+  var st = attSettings(settings), wk = attWeekend(st), days = attMonthDays(month, today), lm = attLeaveMap(leaves, st);
   var byEmp = {};
   records.forEach(function (r) { if (r.date.slice(0, 7) === month) (byEmp[r.email] = byEmp[r.email] || []).push(r); });
   var list = employees.filter(function (e) { return e.active !== false || byEmp[e.email]; }).map(function (e) {
     var recs = byEmp[e.email] || [], byDay = {};
     recs.forEach(function (r) { (byDay[r.date] = byDay[r.date] || []).push(r); });
-    var o = { email: e.email, name: e.name, workDays: 0, present: 0, absent: 0, lateDays: 0, lateMins: 0, earlyMins: 0, mins: 0, missingOut: 0, extraDays: 0, days: [] };
+    var o = { email: e.email, name: e.name, workDays: 0, present: 0, absent: 0, lateDays: 0, lateMins: 0, earlyMins: 0, mins: 0, missingOut: 0, extraDays: 0, leaveDays: 0, leaves: {}, days: [] };
+    var myLeave = lm[e.email] || {};
     days.forEach(function (d) {
       var weekend = wk.indexOf(attDow(d)) >= 0, before = e.since && d < e.since;
       var s = attDaySummary(byDay[d] || [], st, d, d < today);
       s.weekend = weekend; s.dow = ATT_DOW[attDow(d)];
+      if (myLeave[d]) { s.leave = myLeave[d]; o.leaveDays++; o.leaves[myLeave[d]] = (o.leaves[myLeave[d]] || 0) + 1; }
       if (!weekend && !before) o.workDays++;
       if (s.present) {
         o.present++; if (weekend) o.extraDays++;
         if (s.late) { o.lateDays++; o.lateMins += s.late; }
         o.earlyMins += s.early; o.mins += s.mins; if (s.missingOut) o.missingOut++;
-      } else if (!weekend && !before && d < today) { o.absent++; s.absent = true; }
+      } else if (!weekend && !before && d < today && !s.leave) { o.absent++; s.absent = true; }
       if (!before) o.days.push(s);
     });
     return o;
@@ -155,17 +222,42 @@ function attHandle(store, email, action, p, now) {
   function needAdmin() { if (!isAdmin) throw new Error('الصفحة دي للإدارة بس.'); }
   var settings = attSettings(store.settings());
 
+  var allLeaves = null;
+  function leaves() { if (!allLeaves) allLeaves = store.leaves(); return allLeaves; }
+  function myLeaves() {
+    var y = now.date.slice(0, 4);
+    return leaves().filter(function (l) { return l.email === email && (String(l.from).slice(0, 4) >= String(+y - 1)); })
+      .sort(function (a, b) { return a.from < b.from ? 1 : -1; });
+  }
+
   if (action === 'me') {
     var sites = store.sites();
     var month = now.date.slice(0, 7);
     var mine = emp ? store.recs(month + '-01', now.date).filter(function (r) { return r.email === email; }) : [];
+    var pendingCount = isAdmin ? leaves().filter(function (l) { return l.status === 'pending'; }).length : 0;
     return {
       email: email, name: emp ? emp.name : '', role: isAdmin ? 'admin' : emp && emp.active !== false ? 'employee' : 'none',
       isOwner: isOwner, employee: !!(emp && emp.active !== false), settings: settings, now: now,
       sites: emp ? attEmpSites(emp, sites).map(function (s) { return { id: s.id, name: s.name, lat: +s.lat, lng: +s.lng, radius: +s.radius }; }) : [],
       today: mine.filter(function (r) { return r.date === now.date; }).map(attPublicRec),
-      month: emp ? attMonthReport(mine, [emp], settings, month, now.date).employees[0] : null
+      month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,
+      leaves: emp ? myLeaves() : [], balance: emp ? attLeaveBalance(emp, leaves(), settings, now.date.slice(0, 4)) : null,
+      pendingLeaves: pendingCount
     };
+  }
+
+  if (action === 'leaveRequest') {
+    var nl = attCheckLeave({ emp: emp, leave: p.leave, settings: settings, leaves: leaves(), now: now });
+    store.saveLeave(nl);
+    return nl;
+  }
+  if (action === 'leaveCancel') {
+    var mineL = leaves().filter(function (l) { return l.id === p.id && l.email === email; })[0];
+    if (!mineL) throw new Error('الطلب مش موجود');
+    if (mineL.status !== 'pending') throw new Error('الطلب ده اتّرد عليه خلاص — كلّم الإدارة لو محتاج تلغيه.');
+    mineL.status = 'cancelled'; mineL.decided = now.date + ' ' + now.time;
+    store.saveLeave(mineL);
+    return mineL;
   }
 
   if (action === 'punch') {
@@ -186,17 +278,41 @@ function attHandle(store, email, action, p, now) {
   if (action === 'admin') return { sites: store.sites(), employees: emps, settings: settings, sheetUrl: isOwner ? store.sheetUrl() : '', now: now };
   if (action === 'day') {
     var d = p.date || now.date;
-    var b = attDayBoard(store.recs(d, d), emps, settings, d, now);
+    var b = attDayBoard(store.recs(d, d), emps, settings, d, leaves());
     b.records = store.recs(d, d).map(attPublicRec);
     return b;
   }
   if (action === 'report') {
     var m = /^\d{4}-\d{2}$/.test(p.month || '') ? p.month : now.date.slice(0, 7);
-    var rep = attMonthReport(store.recs(m + '-01', m + '-31'), emps, settings, m, now.date);
+    var rep = attMonthReport(store.recs(m + '-01', m + '-31'), emps, settings, m, now.date, leaves());
     if (p.email) rep.employees = rep.employees.filter(function (e) { return e.email === p.email; });
     return rep;
   }
   if (action === 'photo') return { b64: store.photo(String(p.id || '')) };
+  if (action === 'leaves') {
+    var yr = /^\d{4}$/.test(String(p.year || '')) ? String(p.year) : now.date.slice(0, 4);
+    return {
+      year: yr, now: now,
+      leaves: leaves().filter(function (l) { return l.status === 'pending' || String(l.from).slice(0, 4) === yr; })
+        .sort(function (a, b) { return (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || (a.requested < b.requested ? 1 : -1); }),
+      balances: emps.filter(function (e) { return e.active !== false; }).map(function (e) { var b = attLeaveBalance(e, leaves(), settings, yr); b.email = e.email; b.name = e.name; return b; })
+    };
+  }
+  if (action === 'leaveDecide') {
+    var L = leaves().filter(function (l) { return l.id === p.id; })[0];
+    if (!L) throw new Error('الطلب مش موجود');
+    if (p.decision !== 'approved' && p.decision !== 'rejected') throw new Error('قرار غير معروف');
+    if (L.status !== 'pending' && !(L.status === 'approved' && p.decision === 'rejected')) throw new Error('الطلب ده اتّرد عليه خلاص.');
+    L.status = p.decision; L.reply = String(p.reply || '').slice(0, 300); L.by = email; L.decided = now.date + ' ' + now.time;
+    store.saveLeave(L);
+    return L;
+  }
+  if (action === 'leaveAdd') {
+    var target = emps.filter(function (e) { return e.email === String(p.email || '').toLowerCase(); })[0];
+    var al = attCheckLeave({ emp: target, leave: p.leave, settings: settings, leaves: leaves(), now: now, byAdmin: true, byEmail: email });
+    store.saveLeave(al);
+    return al;
+  }
   if (action === 'saveSite') {
     var s = p.site || {};
     if (!String(s.name || '').trim()) throw new Error('اكتب اسم الموقع');
@@ -211,13 +327,17 @@ function attHandle(store, email, action, p, now) {
     if (!String(e.name || '').trim()) throw new Error('اكتب اسم الموظف');
     var prev = emps.filter(function (x) { return x.email === em; })[0];
     if (em === email && e.role !== 'admin' && !isOwner) throw new Error('ما ينفعش تشيل صلاحية الإدارة من نفسك.');
-    store.saveEmployee({ email: em, name: String(e.name).trim(), role: e.role === 'admin' ? 'admin' : 'employee', sites: e.sites || 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date) });
+    var annual = e.annual === '' || e.annual == null ? (prev && prev.annual !== undefined ? prev.annual : '') : Math.max(0, Math.min(60, Math.round(+e.annual)));
+    if (annual !== '' && isNaN(annual)) throw new Error('رصيد الإجازات لازم يكون رقم');
+    store.saveEmployee({ email: em, name: String(e.name).trim(), role: e.role === 'admin' ? 'admin' : 'employee', sites: e.sites || 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date), annual: annual });
     return store.employees();
   }
   if (action === 'saveSettings') {
     var o = p.settings || {};
     if (!/^\d{1,2}:\d{2}$/.test(o.start) || !/^\d{1,2}:\d{2}$/.test(o.end) || attMins(o.end) <= attMins(o.start)) throw new Error('مواعيد الحضور والانصراف مش مظبوطة');
-    store.saveSettings({ start: o.start, end: o.end, grace: Math.max(0, Math.round(+o.grace || 0)), weekend: String(o.weekend || ''), maxAcc: Math.min(500, Math.max(20, Math.round(+o.maxAcc || ATT_DEFAULTS.maxAcc))) });
+    store.saveSettings({ start: o.start, end: o.end, grace: Math.max(0, Math.round(+o.grace || 0)), weekend: String(o.weekend || ''), maxAcc: Math.min(500, Math.max(20, Math.round(+o.maxAcc || ATT_DEFAULTS.maxAcc))),
+      annualDays: Math.max(0, Math.min(60, Math.round(o.annualDays === '' || o.annualDays == null ? settings.annualDays : +o.annualDays))),
+      casualMax: Math.max(0, Math.min(30, Math.round(o.casualMax === '' || o.casualMax == null ? settings.casualMax : +o.casualMax))) });
     return attSettings(store.settings());
   }
   throw new Error('طلب غير معروف: ' + action);
@@ -227,8 +347,8 @@ function attPublicRec(r) {
 }
 
 /** حالة كل موظف في يوم معين (للوحة «النهارده»). */
-function attDayBoard(records, employees, settings, date, now) {
-  var st = attSettings(settings), weekend = attWeekend(st).indexOf(attDow(date)) >= 0;
+function attDayBoard(records, employees, settings, date, leaves) {
+  var st = attSettings(settings), weekend = attWeekend(st).indexOf(attDow(date)) >= 0, lm = attLeaveMap(leaves, st);
   var byEmp = {};
   records.forEach(function (r) { if (r.date === date) (byEmp[r.email] = byEmp[r.email] || []).push(r); });
   return {
@@ -237,7 +357,8 @@ function attDayBoard(records, employees, settings, date, now) {
       var s = attDaySummary(byEmp[e.email] || [], st, date, false);
       s.email = e.email; s.name = e.name;
       var last = (byEmp[e.email] || []).slice(-1)[0];
-      s.status = s.open ? 'in' : s.present ? 'out' : 'absent';
+      s.leave = (lm[e.email] || {})[date] || '';
+      s.status = s.open ? 'in' : s.present ? 'out' : s.leave ? 'leave' : 'absent';
       s.site = last ? last.siteName : '';
       return s;
     })
