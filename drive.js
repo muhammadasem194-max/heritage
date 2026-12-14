@@ -17,8 +17,10 @@ var FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 // ================= تسجيل الدخول =================
 var Auth = (function () {
-  // hc_token2: الصلاحية اتغيرت من drive.file لـ drive، فالتوكن القديم مايتقبلش ويتطلب دخول جديد
-  var KEY = 'hc_token2', SKEY = 'hc_state';
+  // hc_token3: اتضافت صلاحية الإيميل (لنظام الحضور)، فالتوكن القديم مايتقبلش ويتطلب دخول جديد
+  // نوعين دخول: staff = الإيميل بس (الموظفين — الحضور)، full = الإيميل + الدرايف (فريق التوثيق والإدارة)
+  var KEY = 'hc_token3', SKEY = 'hc_state', KKEY = 'hc_kind';
+  var SCOPES = { staff: 'email', full: 'email https://www.googleapis.com/auth/drive' };
   function cfg() { return window.HERITAGE_CONFIG || {}; }
   function redirectUri() { return location.origin + location.pathname.replace(/index\.html$/, ''); }
   function get() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
@@ -35,23 +37,27 @@ var Auth = (function () {
     if (q.get('state') !== localStorage.getItem(SKEY)) return 'رد تسجيل الدخول مش مطابق — جرّب تاني';
     localStorage.removeItem(SKEY);
     if (q.get('error')) return q.get('error');
-    localStorage.setItem(KEY, JSON.stringify({ token: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000 }));
+    localStorage.setItem(KEY, JSON.stringify({ token: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000, scope: q.get('scope') || '' }));
     return 'ok';
   }
-  function signIn(silent) {
+  /** معاه صلاحية الدرايف (قسم التوثيق)؟ */
+  function hasDrive() { var t = get(); return !!(t && /auth\/drive(\s|$)/.test(t.scope || '')); }
+  function kind() { return localStorage.getItem(KKEY) || 'full'; }
+  function signIn(silent, k) {
+    if (k) localStorage.setItem(KKEY, k);
     if (!cfg().clientId) { alert('لسه مفيش Client ID في config.js'); return; }
     var st = Math.random().toString(36).slice(2) + Date.now().toString(36);
     localStorage.setItem(SKEY, st);
     var p = {
       client_id: cfg().clientId, redirect_uri: redirectUri(), response_type: 'token',
-      // صلاحية الدرايف كاملة علشان الآب يشوف المشاريع اللي حساب تاني شاركها معاك
-      scope: 'https://www.googleapis.com/auth/drive', include_granted_scopes: 'true', state: st
+      // full: صلاحية الدرايف كاملة علشان الآب يشوف المشاريع اللي حساب تاني شاركها معاك
+      scope: SCOPES[kind()] || SCOPES.full, include_granted_scopes: 'true', state: st
     };
     if (silent) p.prompt = 'none';
     location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams(p).toString();
   }
   function clear() { localStorage.removeItem(KEY); }
-  return { token: token, consumeRedirect: consumeRedirect, signIn: signIn, clear: clear, redirectUri: redirectUri };
+  return { token: token, consumeRedirect: consumeRedirect, signIn: signIn, clear: clear, redirectUri: redirectUri, hasDrive: hasDrive, kind: kind };
 })();
 
 // ================= عمليات الدرايف =================

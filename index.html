@@ -103,6 +103,17 @@
   .stage-before { background: #e8eef7 !important; color: #2c4f7c; }
   .stage-during { background: var(--warn-bg) !important; color: #7a5410; }
   .stage-after { background: #e4f1e6 !important; color: var(--ok); }
+  .tabs.scroll { overflow-x: auto; }
+  .tabs.scroll button { flex: 0 0 auto; padding: 9px 12px; }
+  .att-status { background: #faf5ec; border-radius: 12px; padding: 14px; margin: 12px 0; font-size: 16px; text-align: center; }
+  .att-status.in { background: #e4f1e6; color: var(--ok); }
+  .att-btn { font-size: 18px; padding: 18px; margin-bottom: 8px; }
+  .att-btn.out { background: var(--ok); }
+  .att-selfie { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; background: #efe6d6; border: 1px solid var(--line); }
+  .section-card { display: flex; align-items: center; gap: 12px; text-align: right; width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 16px; padding: 16px; cursor: pointer; font: inherit; color: var(--ink); margin-bottom: 12px; }
+  .section-card .ph-ic { font-size: 30px; }
+  @media (max-width: 440px) { .card .rep-stats { grid-template-columns: repeat(2, 1fr); } }
+  .section-head { font-size: 15px; color: var(--muted); margin: 18px 2px 8px; }
   .rep { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
   .rep h1 { font-size: 20px; margin: 0; }
   .rep h2 { font-size: 16px; border-bottom: 2px solid var(--accent); padding-bottom: 4px; margin: 18px 0 8px; }
@@ -139,9 +150,11 @@
 <div id="toast"></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=8"></script>
-<script src="coding.js?v=8"></script>
-<script src="drive.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="coding.js?v=9"></script>
+<script src="drive.js?v=9"></script>
+<script src="attend-core.js?v=9"></script>
+<script src="attend.js?v=9"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -174,12 +187,13 @@ function render() {
   if (S.view === 'home') { $('title').textContent = 'التوثيق والتكويد الأثري'; renderHome(); }
   else if (S.view === 'list') { $('title').textContent = MODE_AR[S.mode]; renderList(); }
   else if (S.view === 'new') { $('title').textContent = 'مشروع جديد'; renderNew(); }
+  else if (S.view === 'att') { $('title').textContent = 'الحضور والانصراف'; renderAtt(); }
   else if (S.view === 'project') { $('title').textContent = S.project.name; if (S.mode === 'during') renderDuring(); else renderProject(); }
   window.scrollTo(0, 0);
 }
 function goBack() {
   if (S.view === 'project') { S.view = 'list'; S.project = null; W = null; loadProjects(); }
-  else if (S.view === 'new' || S.view === 'list') { S.view = 'home'; render(); }
+  else if (S.view === 'new' || S.view === 'list' || S.view === 'att') { S.view = 'home'; render(); }
 }
 function openList(mode) { S.mode = mode; S.view = 'list'; render(); }
 function loadProjects() {
@@ -205,6 +219,14 @@ function renderHome() {
     '<div class="hero-tag">المرمم المصري — الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر</div>' +
     '<h2>خبراء ترميم وصيانة التراث المعماري والحفاظ على المباني الأثرية</h2>' +
     '<a class="btn small hero-btn" href="' + SITE_URL + '" target="_blank" rel="noopener">زيارة الموقع ↗</a></div></div>';
+  h += '<button class="section-card" onclick="openAtt()"><span class="ph-ic">🕘</span><div class="grow"><b>الحضور والانصراف</b>' +
+    '<div class="muted">تسجيل الحضور في المواقع بصورة سيلفي وتحديد الموقع، وتقارير شهرية.</div></div><span>←</span></button>';
+  if (!canDocs()) {
+    h += '<div class="card muted">قسم <b>التوثيق الأثري</b> لفريق التوثيق والإدارة. لو إنت منهم: ' +
+      '<a href="#" onclick="saveUiState();Auth.signIn(false,\'full\');return false">ادخل بحساب فريق التوثيق</a>.</div>';
+    $('app').innerHTML = h; return;
+  }
+  h += '<div class="section-head">🏛 التوثيق الأثري</div>';
   h += '<button class="btn block big" onclick="S.newPhase=null;S.view=\'new\';render()">+ مشروع جديد</button>';
   h += '<div class="phase-grid">' +
     '<button class="phase" onclick="openList(\'before\')"><span class="ph-ic">📐</span><b>' + MODE_AR.before + '</b>' +
@@ -1230,19 +1252,24 @@ function saveUiState() {
 }
 function signOut() {
   if (!confirm('تسجيل خروج من حساب جوجل في الآب؟')) return;
-  Auth.clear(); S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null }; W = null; showSignIn();
+  Auth.clear(); A.me = null; A.admin = null; A.day = null; A.rep = null; S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null }; W = null; showSignIn();
 }
 function showSignIn(err) {
   $('backBtn').classList.add('hide'); $('outBtn').classList.add('hide'); $('title').textContent = 'التوثيق والتكويد الأثري';
   $('app').innerHTML = '<div class="card" style="text-align:center;padding:28px 18px"><img src="icon-192.png" width="84" height="84" style="border-radius:20px"><h2 style="margin-top:14px">أهلًا بيك</h2>' +
     '<div class="muted">المنصة الذكية لشركة المرمم المصري لتوثيق المباني التراثية طبقًا لنظام التوثيق والتكويد المعتمد.</div>' +
     (err ? '<div class="alert err">' + esc(err) + '</div>' : '') +
-    '<button class="btn block" style="margin-top:16px" onclick="Auth.signIn()">تسجيل الدخول بجوجل</button></div>';
+    '<button class="btn block big" style="margin-top:16px" onclick="Auth.signIn(false,\'staff\')">🕘 دخول الموظفين — الحضور والانصراف</button>' +
+    '<button class="btn secondary block" onclick="Auth.signIn(false,\'full\')">🏛 دخول فريق التوثيق والإدارة</button>' +
+    '<div class="muted" style="margin-top:10px;font-size:12px">الموظفين بيدخلوا بحساب جوجل بتاعهم، والآب بياخد الإيميل بس. فريق التوثيق بيدّي الآب كمان صلاحية Google Drive علشان المشاريع.</div></div>';
 }
+/** معاه صلاحية قسم التوثيق (الدرايف)؟ في التجريبي: ?staff=1 يجرّب شكل الموظف. */
+function canDocs() { return MOCK ? !/[?&]staff=1/.test(location.search) : Auth.hasDrive(); }
 // قبل ما الجلسة تخلص (ساعة) نجددها لما الآب يرجع للواجهة، علشان ما تقطعش وإنت بتصوّر
 function refreshIfNeeded() {
   if (MOCK || document.visibilityState !== 'visible' || $('overlay').style.display === 'flex') return;
   if (Date.now() - (window._pickedAt || 0) < 120000) return; // راجع من الكاميرا — ما نقطعش الرفع
+  if (S.view === 'att' && $('overlay').style.display !== 'flex' && Date.now() - (window._pickedAt || 0) < 300000) return;
   if (!Auth.token(10)) { saveUiState(); Auth.signIn(true); }
 }
 function start() {
@@ -1259,6 +1286,8 @@ function start() {
   }
   var ui = null; try { ui = JSON.parse(localStorage.getItem('hc_ui') || 'null'); } catch (e) { }
   localStorage.removeItem('hc_ui');
+  if (ui && ui.view === 'att') { S.view = 'att'; return render(); }
+  if (!canDocs()) { S.view = 'home'; return render(); }
   if (ui && ui.projectId) {
     busy('بفتح المشروع…');
     api('getProject', ui.projectId).then(function (p) {
