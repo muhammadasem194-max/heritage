@@ -214,11 +214,24 @@ function attMonthReport(records, employees, settings, month, today, leaves) {
  *   saveSite(s), saveEmployee(e), saveSettings(o), saveSelfie(b64, name) → id, photo(id) → b64, sheetUrl()
  * now = {date:'YYYY-MM-DD', time:'HH:mm', mins, iso}
  */
-function attHandle(store, email, action, p, now) {
+/**
+ * اللي داخل بإيميل الشركة (Supabase) وحسابه مفعّل ومطلوب منه البصمة: لو مش في شيت الموظفين نضيفه تلقائي (كل المواقع).
+ * extra = {name, admin, exempt} من حسابه على Supabase.
+ */
+function attEnsureEmployee(store, email, extra, now) {
+  if (!extra || extra.exempt) return;
   email = String(email || '').toLowerCase();
+  var has = store.employees().some(function (e) { return e.email === email; });
+  if (!has) store.saveEmployee({ email: email, name: extra.name || email.split('@')[0], role: 'employee', sites: 'all', active: true, since: now.date, annual: '' });
+}
+
+function attHandle(store, email, action, p, now, extra) {
+  email = String(email || '').toLowerCase();
+  extra = extra || {};
   var emps = store.employees(), emp = emps.filter(function (e) { return e.email === email; })[0] || null;
   var isOwner = email === String(store.owner || '').toLowerCase();
-  var isAdmin = isOwner || !!(emp && emp.role === 'admin' && emp.active !== false);
+  var isAdmin = isOwner || !!extra.admin || !!(emp && emp.role === 'admin' && emp.active !== false);
+  if (extra.exempt) emp = null; // معفي من البصمة
   function needAdmin() { if (!isAdmin) throw new Error('الصفحة دي للإدارة بس.'); }
   var settings = attSettings(store.settings());
 
@@ -237,7 +250,7 @@ function attHandle(store, email, action, p, now) {
     var pendingCount = isAdmin ? leaves().filter(function (l) { return l.status === 'pending'; }).length : 0;
     return {
       email: email, name: emp ? emp.name : '', role: isAdmin ? 'admin' : emp && emp.active !== false ? 'employee' : 'none',
-      isOwner: isOwner, employee: !!(emp && emp.active !== false), settings: settings, now: now,
+      isOwner: isOwner, employee: !!(emp && emp.active !== false), exempt: !!extra.exempt, settings: settings, now: now,
       sites: emp ? attEmpSites(emp, sites).map(function (s) { return { id: s.id, name: s.name, lat: +s.lat, lng: +s.lng, radius: +s.radius }; }) : [],
       today: mine.filter(function (r) { return r.date === now.date; }).map(attPublicRec),
       month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,

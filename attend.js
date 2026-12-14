@@ -10,12 +10,14 @@ var ATT = {
     if (MOCK) return new Promise(function (res) { setTimeout(res, 150); }).then(function () { return AttMock.handle(action, p); });
     var url = (window.HERITAGE_CONFIG || {}).attendanceUrl;
     if (!url) return Promise.reject(new Error('نظام الحضور لسه ما اتربطش بالسيرفر.'));
-    var tok = Auth.token();
-    if (!tok) return Promise.reject(new Error('AUTH: انتهت جلسة الدخول — سجّل دخول تاني'));
-    var body = JSON.stringify(Object.assign({}, p, { action: action, token: tok }));
-    return fetch(url, { method: 'POST', body: body, redirect: 'follow' })
-      .then(function (r) { return r.text(); }, function () { throw new Error('مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.'); })
-      .then(function (t) {
+    // الدخول بإيميل الشركة (Supabase) له الأولوية، وإلا حساب جوجل
+    var getTok = SB.signedIn() ? SB.fresh().then(function (t) { return { token: t, via: 'sb' }; })
+      : Auth.token() ? Promise.resolve({ token: Auth.token(), via: 'google' }) : Promise.reject(new Error('AUTH: انتهت جلسة الدخول — سجّل دخول تاني'));
+    return getTok.then(function (t) {
+      var body = JSON.stringify(Object.assign({}, p, { action: action, token: t.token, via: t.via }));
+      return fetch(url, { method: 'POST', body: body, redirect: 'follow' })
+        .then(function (r) { return r.text(); }, function () { throw new Error('مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.'); });
+    }).then(function (t) {
         var j; try { j = JSON.parse(t); } catch (e) { throw new Error('سيرفر الحضور رد برد غريب — جرّب تاني بعد شوية.'); }
         if (!j.ok) throw new Error((j.code === 'AUTH' ? 'AUTH: ' : '') + j.error);
         return j.data;
@@ -92,6 +94,10 @@ function attMe() {
   var me = A.me, today = me.today || [], last = today[today.length - 1], isIn = last && last.type === 'in';
   var h = '<div class="card"><div class="row"><div class="grow"><h2>' + esc(me.name || me.email) + '</h2><div class="muted" dir="ltr" style="text-align:right">' + esc(me.email) + '</div></div>' +
     '<span class="chip">' + fmtDayAr(me.now.date) + '</span></div>';
+  if (me.exempt) {
+    h += '<div class="alert ok">إنت معفي من البصمة، فمش مطلوب منك تسجّل حضور أو انصراف.</div></div>';
+    $('attBody').innerHTML = h; return;
+  }
   if (!me.employee) {
     h += '<div class="alert warn">إيميلك مش متسجل كموظف في نظام الحضور. ابعت الإيميل ده للإدارة علشان تضيفك.' + (me.role === 'admin' ? '<br>(إنت مدير: لو عايز تسجّل حضورك إنت كمان، ضيف نفسك من تبويب «الموظفين».)' : '') + '</div></div>';
     $('attBody').innerHTML = h; return;
@@ -602,8 +608,17 @@ var AttMock = {
       photo: function (id) { return d.photos[id] || ''; },
       sheetUrl: function () { return 'https://docs.google.com/spreadsheets/'; }
     };
-    var as = new URLSearchParams(location.search).get('as') || 'owner@example.com';
-    var out = attHandle(store, as, action, JSON.parse(JSON.stringify(p)), self.now());
+    var as = new URLSearchParams(location.search).get('as') || 'owner@example.com', extra = null;
+    var sbs = SB.session();
+    if (sbs) { // داخل بإيميل الشركة في التجريبي
+      var u = SBMock.db().users.filter(function (x) { return 'mock:' + x.id === sbs.access; })[0];
+      if (!u || u.status !== 'active') throw new Error('حسابك مش مفعّل لسه.');
+      as = u.email;
+      extra = { name: u.full_name, exempt: !u.attendance_required,
+        admin: u.is_super_admin || u.departments.some(function (x) { return x.id === 'hr' && x.role === 'admin'; }) };
+      attEnsureEmployee(store, as, extra, self.now());
+    }
+    var out = attHandle(store, as, action, JSON.parse(JSON.stringify(p)), self.now(), extra);
     self.save(d);
     return JSON.parse(JSON.stringify(out));
   }

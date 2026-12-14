@@ -136,6 +136,21 @@
   .menu-h { font-size: 12px; color: var(--muted); margin: 8px 12px 2px; }
   @media (max-width: 440px) { .card .rep-stats { grid-template-columns: repeat(2, 1fr); } }
   .section-head { font-size: 15px; color: var(--muted); margin: 18px 2px 8px; }
+  .login-box { max-height: calc(100vh - 28px); overflow-y: auto; }
+  .login-form { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .login-form input[dir=ltr] { text-align: left; }
+  .login-form .btn { margin-top: 6px; }
+  .login-links { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 14px; }
+  .login-links:only-of-type, .login-links a:only-child { margin-inline: auto; }
+  .login-sep { margin: 16px 0 8px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+  .dept-picks { display: flex; flex-wrap: wrap; justify-content: center; }
+  .chip.tog { cursor: pointer; padding: 6px 11px; font-size: 13px; border: 1px solid transparent; }
+  .acc-status { border-right: 4px solid var(--accent); }
+  .acc-box { margin-top: 8px; padding: 10px; background: #faf5ec; border-radius: 10px; }
+  .acc-box table { width: 100%; margin-bottom: 6px; }
+  .acc-box td { padding: 3px 0; }
+  .acc-box select { padding: 5px 8px; }
+  .acc-box label { margin-top: 6px; font-size: 14px; }
   .rep { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
   .rep h1 { font-size: 20px; margin: 0; }
   .rep h2 { font-size: 16px; border-bottom: 2px solid var(--accent); padding-bottom: 4px; margin: 18px 0 8px; }
@@ -174,11 +189,13 @@
 <div id="toast"></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=12"></script>
-<script src="coding.js?v=12"></script>
-<script src="drive.js?v=12"></script>
-<script src="attend-core.js?v=12"></script>
-<script src="attend.js?v=12"></script>
+<script src="config.js?v=13"></script>
+<script src="coding.js?v=13"></script>
+<script src="drive.js?v=13"></script>
+<script src="attend-core.js?v=13"></script>
+<script src="attend.js?v=13"></script>
+<script src="sb.js?v=13"></script>
+<script src="accounts.js?v=13"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -199,6 +216,7 @@ function toast(msg, ms) { var t = $('toast'); t.textContent = msg; t.style.displ
 function fail(e) {
   done();
   var msg = e && e.message ? e.message : String(e);
+  if (/^AUTH:/.test(msg) && SB.signedIn() && !Auth.token()) { SB.signOut(); PROF = null; return showSignIn(msg.slice(5).trim()); }
   if (/^AUTH:/.test(msg)) { if (confirm(msg.slice(5).trim() + '\nتسجّل دخول دلوقتي؟')) { saveUiState(); Auth.signIn(); } return; }
   alert('حصلت مشكلة:\n' + msg);
 }
@@ -221,6 +239,7 @@ function render() {
   else if (S.view === 'new') { $('title').textContent = 'مشروع جديد'; renderNew(); }
   else if (S.view === 'att') { $('title').textContent = 'الحضور والانصراف'; renderAtt(); }
   else if (S.view === 'leaves') { $('title').textContent = 'الإجازات'; renderLeaves(); }
+  else if (S.view === 'accounts') { $('title').textContent = 'الحسابات والصلاحيات'; renderAccounts(); }
   else if (S.view === 'project') { $('title').textContent = S.project.name; if (S.mode === 'during') renderDuring(); else renderProject(); }
   window.scrollTo(0, 0);
 }
@@ -232,8 +251,10 @@ function goBack() {
 }
 function go(view, from) {
   if (view !== 'home' && !signedIn()) return loginSheet(view, from);
+  if (view !== 'home' && SB.signedIn() && !Auth.token() && (!PROF || PROF.status !== 'active')) { S.view = 'home'; render(); return toast('حسابك لسه مش مفعّل.', 3000); }
   if (view === 'docs' && !canDocs()) return loginSheet(view, from, '', true);
   S.from = from || '';
+  if (view === 'accounts') return openAccounts();
   if (view === 'att') return openAtt();
   if (view === 'leaves') return openLeaves();
   if (view === 'docs') { S.view = 'docs'; return S.projectsLoaded ? render() : loadProjects(); }
@@ -255,7 +276,8 @@ function toggleMenu() {
     '<div class="menu-h">الإدارات</div>' +
     (canDocs() || !signedIn() ? it('docs', DEPT_IC.docs, DEPT_AR.docs) : '') +
     it('hr', DEPT_IC.hr, DEPT_AR.hr) + it('att', '🕘', 'الحضور والانصراف', true) + it('leaves', '🌴', 'الإجازات', true) +
-    it('projects', DEPT_IC.projects, DEPT_AR.projects) + it('finance', DEPT_IC.finance, DEPT_AR.finance) + '</div>';
+    it('projects', DEPT_IC.projects, DEPT_AR.projects) + it('finance', DEPT_IC.finance, DEPT_AR.finance) +
+    (canAccounts() ? '<div class="menu-h">الإدارة</div>' + it('accounts', '🔑', 'الحسابات والصلاحيات') : '') + '</div>';
   m.classList.remove('hide');
 }
 function closeMenu() { var m = $('menu'); if (m) m.classList.add('hide'); }
@@ -281,6 +303,8 @@ function renderHome() {
     '<div class="hero-tag">المرمم المصري — الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر</div>' +
     '<h2>خبراء ترميم وصيانة التراث المعماري والحفاظ على المباني الأثرية</h2>' +
     '<a class="btn small hero-btn" href="' + SITE_URL + '" target="_blank" rel="noopener">زيارة الموقع ↗</a></div></div>';
+  h += accStatusCard();
+  if (canAccounts()) h += deptCard('accounts', '🔑', 'الحسابات والصلاحيات', 'موافقة الحسابات الجديدة، والأقسام، والصلاحيات.', PROF.pending_count ? PROF.pending_count + ' طلب' : '');
   h += '<button class="att-short" onclick="go(\'att\')"><span>🕘</span><b class="grow">الحضور والانصراف</b><span>←</span></button>';
   h += '<div class="section-head">الإدارات</div>';
   if (canDocs() || !signedIn()) h += deptCard('docs', DEPT_IC.docs, DEPT_AR.docs, DEPT_SUB.docs);
@@ -289,7 +313,7 @@ function renderHome() {
   h += deptCard('finance', DEPT_IC.finance, DEPT_AR.finance, DEPT_SUB.finance);
   if (signedIn() && !canDocs()) h += '<div class="muted" style="text-align:center;margin-top:8px;font-size:12px">الإدارة وفريق التوثيق: <a href="#" onclick="loginSheet(\'docs\',\'\',\'\',true);return false">تسجيل دخول الإدارة</a></div>';
   $('app').innerHTML = h;
-  if (signedIn() && !A.me) ATT.call('me').then(function (me) { A.me = me; if (S.view === 'home' && me.pendingLeaves) renderHome(); }).catch(function () { });
+  if (signedIn() && !A.me && (Auth.token() || MOCK && !SB.signedIn() || PROF && PROF.status === 'active')) ATT.call('me').then(function (me) { A.me = me; if (S.view === 'home' && me.pendingLeaves) renderHome(); }).catch(function () { });
 }
 function renderHr() {
   var me = A.me, h = '';
@@ -1332,15 +1356,15 @@ function saveUiState() {
   localStorage.setItem('hc_ui', JSON.stringify({ view: S.view, from: S.from, mode: S.mode, dtab: S.dtab, projectId: S.project && S.project.id, tab: S.tab, level: S.level, space: S.space, zone: S.zone }));
 }
 function signOut() {
-  if (!confirm('تسجيل خروج من حساب جوجل في الآب؟')) return;
-  Auth.clear(); A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null }; W = null;
+  if (!confirm('تسجيل خروج من الآب؟')) return;
+  Auth.clear(); SB.signOut(); PROF = null; ACC.users = null; A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null }; W = null;
   if (MOCK) MOCK_OUT = true;
   drawAcct(); render();
 }
 // ---------- تسجيل الدخول ----------
 var MOCK_OUT = /[?&]out=1/.test(location.search);
 /** داخل بحساب؟ (في التجريبي: ?out=1 يجرّب شكل اللي لسه ما دخلش) */
-function signedIn() { return MOCK ? !MOCK_OUT : !!Auth.token(); }
+function signedIn() { return SB.signedIn() || (MOCK ? !MOCK_OUT : !!Auth.token()); }
 /** زرار الحساب فوق على الشمال: «دخول» أو «خروج». */
 function drawAcct() {
   var b = $('acctBtn');
@@ -1349,29 +1373,16 @@ function drawAcct() {
   b.setAttribute('aria-label', signedIn() ? 'تسجيل خروج' : 'تسجيل الدخول');
 }
 function acct() { if (signedIn()) signOut(); else loginSheet(); }
-/** نافذة تسجيل الدخول. target = الشاشة اللي هنفتحها بعد الدخول. onlyFull = محتاج حساب فريق التوثيق. */
-function loginSheet(target, from, err, onlyFull) {
-  var m = $('menu');
-  var keep = function (kind) {
-    return 'onclick="loginGo(\'' + kind + '\',\'' + (target || '') + '\',\'' + (from || '') + '\')"';
-  };
-  m.innerHTML = '<div class="login-box"><button class="login-x" onclick="closeMenu()" aria-label="إغلاق">✕</button>' +
-    '<img src="logo-dark.svg" alt="" class="login-logo"><h2>تسجيل الدخول</h2>' +
-    '<div class="muted">' + (onlyFull ? 'الإدارة الهندسية محتاجة «تسجيل دخول الإدارة» (بصلاحية Google Drive).' : 'سجّل دخول بحساب جوجل بتاعك علشان تكمّل.') + '</div>' +
-    (err ? '<div class="alert err">' + esc(err) + '</div>' : '') +
-    (onlyFull ? '' : '<button class="btn block big" style="margin-top:14px" ' + keep('staff') + '>🕘 تسجيل دخول الموظفين</button>') +
-    '<button class="btn ' + (onlyFull ? '' : 'secondary ') + 'block" style="margin-top:' + (onlyFull ? '14px' : '0') + '" ' + keep('full') + '>🏛 تسجيل دخول الإدارة</button>' +
-    '<div class="muted" style="margin-top:10px;font-size:12px">الموظفين: الآب بياخد الإيميل بس. الإدارة وفريق التوثيق: بيدّوا الآب كمان صلاحية Google Drive علشان المشاريع.</div></div>';
-  m.classList.remove('hide');
-}
+// نافذة تسجيل الدخول (loginSheet) في accounts.js: إيميل الشركة، ودخول جوجل للي لسه ما عندوش إيميل شركة
 function loginGo(kind, target, from) {
+  if (target === undefined) { target = ACC.target; from = ACC.from; }
   if (target) localStorage.setItem('hc_ui', JSON.stringify({ view: target, from: from }));
   if (MOCK) { MOCK_OUT = false; drawAcct(); closeMenu(); localStorage.removeItem('hc_ui'); return target ? go(target, from) : render(); }
   Auth.signIn(false, kind);
 }
 function showSignIn(err) { S.view = 'home'; drawAcct(); render(); loginSheet('', '', err); }
 /** معاه صلاحية قسم التوثيق (الدرايف)؟ في التجريبي: ?staff=1 يجرّب شكل الموظف. */
-function canDocs() { return MOCK ? !MOCK_OUT && !/[?&]staff=1/.test(location.search) : Auth.hasDrive(); }
+function canDocs() { return MOCK ? !MOCK_OUT && !SB.signedIn() && !/[?&]staff=1/.test(location.search) : Auth.hasDrive(); }
 // قبل ما الجلسة تخلص (ساعة) نجددها لما الآب يرجع للواجهة، علشان ما تقطعش وإنت بتصوّر
 function refreshIfNeeded() {
   if (MOCK || document.visibilityState !== 'visible' || $('overlay').style.display === 'flex') return;
@@ -1381,6 +1392,22 @@ function refreshIfNeeded() {
   if (!Auth.token(10)) { saveUiState(); Auth.signIn(true); }
 }
 function start() {
+  // راجع من لينك في الإيميل (تأكيد الحساب / باسورد جديد)؟
+  var hr = SB.enabled() ? SB.consumeHash() : null;
+  if (hr && hr.error) return showSignIn(hr.error);
+  if (SB.signedIn() && !PROF) {
+    busy('بحمّل حسابك…');
+    return loadProfile().then(function () {
+      done(); drawAcct();
+      if (hr && hr.type === 'recovery') { S.view = 'home'; render(); ACC.target = ''; return accMode('newpw'); }
+      if (hr && hr.type === 'signup') toast('✔ إيميلك اتأكد', 3500);
+      start();
+    }).catch(function (e) {
+      done();
+      if (/^AUTH:/.test(e.message)) { SB.signOut(); return showSignIn(e.message.replace(/^AUTH:\s*/, '')); }
+      S.view = 'home'; drawAcct(); render(); alert(e.message);
+    });
+  }
   if (!MOCK) {
     var r = Auth.consumeRedirect();
     if (r && r !== 'ok') {
