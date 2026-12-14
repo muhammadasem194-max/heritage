@@ -189,13 +189,13 @@
 <div id="toast"></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=13"></script>
-<script src="coding.js?v=13"></script>
-<script src="drive.js?v=13"></script>
-<script src="attend-core.js?v=13"></script>
-<script src="attend.js?v=13"></script>
-<script src="sb.js?v=13"></script>
-<script src="accounts.js?v=13"></script>
+<script src="config.js?v=14"></script>
+<script src="coding.js?v=14"></script>
+<script src="drive.js?v=14"></script>
+<script src="attend-core.js?v=14"></script>
+<script src="attend.js?v=14"></script>
+<script src="sb.js?v=14"></script>
+<script src="accounts.js?v=14"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -274,7 +274,7 @@ function toggleMenu() {
   };
   m.innerHTML = '<div class="menu-box">' + it('home', '🏠', 'الرئيسية') +
     '<div class="menu-h">الإدارات</div>' +
-    (canDocs() || !signedIn() ? it('docs', DEPT_IC.docs, DEPT_AR.docs) : '') +
+    it('docs', DEPT_IC.docs, DEPT_AR.docs) +
     it('hr', DEPT_IC.hr, DEPT_AR.hr) + it('att', '🕘', 'الحضور والانصراف', true) + it('leaves', '🌴', 'الإجازات', true) +
     it('projects', DEPT_IC.projects, DEPT_AR.projects) + it('finance', DEPT_IC.finance, DEPT_AR.finance) +
     (canAccounts() ? '<div class="menu-h">الإدارة</div>' + it('accounts', '🔑', 'الحسابات والصلاحيات') : '') + '</div>';
@@ -307,7 +307,7 @@ function renderHome() {
   if (canAccounts()) h += deptCard('accounts', '🔑', 'الحسابات والصلاحيات', 'موافقة الحسابات الجديدة، والأقسام، والصلاحيات.', PROF.pending_count ? PROF.pending_count + ' طلب' : '');
   h += '<button class="att-short" onclick="go(\'att\')"><span>🕘</span><b class="grow">الحضور والانصراف</b><span>←</span></button>';
   h += '<div class="section-head">الإدارات</div>';
-  if (canDocs() || !signedIn()) h += deptCard('docs', DEPT_IC.docs, DEPT_AR.docs, DEPT_SUB.docs);
+  h += deptCard('docs', DEPT_IC.docs, DEPT_AR.docs, DEPT_SUB.docs); // لو مش داخل بجوجل (Drive) هتفتحله نافذة «دخول الإدارة بجوجل»
   h += deptCard('hr', DEPT_IC.hr, DEPT_AR.hr, DEPT_SUB.hr, A.me && A.me.pendingLeaves ? A.me.pendingLeaves + ' طلب إجازة' : '');
   h += deptCard('projects', DEPT_IC.projects, DEPT_AR.projects, DEPT_SUB.projects);
   h += deptCard('finance', DEPT_IC.finance, DEPT_AR.finance, DEPT_SUB.finance);
@@ -1382,7 +1382,9 @@ function loginGo(kind, target, from) {
 }
 function showSignIn(err) { S.view = 'home'; drawAcct(); render(); loginSheet('', '', err); }
 /** معاه صلاحية قسم التوثيق (الدرايف)؟ في التجريبي: ?staff=1 يجرّب شكل الموظف. */
-function canDocs() { return MOCK ? !MOCK_OUT && !SB.signedIn() && !/[?&]staff=1/.test(location.search) : Auth.hasDrive(); }
+function canDocs() { return MOCK ? (!MOCK_OUT && !SB.signedIn() && !/[?&]staff=1/.test(location.search)) || sbDocs() : Auth.hasDrive() || sbDocs(); }
+/** داخل بإيميل الشركة وعضو في الإدارة الهندسية (أو Super Admin)؟ بيشتغل على المشاريع عن طريق السيرفر. */
+function sbDocs() { return SB.signedIn() && !!PROF && PROF.status === 'active' && (PROF.is_super_admin || PROF.departments.some(function (d) { return d.id === 'engineering'; })); }
 // قبل ما الجلسة تخلص (ساعة) نجددها لما الآب يرجع للواجهة، علشان ما تقطعش وإنت بتصوّر
 function refreshIfNeeded() {
   if (MOCK || document.visibilityState !== 'visible' || $('overlay').style.display === 'flex') return;

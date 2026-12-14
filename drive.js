@@ -216,7 +216,51 @@ var DriveMock = (function () {
   };
 })();
 
-var D = /[?&]mock=1/.test(location.search) ? DriveMock : DriveReal;
+// ================= الدرايف عن طريق السيرفر (موظفين إيميلات الشركة — الإدارة الهندسية) =================
+// نفس دوال DriveReal، بس كل عملية بتروح لسيرفر الحضور (Apps Script) وهو بيشتغل على فولدر المشاريع بتاع الشركة.
+var DriveServer = (function () {
+  function call(op, args) { return ATT.call('drive', { op: op, args: args || {} }); }
+  function toB64(blob) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { res(String(r.result).replace(/^data:[^,]*,/, '')); };
+      r.onerror = function () { rej(new Error('مش قادر أقرا الملف')); };
+      r.readAsDataURL(blob);
+    });
+  }
+  function b64ToBlob(b64, mime) {
+    var bin = atob(b64), arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime || 'application/octet-stream' });
+  }
+  return {
+    createFolder: function (name, parent, extra) { return call('createFolder', { name: name, parent: parent, extra: extra || null }); },
+    findByProp: function (key) { return call('findByProp', { key: key }); },
+    share: function (id, email) { return call('share', { id: id, email: email }); },
+    listPermissions: function (id) { return call('listPermissions', { id: id }); },
+    findSharedFolders: function (name) { return call('findSharedFolders', { name: name }); },
+    listFolders: function (parent) { return call('listFolders', { parent: parent }); },
+    findFile: function (parent, name) { return call('findFile', { parent: parent, name: name }); },
+    uploadFile: function (name, parent, blob, convertTo) {
+      return toB64(blob).then(function (b64) { return call('uploadFile', { name: name, parent: parent, b64: b64, mime: blob.type || 'application/octet-stream', convertTo: convertTo || '' }); });
+    },
+    readText: function (id) { return call('readText', { id: id }); },
+    readImageUrl: function (id) { return call('readImage', { id: id }).then(function (r) { return URL.createObjectURL(b64ToBlob(r.b64, r.mime)); }); },
+    me: function () { return call('me'); },
+    writeMedia: function (id, blob) { return toB64(blob).then(function (b64) { return call('writeMedia', { id: id, b64: b64, mime: blob.type || 'application/octet-stream' }); }); },
+    patch: function (id, meta, addParent, removeParent) { return call('patch', { id: id, meta: meta || {}, addParent: addParent || '', removeParent: removeParent || '' }); }
+  };
+})();
+
+/** داخل بإيميل الشركة ومن غير دخول جوجل بصلاحية درايف؟ يبقى الدرايف عن طريق السيرفر. */
+function useDriveServer() { return typeof SB !== 'undefined' && SB.signedIn() && !Auth.hasDrive(); }
+var D = /[?&]mock=1/.test(location.search) ? DriveMock : (function () {
+  var o = {};
+  Object.keys(DriveReal).forEach(function (k) {
+    o[k] = function () { var impl = useDriveServer() ? DriveServer : DriveReal; return impl[k].apply(impl, arguments); };
+  });
+  return o;
+})();
 
 // ================= المنطق (نفس Code.gs) =================
 var SERVER = (function () {

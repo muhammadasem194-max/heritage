@@ -74,7 +74,7 @@ function drawSheet() {
       '<button class="btn block big" type="submit">حفظ</button></form>';
   } else { // google
     h += '<h2>تسجيل الدخول</h2><div class="muted">' + (ACC.onlyFull
-      ? 'الإدارة الهندسية لسه بتحتاج دخول بجوجل بصلاحية Google Drive. (رفع الصور من غير جوجل هييجي في المرحلة الجاية.)'
+      ? (SB.signedIn() ? 'الإدارة الهندسية لموظفين القسم بس. لو إنت منهم، اطلب من الإدارة تضيفك للقسم من «الحسابات والصلاحيات». أو ادخل بحساب جوجل الإدارة:' : 'الإدارة الهندسية محتاجة «تسجيل دخول الإدارة» بحساب جوجل (Google Drive)، أو ادخل بإيميل الشركة لو إنت من موظفين القسم.')
       : 'سجّل دخول بحساب جوجل بتاعك علشان تكمّل.') + '</div>' + err +
       (ACC.onlyFull ? '' : '<button class="btn block big" style="margin-top:14px" onclick="loginGo(\'staff\')">🕘 تسجيل دخول الموظفين</button>') +
       '<button class="btn ' + (ACC.onlyFull ? '' : 'secondary ') + 'block" style="margin-top:' + (ACC.onlyFull ? '14px' : '0') + '" onclick="loginGo(\'full\')">🏛 تسجيل دخول الإدارة</button>' +
