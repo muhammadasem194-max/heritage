@@ -101,6 +101,10 @@
   .tog { cursor: pointer; border: 1px solid var(--line); background: #fff; font: inherit; }
   .entry { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 8px; background: #fff; }
   .entry .thumbs img { width: 70px; height: 70px; background: #efe6d6; }
+  .thumbs img[data-fid] { background: #efe6d6; }
+  .ph-wrap { position: relative; display: inline-block; }
+  .ph-x { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; line-height: 24px; padding: 0; cursor: pointer; }
+  .btn.danger { color: #a33; border-color: #e2b4b4; }
   .stage-before { background: #e8eef7 !important; color: #2c4f7c; }
   .stage-during { background: var(--warn-bg) !important; color: #7a5410; }
   .stage-after { background: #e4f1e6 !important; color: var(--ok); }
@@ -189,13 +193,13 @@
 <div id="toast"></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=14"></script>
-<script src="coding.js?v=14"></script>
-<script src="drive.js?v=14"></script>
-<script src="attend-core.js?v=14"></script>
-<script src="attend.js?v=14"></script>
-<script src="sb.js?v=14"></script>
-<script src="accounts.js?v=14"></script>
+<script src="config.js?v=15"></script>
+<script src="coding.js?v=15"></script>
+<script src="drive.js?v=15"></script>
+<script src="attend-core.js?v=15"></script>
+<script src="attend.js?v=15"></script>
+<script src="sb.js?v=15"></script>
+<script src="accounts.js?v=15"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -436,7 +440,8 @@ function renderProject() {
     (p.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + p.sheetUrl + '">السجل</a>' : '') + '</div>' +
     '<div style="margin-top:10px">' + (p.during
       ? '<button class="btn block" onclick="S.mode=\'during\';render()">🏗 فتح التوثيق أثناء الأعمال ←</button>'
-      : '<button class="btn ghost block" onclick="enableDuring()">🏗 نقل المشروع لمرحلة أثناء الأعمال</button>') + '</div></div>';
+      : '<button class="btn ghost block" onclick="enableDuring()">🏗 نقل المشروع لمرحلة أثناء الأعمال</button>') + '</div>' +
+    (typeof isSuper === 'function' && isSuper() ? '<div style="margin-top:8px;text-align:left"><button class="btn ghost small danger" onclick="deleteProjectAsk()">🗑 حذف المشروع</button></div>' : '') + '</div>';
   if (S.tab === 'plans' && !isAdmin()) S.tab = 'site';
   h += '<div class="tabs">' + [['plans', (isAdmin() ? '' : '🔒 ') + 'المساقط'], ['site', 'الموقع والتصوير'], ['register', 'سجل العناصر']].map(function (t) {
     return '<button class="' + (S.tab === t[0] ? 'on' : '') + '" onclick="goTab(\'' + t[0] + '\')">' + t[1] + '</button>';
@@ -464,10 +469,56 @@ function goTab(t) {
   S.tab = t; render();
 }
 
+/** يقدر يعدّل ويحذف الأدوار والمساقط: الإدارة (كود الإدارة) أو الـ Super Admin. */
+function docsManager() { return isAdmin() || (typeof isSuper === 'function' && isSuper()); }
 function levelSelect(onchange) {
   return '<div class="row" style="margin-bottom:10px"><select class="grow" onchange="S.level=this.value;' + onchange + '">' +
     S.project.levels.map(function (l) { return '<option value="' + l.code + '"' + (l.code === S.level ? ' selected' : '') + '>' + l.code + (l.name ? ' — ' + esc(l.name) : '') + '</option>'; }).join('') +
-    '</select><button class="btn ghost small" onclick="addLevelPrompt()">+ دور</button></div>';
+    '</select><button class="btn ghost small" onclick="addLevelPrompt()">+ دور</button>' +
+    (docsManager() && S.level ? '<button class="btn ghost small" title="تعديل الدور" onclick="editLevelPrompt()">✏</button><button class="btn ghost small" title="حذف الدور" onclick="deleteLevelAsk()">🗑</button>' : '') + '</div>';
+}
+function editLevelPrompt() {
+  var lv = levelObj(); if (!lv) return;
+  var hasSpaces = spacesOf(lv.code).length > 0;
+  var code = hasSpaces ? lv.code : prompt('رمز الدور بالإنجليزي:', lv.code);
+  if (code === null) return;
+  var name = prompt('اسم الدور:' + (hasSpaces ? '\n(الرمز ' + lv.code + ' مش هيتغير لأن الدور فيه فراغات متكودة)' : ''), lv.name || '');
+  if (name === null) return;
+  busy('بعدّل الدور…');
+  api('editLevel', S.project.id, lv.code, { code: code, name: name }).then(function (p) { S.project = p; S.level = String(code).toUpperCase().trim(); done(); toast('✔ اتعدّل الدور'); render(); }).catch(fail);
+}
+function deleteLevelAsk() {
+  var lv = levelObj(); if (!lv) return;
+  if (spacesOf(lv.code).length) return alert('الدور ' + lv.code + ' فيه فراغات متكودة، فمش هينفع يتحذف.\nلو الرمز أو الاسم غلط استخدم ✏ تعديل.');
+  if (!confirm('حذف الدور ' + lv.code + (lv.name ? ' — ' + lv.name : '') + '؟\nفولدره ومساقطه هيروحوا سلة مهملات الدرايف (تقدر ترجّعهم خلال 30 يوم).')) return;
+  busy('بحذف الدور…');
+  api('deleteLevel', S.project.id, lv.code).then(function (p) { S.project = p; S.level = p.levels[0] ? p.levels[0].code : null; done(); toast('اتحذف الدور'); render(); }).catch(fail);
+}
+function deletePlanAsk(fid, name) {
+  if (!confirm('حذف المسقط «' + name + '»؟\nهيروح سلة مهملات الدرايف.')) return;
+  busy('بحذف المسقط…');
+  api('deletePlan', S.project.id, S.level, fid).then(function (p) { S.project = p; done(); toast('اتحذف المسقط'); render(); }).catch(fail);
+}
+function deletePhotoAsk(rowId, fid) {
+  if (!confirm('حذف الصورة دي؟\nهتروح سلة مهملات الدرايف (تقدر ترجّعها خلال 30 يوم)، وباقي صور العنصر هتتعاد ترقيمها.')) return;
+  busy('بحذف الصورة…');
+  api('deletePhoto', S.project.id, rowId, fid).then(function (p) { S.project = p; done(); toast('اتحذفت الصورة'); render(); }).catch(fail);
+}
+function deleteEntryPhotoAsk(entryId, fid) {
+  if (!confirm('حذف الصورة دي من التوثيق؟\nهتروح سلة مهملات الدرايف.')) return;
+  busy('بحذف الصورة…');
+  api('deleteEntryPhoto', S.project.id, entryId, fid).then(function (p) { S.project = p; done(); toast('اتحذفت الصورة'); rr(); }).catch(fail);
+}
+function deleteProjectAsk() {
+  var p = S.project;
+  var typed = prompt('حذف المشروع «' + p.name + '» كله بكل صوره وفولدراته؟\nهيروح سلة مهملات الدرايف (تقدر ترجّعه منها خلال 30 يوم).\n\nللتأكيد اكتب اسم المشروع بالظبط:');
+  if (typed === null) return;
+  if (typed.trim() !== String(p.name).trim()) return alert('الاسم مش مطابق — ما اتحذفش حاجة.');
+  busy('بحذف المشروع…');
+  api('deleteProject', p.id).then(function () {
+    S.projects = S.projects.filter(function (x) { return x.id !== p.id; });
+    S.project = null; S.view = 'list'; W = null; done(); toast('اتحذف المشروع', 3000); render();
+  }).catch(fail);
 }
 function addLevelPrompt() {
   var code = prompt('رمز الدور بالإنجليزي (مثال FF):'); if (!code) return;
@@ -486,7 +537,10 @@ function renderPlans() {
   var h = renderImportCard() + levelSelect('editSpaces=null;render()');
   h += '<div class="card"><h2>مسقط ' + lv.code + (lv.name ? ' — ' + esc(lv.name) : '') + '</h2>';
   if (lv.plans.length) {
-    h += lv.plans.map(function (pl) { return '<div class="row"><span class="chip">📄</span><a target="_blank" href="https://drive.google.com/file/d/' + pl.fileId + '/view">' + esc(pl.name) + '</a></div>'; }).join('');
+    h += lv.plans.map(function (pl) {
+      return '<div class="row"><span class="chip">📄</span><a class="grow" target="_blank" href="https://drive.google.com/file/d/' + pl.fileId + '/view">' + esc(pl.name) + '</a>' +
+        (docsManager() ? '<button class="btn ghost small" title="حذف المسقط" onclick="deletePlanAsk(\'' + pl.fileId + '\',\'' + esc(pl.name).replace(/'/g, '') + '\')">🗑</button>' : '') + '</div>';
+    }).join('');
   } else {
     h += '<div class="muted">ارفع المسقط الأفقي للدور ده: PDF أو صورة. ملفات DWG صدّرها PDF من الأوتوكاد الأول.</div>';
   }
@@ -656,6 +710,7 @@ function renderSite() {
   }).join('') + '</div></div>';
   if (S.space) h += renderSpacePanel();
   $('tab').innerHTML = h;
+  if (S.showPhotos) setTimeout(loadImages, 0);
 }
 function pickSpace(code) { S.space = code; S.zone = ''; S.capture = null; render(); setTimeout(function () { var el = $('spacePanel'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 50); }
 function zonesOf(space) { return S.project.rows.filter(function (r) { return r.kind === 'zone' && r.space === space; }).map(function (r) { return r.zone; }); }
@@ -688,7 +743,12 @@ function renderSpacePanel() {
       (r.label ? ' <b>' + esc(r.label) + '</b>' : '') +
       ' <span class="muted">' + KIND_AR[r.kind] + (r.orientation ? ' — ' + esc(r.orientation) : '') + (r.description ? ' — ' + esc(r.description) : '') + '</span>' +
       (r.pending ? '<div><span class="chip warn">⚠ ' + esc(r.pending) + '</span></div>' : '') +
-      (n ? '<div class="muted">' + (r.folderUrl ? '<a target="_blank" href="' + r.folderUrl + '">' + n + ' صورة على الدرايف</a>' : n + ' صورة') + '</div>' : '') +
+      (n ? '<div class="muted"><a href="#" onclick="S.showPhotos=S.showPhotos===\'' + r.id + '\'?null:\'' + r.id + '\';render();return false">' + n + ' صورة ' + (S.showPhotos === r.id ? '▴' : '▾') + '</a>' +
+        (r.folderUrl ? ' · <a target="_blank" href="' + r.folderUrl + '">فولدر الدرايف</a>' : '') + '</div>' : '') +
+      (n && S.showPhotos === r.id ? '<div class="thumbs">' + r.photos.map(function (fid) {
+        return '<span class="ph-wrap"><a target="_blank" href="https://drive.google.com/file/d/' + fid + '/view"><img data-fid="' + fid + '" alt=""></a>' +
+          '<button class="ph-x" title="حذف الصورة" onclick="deletePhotoAsk(\'' + r.id + '\',\'' + fid + '\')">✕</button></span>';
+      }).join('') + '</div>' : '') +
       ((r.kind === 'D' || r.kind === 'W') ? leavesHtml(r) : '') + '</div>' +
       '<label class="btn small" style="margin:0" title="كاميرا">📷<input type="file" accept="image/*" capture="environment" class="hide" onchange="addPhotosTo(\'' + r.id + '\', this)"></label>' +
       '<label class="btn ghost small" style="margin:0" title="من المعرض">🖼<input type="file" accept="image/*" multiple class="hide" onchange="addPhotosTo(\'' + r.id + '\', this)"></label>' +
@@ -1111,7 +1171,8 @@ function entryHtml(e, withDelete) {
     (e.codes.length ? '<div>' + e.codes.map(function (c) { return '<span class="chip code">' + esc(c) + '</span>'; }).join('') + '</div>' : '') +
     (e.note ? '<div style="margin-top:4px">' + esc(e.note) + '</div>' : '') +
     '<div class="thumbs">' + e.photos.map(function (f) {
-      return '<a target="_blank" href="https://drive.google.com/file/d/' + f.f + '/view"><img data-fid="' + (f.t || f.f) + '" alt=""></a>';
+      return '<span class="ph-wrap"><a target="_blank" href="https://drive.google.com/file/d/' + f.f + '/view"><img data-fid="' + (f.t || f.f) + '" alt=""></a>' +
+        (withDelete && e.photos.length > 1 ? '<button class="ph-x" title="حذف الصورة" onclick="deleteEntryPhotoAsk(\'' + e.id + '\',\'' + f.f + '\')">✕</button>' : '') + '</span>';
     }).join('') + '</div>' +
     '<div class="row muted"><span class="grow">' + (e.by ? 'وثّقه: ' + esc(e.by) : '') + '</span>' +
     (withDelete ? '<button class="btn ghost small" onclick="delWork(\'' + e.id + '\')">🗑 حذف</button>' : '') + '</div></div>';

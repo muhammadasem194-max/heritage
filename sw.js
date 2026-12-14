@@ -1,5 +1,5 @@
 // Service worker: يخزّن ملفات الآب علشان يفتح بسرعة. البيانات نفسها دايمًا من الدرايف.
-var CACHE = 'heritage-v14';
+var CACHE = 'heritage-v15';
 var FILES = ['./', 'index.html', 'coding.js', 'drive.js', 'config.js', 'attend-core.js', 'attend.js', 'sb.js', 'accounts.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'hero.jpg', 'logo.svg', 'logo-dark.svg'];
 
 self.addEventListener('install', function (e) {

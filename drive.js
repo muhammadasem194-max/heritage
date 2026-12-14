@@ -538,6 +538,85 @@ var SERVER = (function () {
       });
     },
 
+    /** تعديل دور: الاسم دايمًا، والرمز بس لو الدور لسه مفيهوش فراغات. */
+    editLevel: function (id, oldCode, level) {
+      return mutate(id, function (p) {
+        var lv = levelOf(p, oldCode);
+        var code = String(level.code || oldCode).toUpperCase().trim(), name = String(level.name || '').trim();
+        if (!/^[A-Z0-9]+$/.test(code)) throw new Error('رمز الدور لازم حروف إنجليزي وأرقام بس');
+        if (code !== oldCode) {
+          if (p.rows.some(function (r) { return r.kind === 'space' && r.level === oldCode; }))
+            throw new Error('الدور ده فيه فراغات متكودة، فرمزه مش هينفع يتغير (كل الأكواد مبنية عليه). تقدر تغيّر الاسم بس.');
+          if (p.levels.some(function (l) { return l.code === code; })) throw new Error('فيه دور تاني بالرمز ده');
+        }
+        lv.code = code; lv.name = name;
+        var fid = p.folders.levels[oldCode];
+        if (code !== oldCode) { delete p.folders.levels[oldCode]; if (fid) p.folders.levels[code] = fid; }
+        return (fid ? ensureName(p, fid, code + (name ? ' - ' + name : '')) : Promise.resolve()).then(function () { return clientView(p); });
+      });
+    },
+
+    /** حذف دور مفيهوش فراغات. فولدره ومساقطه بيروحوا سلة مهملات الدرايف. */
+    deleteLevel: function (id, code) {
+      return mutate(id, function (p) {
+        var lv = levelOf(p, code);
+        if (p.rows.some(function (r) { return r.level === code; })) throw new Error('الدور ده فيه فراغات متكودة، فمش هينفع يتحذف. لو التكويد غلط، صلّحه واستورده تاني.');
+        if (p.levels.length === 1) throw new Error('ده آخر دور في المشروع — ضيف الدور الصح الأول وبعدين احذف ده.');
+        var trash = (lv.plans || []).map(function (pl) { return pl.fileId; });
+        if (p.folders.levels[code]) trash.push(p.folders.levels[code]);
+        return pool(trash, 3, function (fid) { return D.patch(fid, { trashed: true }).catch(function () { }); }).then(function () {
+          p.levels = p.levels.filter(function (l) { return l.code !== code; });
+          delete p.folders.levels[code];
+          return clientView(p);
+        });
+      });
+    },
+
+    /** حذف مسقط اترفع بالغلط. */
+    deletePlan: function (id, levelCode, fileId) {
+      return mutate(id, function (p) {
+        var lv = levelOf(p, levelCode);
+        lv.plans = lv.plans.filter(function (pl) { return pl.fileId !== fileId; });
+        return D.patch(fileId, { trashed: true }).catch(function () { }).then(function () { return clientView(p); });
+      });
+    },
+
+    /** حذف صورة من عنصر (بتروح سلة مهملات الدرايف) وباقي الصور بتتعاد ترقيمها. */
+    deletePhoto: function (id, rowId, fid) {
+      return mutate(id, function (p) {
+        var row = p.rows.filter(function (r) { return r.id === rowId; })[0];
+        if (!row || (row.photos || []).indexOf(fid) < 0) throw new Error('الصورة مش موجودة');
+        row.photos = row.photos.filter(function (x) { return x !== fid; });
+        row.sources = (row.sources || []).filter(function (s) { return s !== 'photo:' + fid; });
+        delete p.photoMeta[fid];
+        row.updated = new Date().toISOString();
+        return D.patch(fid, { trashed: true }).catch(function () { })
+          .then(function () { return row.photos.length ? movePhotos(p, row, []) : null; })
+          .then(function () { return clientView(p); });
+      });
+    },
+
+    /** حذف صورة واحدة من توثيق أثناء الأعمال. */
+    deleteEntryPhoto: function (id, entryId, fid) {
+      return mutate(id, function (p) {
+        var e = (p.during && p.during.entries || []).filter(function (x) { return x.id === entryId; })[0];
+        if (!e) throw new Error('التوثيق مش موجود');
+        var ph = e.photos.filter(function (x) { return x.f === fid; })[0];
+        if (!ph) throw new Error('الصورة مش موجودة');
+        if (e.photos.length === 1) throw new Error('دي آخر صورة في التوثيق — احذف التوثيق كله بدلها.');
+        e.photos = e.photos.filter(function (x) { return x.f !== fid; });
+        return pool([ph.f, ph.t].filter(Boolean), 2, function (x) { return D.patch(x, { trashed: true }).catch(function () { }); })
+          .then(function () { return clientView(p); });
+      });
+    },
+
+    /** حذف المشروع كله (Super Admin بس). الفولدر بيروح سلة مهملات الدرايف ويترجع منها خلال 30 يوم. */
+    deleteProject: function (id) {
+      return serial(function () {
+        return D.patch(id, { trashed: true }).then(function () { delete cache[id]; return true; });
+      });
+    },
+
     uploadPlan: function (id, levelCode, file) {
       if (/\.(dwg|dxf)$/i.test(file.name)) return Promise.reject(new Error('ملفات الأوتوكاد مش بتتقري مباشرة. من AutoCAD اعمل Plot/Export للمسقط PDF وارفعه.'));
       return mutate(id, function (p) {
