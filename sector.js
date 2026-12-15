@@ -22,11 +22,12 @@ function canEng() {
   return canDept('docs');
 }
 /** الشاشة دي تبع أنهي إدارة؟ (الحضور والإجازات والإشعارات لكل الموظفين، فمالهمش إدارة) */
-function deptOf(v) { return v === 'docs' || v === 'heritage' || v === 'arch' ? 'docs' : v === 'projects' || v === 'teams' || inSector(v) ? 'projects' : v === 'hr' || v === 'finance' ? v : ''; }
+function deptOf(v) { return v === 'docs' || v === 'heritage' || v === 'arch' ? 'docs' : v === 'projects' || v === 'teams' || inSector(v) ? 'projects' : v === 'hr' || HR_VIEWS[v] ? 'hr' : v === 'finance' ? v : ''; }
 var DEPT_LOCK = { docs: 'الإدارة الهندسية لموظفينها بس.', projects: 'قطاع المشروعات لموظفينه بس.', hr: 'إدارة الموارد البشرية لموظفينها بس.', finance: 'الإدارة المالية لموظفينها بس.' };
 /** كل حساب يفتح إدارته بس. الـ Super Admin ودخول جوجل بتاع الإدارة بيفتحوا الكل. */
 function canDept(k) {
-  if (!SB.signedIn() || Auth.hasDrive()) return canDocs();
+  if (!SB.signedIn() || Auth.hasDrive()) return canDocs() || k === 'hr' && !!(A.me && A.me.role === 'admin');
+  if (k === 'hr' && A.me && A.me.role === 'admin') return true; // مدير في نظام الحضور نفسه
   return isSuper() || !!(PROF && PROF.status === 'active' && PROF.departments.some(function (d) { return k === 'docs' ? isEng(d.id) : k === 'projects' ? inSector(d.id) : d.id === k; }));
 }
 function deptLocked(v) { var k = deptOf(v); return !!k && signedIn() && !canDept(k); }

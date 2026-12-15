@@ -53,36 +53,35 @@ function attGetPos() {
 }
 
 // ================= الحالة =================
-var A = { me: null, tab: 'me', admin: null, day: null, dayDate: '', rep: null, repMonth: '', repDetail: false, edit: null, bulk: false, pos: null, open: {} };
-function openAtt() { S.view = 'att'; A.me = null; A.tab = 'me'; render(); }
+var A = { me: null, admin: null, day: null, dayDate: '', rep: null, repMonth: '', repDetail: false, edit: null, bulk: false, pos: null, open: {} };
+function openAtt() { S.view = 'att'; A.me = null; render(); }
 function attLoadMe() {
   busy('بحمّل بياناتك…');
   return ATT.call('me').then(function (me) { A.me = me; done(); renderAtt(); }).catch(fail);
 }
-function attTab(t) { A.tab = t; A.edit = null; A.bulk = false; renderAtt(); }
 function attRR() { var y = window.scrollY; renderAtt(); window.scrollTo(0, y); }
 function fmtDayAr(d) { var p = d.split('-'); return ATT_DOW[attDow(d)] + ' ' + (+p[2]) + '/' + (+p[1]); }
 function minsAr(m) { m = Math.round(m || 0); if (!m) return '—'; var h = Math.floor(m / 60), r = m % 60; return (h ? h + ' س' : '') + (h && r ? ' و ' : '') + (r ? r + ' د' : ''); }
 
 // ================= الشاشة =================
+/** شاشات الحضور جوه الموارد البشرية (للمديرين). «الحضور والانصراف» في الرئيسية بيسجّل حضور الموظف نفسه بس. */
+var HR_VIEWS = {
+  hrday: { ic: '📍', title: 'حضور النهارده', fn: function () { attToday(); } },
+  hremps: { ic: '🗂', title: 'إدارة ملفات الموظفين', fn: function () { attEmps(); } },
+  hrrep: { ic: '📊', title: 'التقارير', fn: function () { attReport(); } },
+  hrsites: { ic: '🏗', title: 'مواقع الشركة', fn: function () { attSites(); } },
+  hrset: { ic: '⚙️', title: 'الإعدادات', fn: function () { attSettingsTab(); } }
+};
+function openHrView(v) { S.view = v; A.edit = null; A.bulk = false; A.day = null; A.dayDate = ''; render(); }
 function renderAtt() {
   if (!A.me) { $('app').innerHTML = ''; return attLoadMe(); }
-  var me = A.me, admin = me.role === 'admin', h = '';
-  if (admin) {
-    h += '<div class="tabs scroll no-print">' + [['me', 'تسجيلي'], ['today', 'النهارده'], ['report', 'التقارير'], ['sites', 'المواقع'], ['emps', 'الموظفين'], ['settings', 'الإعدادات']].map(function (t) {
-      return '<button class="' + (A.tab === t[0] ? 'on' : '') + '" onclick="attTab(\'' + t[0] + '\')">' + t[1] + '</button>';
-    }).join('') + '</div>';
-  }
-  h += '<div id="attBody"></div>';
-  $('app').innerHTML = h;
-  var tab = admin ? A.tab : 'me';
-  if (tab === 'me') attMe();
-  else if (!A.admin) attLoadAdmin();
-  else if (tab === 'today') attToday();
-  else if (tab === 'report') attReport();
-  else if (tab === 'sites') attSites();
-  else if (tab === 'emps') attEmps();
-  else if (tab === 'settings') attSettingsTab();
+  var admin = A.me.role === 'admin';
+  // مدير مش بيسجّل بصمة: يفتح له حضور النهارده على طول
+  if (S.view === 'att' && admin && (!A.me.employee || A.me.exempt)) { S.from = 'home'; return openHrView('hrday'); }
+  if (S.view !== 'att' && !admin) { $('app').innerHTML = '<div class="empty">الصفحة دي لمديرين الموارد البشرية بس.</div>'; return; }
+  if (S.view !== 'att' && !A.admin) { $('app').innerHTML = ''; return attLoadAdmin(); }
+  $('app').innerHTML = '<div id="attBody"></div>';
+  if (S.view === 'att') attMe(); else if (HR_VIEWS[S.view]) HR_VIEWS[S.view].fn();
 }
 function attLoadAdmin() {
   busy('بحمّل بيانات الإدارة…');
@@ -99,7 +98,7 @@ function attMe() {
     $('attBody').innerHTML = h; return;
   }
   if (!me.employee) {
-    h += '<div class="alert warn">إيميلك مش متسجل كموظف في نظام الحضور. ابعت الإيميل ده للإدارة علشان تضيفك.' + (me.role === 'admin' ? '<br>(إنت مدير: لو عايز تسجّل حضورك إنت كمان، ضيف نفسك من تبويب «الموظفين».)' : '') + '</div></div>';
+    h += '<div class="alert warn">إيميلك مش متسجل كموظف في نظام الحضور. ابعت الإيميل ده للإدارة علشان تضيفك.' + (me.role === 'admin' ? '<br>(إنت مدير: لو عايز تسجّل حضورك إنت كمان، ضيف نفسك من «إدارة ملفات الموظفين».)' : '') + '</div></div>';
     $('attBody').innerHTML = h; return;
   }
   h += '<div class="att-status ' + (isIn ? 'in' : '') + '">' + (isIn
@@ -182,24 +181,38 @@ function attToday() {
     (d.weekend ? '<div class="alert warn">' + d.dow + ' — يوم إجازة.</div>' : '') +
     '<div class="rep-stats"><div><b>' + cnt.in + '</b>في الموقع دلوقتي</div><div><b>' + cnt.out + '</b>انصرفوا</div><div><b>' + cnt.absent + '</b>ما حضروش</div><div><b>' + cnt.late + '</b>متأخرين</div></div>' +
     (cnt.leave ? '<div class="muted">في إجازة النهارده: ' + cnt.leave + '</div>' : '') + '</div>';
-  if (!es.length) h += '<div class="empty">مفيش موظفين لسه — ضيفهم من تبويب «الموظفين».</div>';
-  var order = { in: 0, out: 1, absent: 2, leave: 3 };
-  es.slice().sort(function (a, b) { return order[a.status] - order[b.status] || a.name.localeCompare(b.name, 'ar'); }).forEach(function (e) {
-    var open = A.open[e.email];
-    h += '<div class="entry" onclick="A.open[\'' + e.email + '\']=!A.open[\'' + e.email + '\'];attRR()" style="cursor:pointer"><div class="row">' +
-      '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? 'إجازة ' + LEAVE_TYPES[e.leave] : 'لسه') + '</span>' +
-      '<b class="grow">' + esc(e.name) + '</b>' + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
-      '<div class="muted">' + (e.site ? esc(e.site) : '') + (e.late ? ' · <span style="color:var(--err)">تأخير ' + minsAr(e.late) + '</span>' : '') + (e.mins ? ' · ' + minsAr(e.mins) : '') + '</div>';
-    if (open && e.pairs.length) {
-      h += e.pairs.map(function (p) {
-        return '<div class="row" style="margin-top:8px;align-items:flex-start">' + attPhotoBox(p.inSelfie, 'حضور ' + p.in + '<br>' + esc(p.inSite)) +
-          (p.out ? attPhotoBox(p.outSelfie, 'انصراف ' + p.out + '<br>' + esc(p.outSite)) : '') + '</div>';
-      }).join('');
-    }
-    h += '</div>';
+  if (!es.length) h += '<div class="empty">مفيش موظفين لسه — ضيفهم من «إدارة ملفات الموظفين».</div>';
+  // كل موقع ومين فيه، وبعدهم اللي ما حضرش واللي في إجازة
+  var names = A.admin.sites.filter(function (s) { return s.active !== false; }).map(function (s) { return s.name; });
+  es.forEach(function (e) { if ((e.status === 'in' || e.status === 'out') && names.indexOf(e.site) < 0) names.push(e.site); });
+  var byName = function (a, b) { return a.name.localeCompare(b.name, 'ar'); };
+  var sites = names.map(function (n) {
+    var at = es.filter(function (e) { return e.site === n; });
+    return { name: n, in: at.filter(function (e) { return e.status === 'in'; }).sort(byName), out: at.filter(function (e) { return e.status === 'out'; }).sort(byName) };
+  }).sort(function (a, b) { return b.in.length - a.in.length || b.out.length - a.out.length; });
+  sites.forEach(function (s) {
+    h += '<div class="card"><div class="row"><h3 class="grow" style="margin:0">📍 <span class="nt">' + esc(s.name || '—') + '</span></h3><span class="chip ' + (s.in.length ? 'stage-after' : '') + '">' + s.in.length + ' موجود</span></div>' +
+      (s.in.length || s.out.length ? s.in.concat(s.out).map(attDayRow).join('') : '<div class="muted" style="margin-top:6px">محدش سجّل حضور هنا.</div>') + '</div>';
+  });
+  [['absent', 'ما حضروش'], ['leave', 'في إجازة']].forEach(function (g) {
+    var l = es.filter(function (e) { return e.status === g[0]; }).sort(byName);
+    if (l.length) h += '<div class="card"><div class="row"><h3 class="grow" style="margin:0">' + g[1] + '</h3><span class="chip">' + l.length + '</span></div>' + l.map(attDayRow).join('') + '</div>';
   });
   $('attBody').innerHTML = h;
   attLoadPhotos();
+}
+function attDayRow(e) {
+  var h = '<div class="entry" onclick="A.open[\'' + e.email + '\']=!A.open[\'' + e.email + '\'];attRR()" style="cursor:pointer;margin:8px 0 0"><div class="row">' +
+    '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? 'إجازة ' + LEAVE_TYPES[e.leave] : 'لسه') + '</span>' +
+    '<b class="grow">' + esc(e.name) + '</b>' + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
+    (e.late || e.mins ? '<div class="muted">' + [e.late ? '<span style="color:var(--err)">تأخير ' + minsAr(e.late) + '</span>' : '', e.mins ? minsAr(e.mins) : ''].filter(Boolean).join(' · ') + '</div>' : '');
+  if (A.open[e.email] && e.pairs.length) {
+    h += e.pairs.map(function (p) {
+      return '<div class="row" style="margin-top:8px;align-items:flex-start">' + attPhotoBox(p.inSelfie, 'حضور ' + p.in + '<br>' + esc(p.inSite)) +
+        (p.out ? attPhotoBox(p.outSelfie, 'انصراف ' + p.out + '<br>' + esc(p.outSite)) : '') + '</div>';
+    }).join('');
+  }
+  return h + '</div>';
 }
 var ATT_PHOTOS = {};
 function attPhotoBox(id, cap) {
@@ -421,7 +434,7 @@ function attSettingsTab() {
     '<h3 style="margin-top:16px">الإجازات</h3>' +
     '<div class="row"><div class="grow"><label>الرصيد السنوي الافتراضي (أيام)</label><input id="at_annual" type="number" inputmode="numeric" value="' + st.annualDays + '"></div>' +
     '<div class="grow"><label>أقصى عارضة في السنة</label><input id="at_casual" type="number" inputmode="numeric" value="' + st.casualMax + '"></div></div>' +
-    '<div class="muted">الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من تبويب «الموظفين».</div>' +
+    '<div class="muted">الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من «إدارة ملفات الموظفين».</div>' +
     '<button class="btn block" style="margin-top:12px" onclick="attSaveSettings()">حفظ الإعدادات</button></div>';
   $('attBody').innerHTML = h;
 }
@@ -436,7 +449,7 @@ function attSaveSettings() {
 // ================= الإجازات =================
 var LV = { tab: 'mine', form: false, add: false, data: null, year: '' };
 var LEAVE_CHIP = { pending: 'stage-during', approved: 'stage-after', rejected: '', cancelled: '' };
-function openLeaves() { S.view = 'leaves'; LV.form = false; LV.add = false; LV.data = null; render(); }
+function openLeaves() { S.view = 'leaves'; LV.tab = S.from === 'hr' ? 'req' : 'mine'; LV.form = false; LV.add = false; LV.data = null; render(); }
 function lvTab(t) { LV.tab = t; LV.form = false; LV.add = false; renderLeaves(); }
 function lvRR() { var y = window.scrollY; renderLeaves(); window.scrollTo(0, y); }
 function lvDays(from, to) {
@@ -446,9 +459,9 @@ function lvDays(from, to) {
 function fmtRange(l) { return l.from === l.to ? fmtDayAr(l.from) : fmtDayAr(l.from) + ' ← ' + fmtDayAr(l.to); }
 function renderLeaves() {
   if (!A.me) { $('app').innerHTML = ''; busy('بحمّل بياناتك…'); return ATT.call('me').then(function (me) { A.me = me; done(); renderLeaves(); }).catch(fail); }
-  var me = A.me, admin = me.role === 'admin' || !!me.leaveApprover, h = '';
+  var me = A.me, admin = me.role === 'admin' || !!me.leaveApprover, hr = admin && S.from === 'hr', h = '';
   if (admin) {
-    h += '<div class="tabs no-print">' + [['mine', 'إجازاتي'], ['req', 'الطلبات' + (me.pendingLeaves ? ' (' + me.pendingLeaves + ')' : '')], ['bal', me.role === 'admin' ? 'الأرصدة' : 'أرصدة القسم']].map(function (t) {
+    h += '<div class="tabs no-print">' + (hr ? [] : [['mine', 'إجازاتي']]).concat([['req', 'الطلبات' + (me.pendingLeaves ? ' (' + me.pendingLeaves + ')' : '')], ['bal', me.role === 'admin' ? 'الأرصدة' : 'أرصدة القسم']]).map(function (t) {
       return '<button class="' + (LV.tab === t[0] ? 'on' : '') + '" onclick="lvTab(\'' + t[0] + '\')">' + t[1] + '</button>';
     }).join('') + '</div>';
   }
