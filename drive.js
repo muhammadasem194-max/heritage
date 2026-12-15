@@ -147,6 +147,7 @@ var DriveReal = (function () {
         return r.blob();
       }).then(function (b) { return URL.createObjectURL(b); });
     },
+    projects: function () { return Promise.resolve(null); }, // ربط المشروعات بمواقع الشركة بيتعمل على السيرفر بس
     me: function () { return req('GET', 'https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)').then(function (r) { return r.user || {}; }); },
     writeMedia: function (id, blob) { return req('PATCH', UP + '/' + id + '?uploadType=media&fields=id', blob, { 'Content-Type': blob.type || 'application/octet-stream' }); },
     patch: function (id, meta, addParent, removeParent) {
@@ -204,6 +205,19 @@ var DriveMock = (function () {
     readText: function (i) { return wait(db.files[i].text); },
     readImageUrl: function (i) { return wait((db.files[i] && db.files[i].text) || 'icon-192.png'); },
     me: function () { return wait({ displayName: 'مستخدم تجريبي' }); },
+    projects: function () { // نفس syncProjects_ في Code.gs
+      if (!SB.signedIn()) return wait(null);
+      var self = this, all = function () { return Object.keys(db.files).map(function (k) { return db.files[k]; }).filter(live); };
+      var root = all().filter(function (f) { return f.appProperties && f.appProperties.hcRoot; })[0];
+      return (root ? Promise.resolve(root.id) : this.createFolder(APP_ROOT_NAME, null, { appProperties: { hcRoot: '1' } })).then(function (rid) {
+        var kids = function () { return all().filter(function (f) { return f.mimeType === FOLDER_MIME && f.parents.indexOf(rid) >= 0; }); };
+        var d = AttMock.db();
+        return attSiteLinks(d.sites, kids()).filter(function (o) { return o.changed; }).reduce(function (p, o) {
+          return p.then(function () { return o.folder || self.createFolder(o.site.name, rid, { description: attEmptyProject(o.site), appProperties: { hcProject: '1' } }); })
+            .then(function (fid) { o.site.project = fid; });
+        }, Promise.resolve()).then(function () { AttMock.save(d); return attProjectList(d.sites, kids()); });
+      });
+    },
     writeMedia: function (i, blob) { return blobText(blob).then(function (t) { db.files[i].text = t; save(); return { id: i }; }); },
     patch: function (i, meta, add, remove) {
       var f = db.files[i]; if (!f) return Promise.reject(new Error('mock: file not found ' + i));
@@ -247,6 +261,7 @@ var DriveServer = (function () {
     readText: function (id) { return call('readText', { id: id }); },
     readImageUrl: function (id) { return call('readImage', { id: id }).then(function (r) { return URL.createObjectURL(b64ToBlob(r.b64, r.mime)); }); },
     me: function () { return call('me'); },
+    projects: function () { return call('projects'); },
     writeMedia: function (id, blob) { return toB64(blob).then(function (b64) { return call('writeMedia', { id: id, b64: b64, mime: blob.type || 'application/octet-stream' }); }); },
     patch: function (id, meta, addParent, removeParent) { return call('patch', { id: id, meta: meta || {}, addParent: addParent || '', removeParent: removeParent || '' }); }
   };
@@ -262,10 +277,28 @@ var D = /[?&]mock=1/.test(location.search) ? DriveMock : (function () {
   return o;
 })();
 
+// ================= مكان التوثيق أثناء الأعمال: الفراغ والعنصر =================
+var ELEMS = [['WL', 'حائط'], ['D', 'باب'], ['W', 'شباك'], ['FL', 'أرضية'], ['CL', 'سقف'], ['OT', 'عنصر تاني']];
+function elemAr(k) { var m = ELEMS.filter(function (x) { return x[0] === k; })[0]; return m ? m[1] : ''; }
+function entryRows(p, e) { return (e.codes || []).map(function (c) { return p.rows.filter(function (r) { return r.code === c; })[0]; }).filter(Boolean); }
+/** اسم الفراغ: من التكويد، أو اللي الموظف كتبه. */
+function entrySpace(p, e) {
+  if (e.place) return e.place;
+  var r = entryRows(p, e)[0]; if (!r) return '';
+  var c = r.kind === 'space' ? r.code : r.space, s = p.rows.filter(function (x) { return x.kind === 'space' && x.code === c; })[0];
+  return c + (s && s.usage ? ' - ' + s.usage : '');
+}
+function entryElem(p, e) {
+  var l = entryRows(p, e).filter(function (r) { return r.kind !== 'space' && r.kind !== 'zone'; }).map(function (r) { return elemAr(r.kind) + ' ' + r.code; });
+  if (e.elem) l.push(e.elem === 'OT' && e.elemNote ? e.elemNote : elemAr(e.elem) + (e.elemNote ? ' ' + e.elemNote : ''));
+  return l.join(' ، ');
+}
+
 // ================= المنطق (نفس Code.gs) =================
 var SERVER = (function () {
   var cache = {};          // id -> { p, jsonId }
   var inboxMeta = {};      // صور اترفعت ولسه ما اتنقلتش: fid -> {name, parent}
+  var siteNames = {};      // اسم المشروع هو اسم الموقع في «مواقع الشركة»: id -> name
   var rootId = null;
   var chain = Promise.resolve();
 
@@ -352,6 +385,7 @@ var SERVER = (function () {
 
   function clientView(p) {
     var v = clone(p);
+    v.name = siteNames[p.id] || p.name;
     v.folderUrl = folderUrl(p.id);
     v.sheetUrl = p.sheetId ? 'https://docs.google.com/spreadsheets/d/' + p.sheetId : '';
     if (v.during) {
@@ -416,9 +450,11 @@ var SERVER = (function () {
         var ext = (m.name.match(/\.[a-z0-9]+$/i) || ['.jpg'])[0];
         var name = base + '_' + pad_(i + 1, 2) + ext;
         if (m.name === name && m.parent === folder) { p.photoMeta[fid] = m; return; }
-        return D.patch(fid, { name: name }, m.parent !== folder ? folder : '', m.parent !== folder ? m.parent : '').then(function () {
-          p.photoMeta[fid] = { name: name, parent: folder }; delete inboxMeta[fid];
-        });
+        return D.patch(fid, { name: name }, m.parent !== folder ? folder : '', m.parent !== folder ? m.parent : '').catch(function (e) {
+          // محاولة قديمة نقلتها قبل ما النت يقطع: يكفي الاسم
+          if (m.parent === folder || !/الدرايف \(4/.test(e.message)) throw e;
+          return D.patch(fid, { name: name });
+        }).then(function () { p.photoMeta[fid] = inboxMeta[fid] = { name: name, parent: folder }; });
       });
     });
   }
@@ -458,10 +494,10 @@ var SERVER = (function () {
   var STAGE_AR = { before: 'قبل التنفيذ', during: 'أثناء التنفيذ', after: 'بعد التنفيذ' };
   function csvLine(line) { return line.map(function (v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }
   function workCsv(p) {
-    var d = p.during || { entries: [], boq: [] }, out = [['التاريخ', 'رقم البند', 'البند', 'الأكواد', 'مرحلة العمل', 'نسبة التنفيذ %', 'ملاحظات', 'عدد الصور', 'فولدر الصور', 'بواسطة']];
+    var d = p.during || { entries: [], boq: [] }, out = [['التاريخ', 'رقم البند', 'البند', 'الأكواد', 'الفراغ المعماري', 'العنصر المعماري', 'مرحلة العمل', 'نسبة التنفيذ %', 'ملاحظات', 'عدد الصور', 'فولدر الصور', 'بواسطة']];
     d.entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created < b.created ? -1 : 1); }).forEach(function (e) {
       var item = boqOf(p, e.boq) || {}, fid = d.folders.boq[e.boq];
-      out.push([e.date, e.boq, item.title || '', (e.codes || []).join(' ، '), STAGE_AR[e.stage] || '', e.percent == null ? '' : e.percent, e.note || '', e.photos.length, fid ? folderUrl(fid) : '', e.by || '']);
+      out.push([e.date, e.boq, item.title || '', (e.codes || []).join(' ، '), entrySpace(p, e), entryElem(p, e), STAGE_AR[e.stage] || '', e.percent == null ? '' : e.percent, e.note || '', e.photos.length, fid ? folderUrl(fid) : '', e.by || '']);
     });
     return '﻿' + out.map(csvLine).join('\n');
   }
@@ -480,22 +516,28 @@ var SERVER = (function () {
   // ---------- الدوال اللي الواجهة بتناديها ----------
   return {
     listProjects: function () {
+      var self = this;
+      return D.projects().then(function (list) {
+        if (!list) return self.listFolders();
+        siteNames = {}; list.forEach(function (p) { siteNames[p.id] = p.name; });
+        if (MOCK && !seesAllProjects()) list = list.filter(function (p) { return PROF.projects.some(function (x) { return x.id === p.id; }); }); // نفس فلتر السيرفر (driveOp_)
+        return list;
+      });
+    },
+    /** دخول جوجل بتاع الإدارة: من فولدرات الدرايف على طول. */
+    listFolders: function () {
       // المشاريع بالخاصية + فولدرات المشاريع جوه فولدر المشاريع (احتياطي للحسابات المتشارك معاها)
       return Promise.all([
         D.findByProp('hcProject'),
         rootFolder(true).then(function (r) { return r ? D.listFolders(r) : []; }).catch(function () { return []; })
       ]).then(function (res) {
         var seen = {}, fs = [];
-        if (MOCK && !seesAllProjects()) { // نفس فلتر السيرفر (driveOp_)
-          var mine = PROF.projects.map(function (x) { return x.id; });
-          res = res.map(function (l) { return l.filter(function (f) { return mine.indexOf(f.id) >= 0; }); });
-        }
         res[0].concat(res[1].filter(function (f) { return /"building"/.test(f.description || ''); })).forEach(function (f) {
           if (!seen[f.id]) { seen[f.id] = 1; fs.push(f); }
         });
         return fs.map(function (f) {
           var info = {}; try { info = JSON.parse(f.description || '{}'); } catch (e) { }
-          return { id: f.id, name: info.name || f.name, building: info.building || '', site: info.site || '', during: !!info.during, onlyDuring: !!info.onlyDuring };
+          return { id: f.id, name: info.name || f.name, building: info.building || '', site: info.site || '', during: !!info.during, onlyDuring: !!info.onlyDuring, empty: !!info.empty };
         });
       });
     },
@@ -506,14 +548,12 @@ var SERVER = (function () {
       var levels = (data.levels || []).map(function (l) { return { code: String(l.code).toUpperCase().trim(), name: l.name || '', plans: [] }; });
       if (!levels.length) return Promise.reject(new Error('ضيف دور واحد على الأقل'));
       for (var i = 0; i < levels.length; i++) if (!/^[A-Z0-9]+$/.test(levels[i].code)) return Promise.reject(new Error('رمز الدور غير صالح: ' + levels[i].code));
-      var p;
+      var p, desc = JSON.stringify(data.onlyDuring ? { name: data.name, site: data.site || '', building: building, onlyDuring: true } : { name: data.name, site: data.site || '', building: building });
       return serial(function () {
-        return rootFolder().then(function (root) {
-          return D.createFolder(data.name + ' — ' + building, root, {
-            description: JSON.stringify(data.onlyDuring ? { name: data.name, site: data.site || '', building: building, onlyDuring: true } : { name: data.name, site: data.site || '', building: building }),
-            appProperties: { hcProject: '1' }
-          });
-        }).then(function (pid) {
+        // مشروع جاي من «مواقع الشركة»: الفولدر موجود، وبنجهّزه للتوثيق
+        return (data.id ? D.findFile(data.id, 'project.json').then(function (j) { if (j) throw new Error('المشروع ده اتجهّز خلاص. حدّث الصفحة.'); return data.id; }) : rootFolder().then(function (root) {
+          return D.createFolder(data.name + ' — ' + building, root, { description: desc, appProperties: { hcProject: '1' } });
+        })).then(function (pid) {
           p = { id: pid, name: data.name, site: data.site || '', building: building, created: new Date().toISOString(), onlyDuring: !!data.onlyDuring,
             levels: levels, rows: [], types: { W: [], D: [] }, folders: { levels: {}, spaces: {}, elements: {}, names: {} }, photoMeta: {} };
           return Promise.all([
@@ -526,7 +566,7 @@ var SERVER = (function () {
         }).then(function () {
           var entry = { p: p, jsonId: null };
           return saveProject(entry, p);
-        }).then(function () { return clientView(p); });
+        }).then(function () { return data.id ? D.patch(data.id, { description: desc }) : null; }).then(function () { return clientView(p); });
       });
     },
 
@@ -644,16 +684,33 @@ var SERVER = (function () {
       });
     },
 
-    uploadInbox: function (id, photos) {
-      return loadProject(id).then(function (e) {
-        var inbox = e.p.folders.inbox;
-        return pool(photos, 3, function (ph) {
-          var name = ph.name || 'photo.jpg';
-          return D.uploadFile(name, inbox, b64Blob(ph.data, ph.mimeType || 'image/jpeg')).then(function (fid) {
-            inboxMeta[fid] = { name: name, parent: inbox }; return fid;
-          });
+    // ---------- الرفع في الخلفية (upload.js) ----------
+    inboxFolder: function (id) { return loadProject(id).then(function (e) { return { folder: e.p.folders.inbox }; }); },
+    /** فولدر بند المقايسة (بيتعمل أول مرة) وأول اسم الصور. */
+    workFolder: function (id, entry) {
+      function out(p, item) {
+        var where = (entry.codes && entry.codes[0]) || safeName(entry.place || 'عام').slice(0, 40);
+        return { folder: p.during.folders.boq[item.no], thumbs: p.during.folders.thumbs, base: safeName(item.no) + '_' + where + '_' + entry.date.replace(/-/g, '') + '_' + entry.time };
+      }
+      function find(p) {
+        if (!p.during) throw new Error('المشروع لسه ما اتنقلش لمرحلة أثناء الأعمال');
+        var item = boqOf(p, entry.boq);
+        if (!item) throw new Error('البند ' + entry.boq + ' مش موجود في المقايسة');
+        return item;
+      }
+      return loadProject(id, true).then(function (e) {
+        var item = find(e.p);
+        if (e.p.during.folders.boq[item.no]) return out(e.p, item);
+        return mutate(id, function (p) {
+          var it = find(p);
+          if (p.during.folders.boq[it.no]) return { __noSave: true, value: out(p, it) };
+          return mkFolder(p, safeName(it.no) + ' - ' + safeName(it.title).slice(0, 60), p.during.folders.root).then(function (f) { p.during.folders.boq[it.no] = f; return out(p, it); });
         });
       });
+    },
+    /** صورة واحدة. again: محاولة تانية، فممكن تكون اترفعت والرد هو اللي ما وصلش. */
+    uploadPhoto: function (name, folder, b64, again) {
+      return (again ? D.findFile(folder, name) : Promise.resolve(null)).then(function (fid) { return fid || D.uploadFile(name, folder, b64Blob(b64, 'image/jpeg')); });
     },
 
     previewCode: function (id, draft) {
@@ -685,8 +742,12 @@ var SERVER = (function () {
       return mutate(id, function (p) {
         var row = p.rows.filter(function (r) { return r.id === rowId; })[0];
         if (!row) throw new Error('العنصر مش موجود');
+        fileIds = fileIds.filter(function (f) { return (row.photos || []).indexOf(f) < 0; }); // اتسجلت في محاولة قبل كده
+        if (!fileIds.length) return { __noSave: true, value: { row: row, project: clientView(p) } };
+        fileIds.forEach(function (f) { if (!inboxMeta[f]) inboxMeta[f] = { name: '', parent: p.folders.inbox }; });
         row.sources = (row.sources || []).concat(fileIds.map(function (f) { return 'photo:' + f; }));
         row.updated = new Date().toISOString();
+        (p.types[row.kind] || []).forEach(function (t) { if (t.type === row.type && !t.refFileId) t.refFileId = fileIds[0]; });
         return movePhotos(p, row, fileIds).then(function () { return { row: row, project: clientView(p) }; });
       });
     },
@@ -797,37 +858,24 @@ var SERVER = (function () {
       });
     },
 
-    /** توثيق جديد: صور + بند المقايسة + الأكواد + مرحلة العمل. */
-    addWorkEntry: function (id, entry, photos) {
+    /** توثيق جديد: صور اترفعت خلاص + بند المقايسة + المكان + مرحلة العمل. نفس الـ id ما بيتسجلش مرتين. */
+    addWorkEntry: function (id, entry, files) {
       return whoAmI().then(function (by) {
         return mutate(id, function (p) {
           if (!p.during) throw new Error('المشروع لسه ما اتنقلش لمرحلة أثناء الأعمال');
           var item = boqOf(p, entry.boq);
           if (!item) throw new Error('اختار بند من المقايسة');
-          if (!photos.length) throw new Error('صوّر صورة واحدة على الأقل');
-          (entry.codes || []).forEach(function (c) { if (!findRowByCode_(p, c)) throw new Error('الكود مش موجود في التكويد: ' + c); });
-          var folder = p.during.folders.boq[item.no];
-          var ready = folder ? Promise.resolve(folder) : mkFolder(p, safeName(item.no) + ' - ' + safeName(item.title).slice(0, 60), p.during.folders.root)
-            .then(function (f) { p.during.folders.boq[item.no] = f; return f; });
-          var n = 0; p.during.entries.forEach(function (e) { if (e.boq === item.no) n += e.photos.length; });
-          var base = safeName(item.no) + '_' + (entry.codes && entry.codes[0] ? entry.codes[0] : 'عام') + '_' + entry.date.replace(/-/g, '');
-          return ready.then(function (folder) {
-            return pool(photos, 3, function (ph, i) {
-              var name = base + '_' + pad_(n + i + 1, 3) + '.jpg';
-              return Promise.all([
-                D.uploadFile(name, folder, b64Blob(ph.data, 'image/jpeg')),
-                ph.thumb ? D.uploadFile(name.replace(/\.jpg$/, '_t.jpg'), p.during.folders.thumbs, b64Blob(ph.thumb, 'image/jpeg')) : Promise.resolve('')
-              ]).then(function (ids) { return { f: ids[0], t: ids[1], name: name }; });
-            });
-          }).then(function (files) {
-            var e = {
-              id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: entry.date, boq: item.no,
-              codes: entry.codes || [], stage: entry.stage || 'during', percent: entry.percent == null || entry.percent === '' ? null : +entry.percent,
-              note: entry.note || '', photos: files, by: by, created: new Date().toISOString()
-            };
-            p.during.entries.push(e);
-            return { entry: e, project: clientView(p) };
-          });
+          if (!files.length) throw new Error('صوّر صورة واحدة على الأقل');
+          var old = p.during.entries.filter(function (x) { return x.id === entry.id; })[0];
+          if (old) return { __noSave: true, value: { entry: old, project: clientView(p) } };
+          var e = {
+            id: entry.id, date: entry.date, boq: item.no,
+            codes: entry.codes || [], stage: entry.stage || 'during', percent: entry.percent == null || entry.percent === '' ? null : +entry.percent,
+            note: entry.note || '', photos: files, by: entry.by || by, created: entry.created || new Date().toISOString()
+          };
+          ['level', 'place', 'elem', 'elemNote'].forEach(function (k) { if (entry[k]) e[k] = entry[k]; });
+          p.during.entries.push(e);
+          return { entry: e, project: clientView(p) };
         });
       });
     },

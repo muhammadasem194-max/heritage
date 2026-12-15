@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
-<script src="i18n.js?v=21"></script>
+<script src="i18n.js?v=22"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -202,6 +202,11 @@
   .chat-form { display: flex; gap: 8px; align-items: flex-end; }
   .chat-form textarea { flex: 1; min-height: 46px; max-height: 120px; resize: none; }
   html, body { overscroll-behavior-y: contain; }
+  #upBar { position: sticky; z-index: 4; background: #5d3520; color: #fff; cursor: pointer; }
+  #upBar .up-t { padding: 7px 14px; font-size: 13px; text-align: center; }
+  #upBar i { display: block; height: 4px; background: #ffcf5a; transition: width .3s; }
+  #upBar.ok { background: var(--ok); } #upBar.bad { background: var(--err); } #upBar.wait { background: #7a5410; }
+  .uploading .chat { height: calc(100dvh - 132px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
   #ptr { position: fixed; top: 0; left: 50%; width: 42px; height: 42px; border-radius: 50%; background: var(--card); color: var(--muted); box-shadow: 0 2px 10px rgba(0,0,0,.2); display: flex; align-items: center; justify-content: center; z-index: 4; opacity: 0; transform: translate(-50%,-60px); pointer-events: none; }
   #ptr i { font-style: normal; font-size: 22px; line-height: 1; display: block; }
   #ptr.ready { color: var(--accent); }
@@ -221,6 +226,7 @@
   <button id="langBtn" class="nt" onclick="I18N.toggle()">EN</button>
   <button id="acctBtn" onclick="acct()">👤 دخول</button>
 </header>
+<div id="upBar" class="no-print hide" role="status" onclick="upOpen()"></div>
 <div id="menu" class="hide" onclick="if(event.target===this)closeMenu()"></div>
 <main id="app"></main>
 <div id="overlay"><div class="box"><div class="spinner"></div><div id="overlayText">جاري التحميل…</div></div></div>
@@ -228,17 +234,19 @@
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=21"></script>
-<script src="coding.js?v=21"></script>
-<script src="drive.js?v=21"></script>
-<script src="attend-core.js?v=21"></script>
-<script src="attend.js?v=21"></script>
-<script src="sb.js?v=21"></script>
-<script src="accounts.js?v=21"></script>
-<script src="sector.js?v=21"></script>
-<script src="push.js?v=21"></script>
-<script src="chat.js?v=21"></script>
-<script src="refresh.js?v=21"></script>
+<script src="config.js?v=22"></script>
+<script src="coding.js?v=22"></script>
+<script src="drive.js?v=22"></script>
+<script src="attend-core.js?v=22"></script>
+<script src="attend.js?v=22"></script>
+<script src="sb.js?v=22"></script>
+<script src="accounts.js?v=22"></script>
+<script src="sector.js?v=22"></script>
+<script src="push.js?v=22"></script>
+<script src="chat.js?v=22"></script>
+<script src="refresh.js?v=22"></script>
+<script src="upload.js?v=22"></script>
+<script src="xlsx.js?v=22"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -288,7 +296,7 @@ function render() {
   else if (S.view === 'hr') { $('title').textContent = DEPT_AR.hr; renderHr(); }
   else if (S.view === 'finance') { $('title').textContent = DEPT_AR[S.view]; renderSoonDept(S.view); }
   else if (S.view === 'list') { $('title').textContent = S.mode === 'before' ? DEPT_AR.eng_heritage : MODE_AR[S.mode]; renderList(); }
-  else if (S.view === 'new') { $('title').textContent = 'مشروع جديد'; renderNew(); }
+  else if (S.view === 'new') { $('title').textContent = S.newFor ? S.newFor.name : 'مشروع جديد'; renderNew(); }
   else if (HR_VIEWS[S.view]) { $('title').textContent = HR_VIEWS[S.view].title; renderAtt(); }
   else if (S.view === 'att') { $('title').textContent = 'الحضور والانصراف'; renderAtt(); }
   else if (S.view === 'leaves') { $('title').textContent = 'الإجازات'; renderLeaves(); }
@@ -349,6 +357,11 @@ function toggleMenu() {
 function closeMenu() { var m = $('menu'); if (m) m.classList.add('hide'); }
 function openProject(id, mode) {
   if (mode) S.mode = mode;
+  var li = S.projects.filter(function (x) { return x.id === id; })[0];
+  if (li && li.empty) { // جاي من مواقع الشركة ولسه ما اتجهّزش
+    if (!runsProject(id)) return toast('المشروع ده لسه ما اتجهّزش للتوثيق. مدير المشروع هو اللي بيجهّزه.', 4000);
+    S.newFor = li; S.newPhase = S.mode; S.view = 'new'; return render();
+  }
   busy('بفتح المشروع…');
   api('getProject', id).then(function (p) {
     S.project = p; S.view = 'project'; S.tab = isAdmin() ? 'plans' : 'site'; S.dtab = 'log'; S.level = p.levels[0] ? p.levels[0].code : null;
@@ -417,16 +430,14 @@ function shareRoot() {
 function renderList() {
   var during = S.mode === 'during';
   var list = S.projects.filter(function (p) { return during ? p.during : !p.onlyDuring; });
-  var h = '<div class="card"><div class="row"><div class="grow"><h2>' + MODE_AR[S.mode] + '</h2><div class="muted">' +
-    NEW_PROJECT_NOTE + '</div></div>' +
-    (seesAllProjects() ? '<button class="btn" onclick="S.newPhase=S.mode;S.view=\'new\';render()">+ مشروع جديد</button>' : '') + '</div></div>';
+  var h = '<div class="card"><h2>' + MODE_AR[S.mode] + '</h2>' + (useDriveServer() ? '<div class="muted">افتح المشروع علشان تبدأ التوثيق أو تكمّله.</div>' : '<div class="muted">' + NEW_PROJECT_NOTE + '</div>') + '</div>' + newProjectHtml(S.mode);
   if (!list.length) h += '<div class="empty">' + (!seesAllProjects() ? secNoProjects() : during
     ? 'مفيش مشاريع في مرحلة أثناء الأعمال لسه.<br>افتح مشروع من «توثيق قبل الأعمال» ودوس «🏗 نقل لمرحلة أثناء الأعمال»، أو اعمل مشروع جديد.'
     : 'لسه مفيش مشاريع. ابدأ بمشروع جديد وارفع المساقط.') + '</div>';
   list.forEach(function (p) {
     h += '<div class="list-item" onclick="openProject(\'' + p.id + '\')"><div class="grow"><b>' + esc(p.name) + '</b><div class="muted">' +
       esc(p.site || '') + '</div></div>' + (!during && p.during ? '<span class="chip stage-during">🏗 أثناء الأعمال</span>' : '') +
-      '<span class="chip code">' + esc(p.building) + '</span></div>';
+      projChip(p) + '</div>';
   });
   $('app').innerHTML = h;
 }
@@ -434,8 +445,11 @@ function renderList() {
 // ================= مشروع جديد =================
 var newLevels = [{ code: 'GF', name: 'الدور الأرضي' }];
 function renderNew() {
-  var h = '<div class="card"><h2>بيانات المشروع</h2>' +
-    '<label>اسم المشروع / المبنى</label><input id="np_name" placeholder="مثال: قصر الأمير طاز">' +
+  var f = S.newFor;
+  if (!canEng()) S.newPhase = 'during';
+  var h = '<div class="card"><h2>' + (f ? 'تجهيز المشروع للتوثيق' : 'بيانات المشروع') + '</h2>' +
+    (f ? '<b class="nt">' + esc(f.name) + '</b><div class="muted">المشروع جاي من مواقع الشركة. حدّد كود المبنى والأدوار مرة واحدة، وبعدها الفريق يبدأ التوثيق.</div><input id="np_name" type="hidden" value="' + esc(f.name) + '">'
+      : '<label>اسم المشروع / المبنى</label><input id="np_name" placeholder="مثال: قصر الأمير طاز">') +
     '<label>الموقع</label><input id="np_site" placeholder="مثال: الخليفة — القاهرة">' +
     '<label>كود المبنى (بيتكتب في السجل فقط، مش في كود العنصر)</label><input id="np_building" value="B01" dir="ltr">' +
     '<h3>الأدوار</h3><div class="muted">رمز الدور بالإنجليزي: GF للأرضي، FF للأول، SF للتاني، B1 للبدروم… حسب نظام المشروع.</div><div id="np_levels"></div>' +
@@ -444,7 +458,7 @@ function renderNew() {
       var ph = S.newPhase || 'before';
       return '<button class="btn small ' + (ph === m ? '' : 'ghost') + '" onclick="S.newPhase=\'' + m + '\';keepNewForm()">' + (m === 'before' ? '📐 ' : '🏗 ') + MODE_AR[m] + '</button>';
     }).join('') + '</div><div class="muted">مشروع «أثناء الأعمال» برضه بيستخدم نفس التكويد: استورده من «قبل الأعمال» ← المساقط.</div>' +
-    '<div style="margin-top:14px"><button class="btn block" onclick="submitNew()">إنشاء المشروع والفولدرات</button></div></div>';
+    '<div style="margin-top:14px"><button class="btn block" onclick="submitNew()">' + (f ? 'تجهيز المشروع' : 'إنشاء المشروع والفولدرات') + '</button></div></div>';
   $('app').innerHTML = h;
   drawLevels();
 }
@@ -462,15 +476,15 @@ function keepNewForm() {
 function submitNew() {
   var name = $('np_name').value.trim();
   if (!name) return alert('اكتب اسم المشروع');
-  var phase = S.newPhase || 'before';
+  var phase = S.newPhase || 'before', from = S.newFor;
   busy('بعمل فولدر المشروع على الدرايف…');
-  api('createProject', { name: name, site: $('np_site').value.trim(), building: $('np_building').value.trim(), levels: newLevels.filter(function (l) { return l.code; }), onlyDuring: phase === 'during' })
+  api('createProject', { id: from ? from.id : '', name: name, site: $('np_site').value.trim(), building: $('np_building').value.trim(), levels: newLevels.filter(function (l) { return l.code; }), onlyDuring: phase === 'during' })
     .then(function (p) {
       if (phase !== 'during') return p;
       busy('بجهّز فولدر التوثيق أثناء الأعمال…');
       return api('enableDuring', p.id);
     })
-    .then(function (p) { done(); newLevels = [{ code: 'GF', name: 'الدور الأرضي' }]; S.projects.unshift({ id: p.id, name: p.name, building: p.building, site: p.site, during: !!p.during, onlyDuring: !!p.onlyDuring }); openProject(p.id, phase); })
+    .then(function (p) { done(); newLevels = [{ code: 'GF', name: 'الدور الأرضي' }]; S.newFor = null; S.projects = S.projects.filter(function (x) { return x.id !== p.id; }); S.projects.unshift({ id: p.id, name: p.name, building: p.building, site: p.site, during: !!p.during, onlyDuring: !!p.onlyDuring }); openProject(p.id, phase); })
     .catch(fail);
 }
 
@@ -789,22 +803,15 @@ function renderSpacePanel() {
   h += '</div>';
 
   var order = { WL: 0, D: 1, W: 2, FL: 3, CL: 4 };
-  var els = S.project.rows.filter(function (r) { return r.space === S.space && r.kind !== 'zone' && (!S.zone || r.zone === S.zone); });
-  var shot = els.filter(function (r) { return (r.photos || []).length; }).length;
-  h += '<div class="card"><h2>عناصر الفراغ — اتصوّر ' + shot + ' من ' + els.length + '</h2>';
+  var els = spaceEls();
+  h += '<div class="card"><h2 id="shotCount">' + shotText() + '</h2>';
   if (!els.length) h += '<div class="muted">مفيش عناصر متكودة في الفراغ ده. استورد التكويد من مشروع Claude في تبويب المساقط.</div>';
   els.sort(function (a, b) { return (order[a.kind] - order[b.kind]) || ((a.code || a.label || 'z') < (b.code || b.label || 'z') ? -1 : 1); }).forEach(function (r) {
-    var n = (r.photos || []).length;
-    h += '<div class="list-item" style="cursor:default' + (n ? ';background:#f3f8f1' : '') + '"><div class="grow"><span class="code">' + esc(r.code || 'معلّق') + '</span>' +
+    h += '<div class="list-item" style="cursor:default' + (rowShot(r) ? ';background:#f3f8f1' : '') + '"><div class="grow"><span class="code">' + esc(r.code || 'معلّق') + '</span>' +
       (r.label ? ' <b>' + esc(r.label) + '</b>' : '') +
       ' <span class="muted">' + KIND_AR[r.kind] + (r.orientation ? ' — ' + esc(r.orientation) : '') + (r.description ? ' — ' + esc(r.description) : '') + '</span>' +
       (r.pending ? '<div><span class="chip warn">⚠ ' + esc(r.pending) + '</span></div>' : '') +
-      (n ? '<div class="muted"><a href="#" onclick="S.showPhotos=S.showPhotos===\'' + r.id + '\'?null:\'' + r.id + '\';render();return false">' + n + ' صورة ' + (S.showPhotos === r.id ? '▴' : '▾') + '</a>' +
-        (r.folderUrl ? ' · <a target="_blank" href="' + r.folderUrl + '">فولدر الدرايف</a>' : '') + '</div>' : '') +
-      (n && S.showPhotos === r.id ? '<div class="thumbs">' + r.photos.map(function (fid) {
-        return '<span class="ph-wrap"><a target="_blank" href="https://drive.google.com/file/d/' + fid + '/view"><img data-fid="' + fid + '" alt=""></a>' +
-          '<button class="ph-x" title="حذف الصورة" onclick="deletePhotoAsk(\'' + r.id + '\',\'' + fid + '\')">✕</button></span>';
-      }).join('') + '</div>' : '') +
+      '<div data-ph="' + r.id + '">' + rowPhotosHtml(r) + '</div>' +
       ((r.kind === 'D' || r.kind === 'W') ? leavesHtml(r) : '') + '</div>' +
       '<label class="btn small" style="margin:0" title="كاميرا">📷<input type="file" accept="image/*" capture="environment" class="hide" onchange="addPhotosTo(\'' + r.id + '\', this)"></label>' +
       '<label class="btn ghost small" style="margin:0" title="من المعرض">🖼<input type="file" accept="image/*" multiple class="hide" onchange="addPhotosTo(\'' + r.id + '\', this)"></label>' +
@@ -813,6 +820,22 @@ function renderSpacePanel() {
   h += '</div>';
   h += renderCapture();
   return h;
+}
+
+function spaceEls() { return S.project.rows.filter(function (r) { return r.space === S.space && r.kind !== 'zone' && (!S.zone || r.zone === S.zone); }); }
+/** صور العنصر اللي لسه بتترفع في الخلفية. */
+function rowQueued(r) { return upFor(S.project.id, r.id).reduce(function (n, j) { return n + j.n; }, 0); }
+function rowShot(r) { return (r.photos || []).length > 0 || rowQueued(r) > 0; }
+function shotText() { var els = spaceEls(); return 'عناصر الفراغ — اتصوّر ' + els.filter(rowShot).length + ' من ' + els.length; }
+function rowPhotosHtml(r) {
+  var n = (r.photos || []).length, q = rowQueued(r);
+  return (q ? '<div><span class="chip warn">⬆ ' + q + ' صورة بتترفع</span></div>' : '') +
+    (n ? '<div class="muted"><a href="#" onclick="S.showPhotos=S.showPhotos===\'' + r.id + '\'?null:\'' + r.id + '\';keepScroll(render);return false">' + n + ' صورة ' + (S.showPhotos === r.id ? '▴' : '▾') + '</a>' +
+      (r.folderUrl ? ' · <a target="_blank" href="' + r.folderUrl + '">فولدر الدرايف</a>' : '') + '</div>' : '') +
+    (n && S.showPhotos === r.id ? '<div class="thumbs">' + r.photos.map(function (fid) {
+      return '<span class="ph-wrap"><a target="_blank" href="https://drive.google.com/file/d/' + fid + '/view"><img data-fid="' + fid + '" alt=""></a>' +
+        '<button class="ph-x" title="حذف الصورة" onclick="deletePhotoAsk(\'' + r.id + '\',\'' + fid + '\')">✕</button></span>';
+    }).join('') + '</div>' : '');
 }
 
 // ---------- الضلف (للأبواب والشبابيك) ----------
@@ -863,34 +886,17 @@ function renderCapture() {
 }
 
 function pickPhotos(input) {
-  var files = Array.prototype.slice.call(input.files, 0, 4);
+  var files = Array.prototype.slice.call(input.files, 0, 4), p = S.project, sp = S.space;
+  input.value = '';
   if (!files.length) return;
-  busy('بجهّز الصور…');
+  UP.prep++; upDraw();
   Promise.all(files.map(function (f) { return compressImage(f, 1600, 0.85); })).then(function (list) {
+    UP.prep--; upDraw();
+    if (!S.project || S.project.id !== p.id || S.space !== sp) return;
     S.capture = S.capture || { photos: [] };
     S.capture.photos = S.capture.photos.concat(list).slice(0, 4);
-    S.capture.fileIds = null; S.capture.draft = null;
-    done(); render();
-  }).catch(fail);
-}
-
-function ensureUploaded() {
-  var c = S.capture;
-  if (c.fileIds || !c.photos.length) return Promise.resolve(c.fileIds || []);
-  return api('uploadInbox', S.project.id, c.photos.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.data }; }))
-    .then(function (ids) { c.fileIds = ids; return ids; });
-}
-
-function analyzePhotos() {
-  busy('برفع الصور…');
-  ensureUploaded().then(function (ids) {
-    busy('الذكاء الاصطناعي بيتعرف على العنصر ويقارنه بدليل الأنواع…');
-    return api('analyzePhotos', S.project.id, S.space, S.zone, ids);
-  }).then(function (sug) {
-    S.capture.ai = sug;
-    S.capture.draft = draftFromSuggestion(sug);
-    done(); render(); updatePreview();
-  }).catch(fail);
+    keepScroll(render); if (S.capture.draft) updatePreview();
+  }, function (e) { UP.prep--; upDraw(); fail(e); });
 }
 
 function hintsLocal() {
@@ -914,7 +920,7 @@ function draftFromSuggestion(sug) {
   return d;
 }
 function manualCapture() {
-  S.capture = { photos: [], fileIds: [], ai: null };
+  S.capture = { photos: [], ai: null };
   S.capture.draft = draftFromSuggestion({ kind: 'WL', type_match: 0 });
   render(); updatePreview();
 }
@@ -1002,32 +1008,25 @@ function cleanDraft(d) {
   return o;
 }
 function saveDraft() {
-  busy('برفع الصور…');
-  ensureUploaded().then(function (ids) {
-    busy('بحفظ العنصر وبنقل الصور لفولدره على الدرايف…');
-    return api('saveElement', S.project.id, cleanDraft(S.capture.draft), ids);
-  }).then(function (res) {
+  var photos = S.capture.photos.map(function (p) { return { data: p.data }; });
+  busy('بحفظ العنصر…'); // ثواني: الكود لازم يتحجز الأول، والصور بعدها في الخلفية
+  api('saveElement', S.project.id, cleanDraft(S.capture.draft), []).then(function (res) {
     S.project = res.project; S.capture = null; done();
-    toast(res.row.code ? '✔ اتكوّد: ' + res.row.code : 'اتحفظ كعنصر معلّق', 4000); render();
-  }).catch(fail);
+    toast(res.row.code ? '✔ اتكوّد: ' + res.row.code : 'اتحفظ كعنصر معلّق', 4000);
+    return photos.length ? upAdd(res.project, { kind: 'el', row: res.row.id, label: res.row.code || res.row.label || 'عنصر معلّق' }, photos) : null;
+  }).then(function () { keepScroll(render); }).catch(fail);
 }
 
 function addPhotosTo(rowId, input) {
-  var files = Array.prototype.slice.call(input.files, 0, 6); if (!files.length) return;
-  busy('بجهّز الصور…');
-  Promise.all(files.map(function (f) { return compressImage(f, 1600, 0.85); })).then(function (list) {
-    busy('برفع الصور…');
-    return api('uploadInbox', S.project.id, list.map(function (p) { return { name: p.name, mimeType: p.mimeType, data: p.data }; }));
-  }).then(function (ids) { return api('addPhotos', S.project.id, rowId, ids); })
-    .then(function (res) {
-      var y = window.scrollY;
-      S.project = res.project; done(); toast('✔ اترفعت على الدرايف: ' + (res.row.code || res.row.label || 'العنصر')); render(); window.scrollTo(0, y);
-    }).catch(fail);
+  var files = Array.prototype.slice.call(input.files, 0, 6), p = S.project; input.value = '';
+  if (!files.length) return;
+  var r = p.rows.filter(function (x) { return x.id === rowId; })[0] || {};
+  upPrep(files).then(function (list) { return upAdd(p, { kind: 'el', row: rowId, label: r.code || r.label || 'عنصر معلّق' }, list); }).then(function () { upRefresh(rowId); }).catch(fail);
 }
 
 function resolvePending(rowId) {
   var r = S.project.rows.filter(function (x) { return x.id === rowId; })[0];
-  S.capture = { photos: [], fileIds: [], ai: null, draft: { id: r.id, kind: r.kind, space: r.space, zone: r.zone || '', type: r.type || hintsLocal().nextTypeD, opens_into: r.space + (r.zone || ''), adjacent: r.adjacent || '', description: r.description || '', material: r.material || '', condition: r.condition || '', pending: '' } };
+  S.capture = { photos: [], ai: null, draft: { id: r.id, kind: r.kind, space: r.space, zone: r.zone || '', type: r.type || hintsLocal().nextTypeD, opens_into: r.space + (r.zone || ''), adjacent: r.adjacent || '', description: r.description || '', material: r.material || '', condition: r.condition || '', pending: '' } };
   render(); updatePreview();
 }
 
@@ -1073,7 +1072,7 @@ function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1, 2) + '-' 
 function today() { return ymd(new Date()); }
 function addDays(s, n) { var d = new Date(s + 'T00:00'); d.setDate(d.getDate() + n); return ymd(d); }
 function fmtDate(s) { try { return new Date(s + 'T00:00').toLocaleDateString('ar-EG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return s; } }
-function newWork() { return { date: today(), boq: '', q: '', codes: [], stage: 'during', percent: '', note: '', photos: [], level: S.level, space: null }; }
+function newWork() { return { date: today(), boq: '', q: '', codes: [], stage: 'during', percent: '', note: '', photos: [], level: S.level, space: null, free: false, place: '', elem: '', elemNote: '' }; }
 function rr() { var y = window.scrollY; renderDuring(); window.scrollTo(0, y); }
 function boqItem(no) { return ((S.project.during && S.project.during.boq) || []).filter(function (b) { return !b.section && b.no === no; })[0]; }
 function boqItems() { return S.project.during.boq.filter(function (b) { return !b.section; }); }
@@ -1091,6 +1090,8 @@ function enableDuring() {
 
 function renderDuring() {
   var p = S.project, d = p.during;
+  var run = runsProject(p.id);
+  if (!d && !run) { $('app').innerHTML = '<div class="empty">التوثيق لسه ما بدأش في المشروع ده. مدير المشروع هو اللي بيجهّزه.</div>'; return; }
   if (!d) {
     $('app').innerHTML = '<div class="card"><h2>' + esc(p.name) + '</h2><div class="muted">المشروع ده لسه في مرحلة قبل الأعمال.</div>' +
       '<button class="btn block" style="margin-top:10px" onclick="enableDuring()">🏗 نقل المشروع لمرحلة أثناء الأعمال</button>' +
@@ -1100,11 +1101,12 @@ function renderDuring() {
   var nPh = 0; d.entries.forEach(function (e) { nPh += e.photos.length; });
   var h = '<div class="card no-print"><div class="row"><div class="grow"><b>' + esc(p.name) + '</b> <span class="chip stage-during">🏗 أثناء الأعمال</span>' +
     '<div class="muted">' + boqItems().length + ' بند في المقايسة · ' + d.entries.length + ' توثيق · ' + nPh + ' صورة</div></div>' +
-    '<a class="btn secondary small" target="_blank" href="' + d.folderUrl + '">فولدر التوثيق</a>' +
-    (d.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + d.sheetUrl + '">سجل الأعمال</a>' : '') +
+    (run ? '<a class="btn secondary small" target="_blank" href="' + d.folderUrl + '">فولدر التوثيق</a>' : '') +
+    (run && d.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + d.sheetUrl + '">سجل الأعمال</a>' : '') +
     (p.onlyDuring || !canEng() ? '' : '<button class="btn ghost small" onclick="S.mode=\'before\';render()">📐 قبل الأعمال</button>') + '</div>' + chatBtn(p.id) + '</div>';
   if (S.dtab === 'coding' && !isAdmin() && !docsManager()) S.dtab = 'log';
-  h += '<div class="tabs no-print">' + [['log', '📷 التوثيق'], ['boq', 'المقايسة'], ['coding', (isAdmin() || docsManager() ? '' : '🔒 ') + '📐 التكويد والمسقط'], ['report', 'التقارير']].map(function (t) {
+  if (!run && S.dtab !== 'report') S.dtab = 'log';
+  h += '<div class="tabs no-print">' + [['log', '📷 التوثيق']].concat(run ? [['boq', 'المقايسة'], ['coding', (isAdmin() || docsManager() ? '' : '🔒 ') + '📐 التكويد والمسقط']] : [], [['report', 'التقارير']]).map(function (t) {
     return '<button class="' + (S.dtab === t[0] ? 'on' : '') + '" onclick="goDTab(\'' + t[0] + '\')">' + t[1] + '</button>';
   }).join('') + '</div><div id="tab"></div>';
   $('app').innerHTML = h;
@@ -1114,6 +1116,7 @@ function renderDuring() {
   else renderWorkLog();
 }
 function goDTab(t) {
+  if ((t === 'boq' || t === 'coding') && !runsProject(S.project.id)) return;
   if (t === 'coding' && !isAdmin() && !docsManager()) {
     var pin = prompt('التكويد والمساقط للإدارة والمكتب الفني.\nاكتب كود الإدارة (4 أرقام):');
     if (pin === null) return;
@@ -1146,25 +1149,32 @@ function setOnlyDuring(v) {
 function renderWorkLog() {
   var h = '';
   if (!boqItems().length) {
-    h += '<div class="alert warn">ارفع المقايسة المعتمدة الأول، علشان كل صورة تتنسب لبند منها. ' +
+    h += !runsProject(S.project.id) ? '<div class="alert warn">المقايسة لسه ما اترفعتش، والتوثيق بيبدأ بعدها. كلّم مدير المشروع.</div>' : '<div class="alert warn">ارفع المقايسة المعتمدة الأول، علشان كل صورة تتنسب لبند منها. ' +
       '<button class="btn small" onclick="S.dtab=\'boq\';render()">فتح المقايسة</button></div>';
   } else {
     W = W || newWork();
     h += renderWorkForm();
   }
-  h += renderEntries();
+  h += '<div id="workEntries">' + renderEntries() + '</div>';
   $('tab').innerHTML = h;
   drawBoqPick(); loadImages();
 }
 
+function drawWorkEntries() { $('workEntries').innerHTML = renderEntries(); loadImages(); }
+function workThumbs() {
+  return W.photos.map(function (ph, i) {
+    return '<span style="position:relative;display:inline-block"><img src="' + ph.preview + '"><button class="btn ghost small" style="position:absolute;top:3px;left:3px;padding:0 7px;background:#fff" onclick="W.photos.splice(' + i + ',1);drawWorkThumbs()">✕</button></span>';
+  }).join('');
+}
+function workCount() { return W.photos.length ? W.photos.length + ' صورة' : 'صوّر الشغل'; }
+/** الصور بس، من غير إعادة رسم الفورم: الموظف ممكن يكون بيكتب. */
+function drawWorkThumbs() { if ($('workThumbs')) { $('workThumbs').innerHTML = workThumbs(); $('workCount').textContent = workCount(); } }
 function renderWorkForm() {
   var h = '<div class="card"><h2>📷 توثيق جديد</h2>';
-  h += '<div class="thumbs">' + W.photos.map(function (ph, i) {
-    return '<span style="position:relative;display:inline-block"><img src="' + ph.preview + '"><button class="btn ghost small" style="position:absolute;top:3px;left:3px;padding:0 7px;background:#fff" onclick="W.photos.splice(' + i + ',1);rr()">✕</button></span>';
-  }).join('') + '</div>';
+  h += '<div class="thumbs" id="workThumbs">' + workThumbs() + '</div>';
   h += '<div class="row"><label class="btn" style="margin:0">📷 كاميرا<input type="file" accept="image/*" capture="environment" class="hide" onchange="pickWorkPhotos(this)"></label>' +
     '<label class="btn ghost" style="margin:0">🖼 من المعرض<input type="file" accept="image/*" multiple class="hide" onchange="pickWorkPhotos(this)"></label>' +
-    '<span class="muted">' + (W.photos.length ? W.photos.length + ' صورة' : 'صوّر الشغل') + '</span></div>';
+    '<span class="muted" id="workCount">' + workCount() + '</span></div>';
 
   h += '<label>1) بند المقايسة المعتمدة</label>';
   if (W.boq) {
@@ -1175,36 +1185,39 @@ function renderWorkForm() {
     h += '<input placeholder="ابحث برقم البند أو جزء من الوصف…" value="' + esc(W.q) + '" oninput="W.q=this.value;drawBoqPick()"><div id="boqPick" class="pick" style="margin-top:6px"></div>';
   }
 
-  h += '<label>2) الفراغ المعماري <span style="color:var(--err)">*</span> — والعنصر جواه (اختياري)</label>';
-  if (!S.project.rows.some(function (r) { return r.kind === 'space'; })) {
-    h += '<div class="alert warn">مفيش تكويد معتمد في المشروع لسه، والفراغ لازم يتحدد مع كل توثيق. ' +
-      (S.project.onlyDuring ? 'استورد التكويد من تبويب «📐 التكويد والمسقط».' : 'التكويد بيتعمل في «قبل الأعمال» أو من تبويب «📐 التكويد والمسقط».') +
-      ' <button class="btn small" onclick="goDTab(\'coding\')">فتح التكويد</button></div>';
-  } else {
-    if (!W.level || !S.project.levels.some(function (l) { return l.code === W.level; })) W.level = S.project.levels[0] && S.project.levels[0].code;
-    h += '<select onchange="W.level=this.value;W.space=null;W.codes=[];rr()">' + S.project.levels.map(function (l) {
-      return '<option value="' + l.code + '"' + (l.code === W.level ? ' selected' : '') + '>' + l.code + (l.name ? ' — ' + esc(l.name) : '') + '</option>';
-    }).join('') + '</select>';
-    var plan = planSvg(W.level, W.space, 'pickWorkSpace');
+  h += '<label>2) الفراغ المعماري <span style="color:var(--err)">*</span></label>';
+  if (!W.level || !S.project.levels.some(function (l) { return l.code === W.level; })) W.level = S.project.levels[0] && S.project.levels[0].code;
+  if (S.project.levels.length) h += '<select aria-label="الدور" onchange="W.level=this.value;W.space=null;W.codes=[];rr()">' + S.project.levels.map(function (l) {
+    return '<option value="' + l.code + '"' + (l.code === W.level ? ' selected' : '') + '>' + l.code + (l.name ? ' — ' + esc(l.name) : '') + '</option>';
+  }).join('') + '</select>';
+  var coded = spacesOf(W.level), els = [];
+  if (coded.length) {
+    var plan = W.free ? '' : planSvg(W.level, W.space, 'pickWorkSpace');
     if (plan) h += '<div class="muted" style="margin-top:6px">دوس على الفراغ اللي إنت فيه في المسقط:</div>' + plan;
-    h += '<div class="grid" style="margin-top:8px">' + spacesOf(W.level).map(function (s) {
-      return '<button class="space-btn' + (W.space === s.code ? ' on' : '') + '" onclick="pickWorkSpace(\'' + s.code + '\')"><span class="code">' + s.code + '</span><small>' + esc(s.usage || '—') + '</small></button>';
-    }).join('') + '</div>';
+    h += '<div class="grid" style="margin-top:8px">' + coded.map(function (s) {
+      return '<button class="space-btn' + (!W.free && W.space === s.code ? ' on' : '') + '" onclick="pickWorkSpace(\'' + s.code + '\')"><span class="code">' + s.code + '</span><small>' + esc(s.usage || '—') + '</small></button>';
+    }).join('') + '<button class="space-btn' + (W.free ? ' on' : '') + '" onclick="W.free=true;W.space=null;W.codes=[];rr();$(\'workPlace\').focus()">✎<small>فراغ تاني</small></button></div>';
     if (W.space) {
-      var order = { zone: 1, WL: 2, D: 3, W: 4, FL: 5, CL: 6 };
-      var sp = rowByCode(W.space) || {};
-      var els = S.project.rows.filter(function (r) { return r.code && r.kind !== 'space' && r.space === W.space; })
+      var order = { zone: 1, WL: 2, D: 3, W: 4, FL: 5, CL: 6 }, sp = rowByCode(W.space) || {};
+      els = S.project.rows.filter(function (r) { return r.code && r.kind !== 'space' && r.space === W.space; })
         .sort(function (a, b) { return (order[a.kind] - order[b.kind]) || (a.code < b.code ? -1 : 1); });
       h += '<div class="alert ok" style="margin-top:8px">الفراغ: <b class="code">' + esc(W.space) + '</b> ' + esc(sp.usage || '') + '</div>';
-      if (els.length) h += '<div class="muted">العنصر المعماري (اختياري — لو مختارتش هيتسجل على الفراغ كله):</div><div>' + els.map(function (r) {
-        var on = W.codes.indexOf(r.code) >= 0;
-        var tip = KIND_AR[r.kind] + (r.orientation ? ' — ' + r.orientation : '') + (r.label ? ' — ' + r.label : '');
-        return '<span class="chip tog' + (on ? ' on' : '') + '" title="' + esc(tip) + '" onclick="toggleCode(\'' + r.code + '\')"><span class="code">' + esc(r.code) + '</span> <small>' + esc(KIND_AR[r.kind] || '') + '</small></span>';
-      }).join('') + '</div>';
     }
   }
+  if (workFree()) {
+    var places = {}; S.project.during.entries.forEach(function (e) { if (e.place) places[e.place] = 1; });
+    h += '<input id="workPlace" list="workPlaces" style="margin-top:8px" maxlength="80" placeholder="اكتب اسم الفراغ، مثال: الصالة الرئيسية" value="' + esc(W.place) + '" oninput="W.place=this.value">' +
+      '<datalist id="workPlaces">' + Object.keys(places).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>';
+  }
+  h += '<label>3) العنصر المعماري (اختياري — لو مختارتش هيتسجل على الفراغ كله)</label>';
+  if (els.length) h += '<div>' + els.map(function (r) {
+    var tip = KIND_AR[r.kind] + (r.orientation ? ' — ' + r.orientation : '') + (r.label ? ' — ' + r.label : '');
+    return '<span class="chip tog' + (W.codes.indexOf(r.code) >= 0 ? ' on' : '') + '" title="' + esc(tip) + '" onclick="toggleCode(\'' + r.code + '\')"><span class="code">' + esc(r.code) + '</span> <small>' + esc(KIND_AR[r.kind] || '') + '</small></span>';
+  }).join('') + '</div><div class="muted" style="margin-top:4px">أو نوع العنصر، لو مش متكوّد:</div>';
+  h += '<div>' + ELEMS.map(function (x) { return '<button class="chip tog' + (W.elem === x[0] ? ' on' : '') + '" onclick="W.elem=W.elem===\'' + x[0] + '\'?\'\':\'' + x[0] + '\';rr()">' + x[1] + '</button>'; }).join('') + '</div>';
+  if (W.elem) h += '<input id="workElem" style="margin-top:6px" maxlength="80" placeholder="' + (W.elem === 'OT' ? 'اكتب اسم العنصر، مثال: كرنيش' : 'رقم أو وصف العنصر (اختياري)، مثال: الشمالي') + '" value="' + esc(W.elemNote) + '" oninput="W.elemNote=this.value">';
 
-  h += '<label>3) مرحلة العمل في الصورة</label><div class="row">' + STAGES.map(function (s) {
+  h += '<label>4) مرحلة العمل في الصورة</label><div class="row">' + STAGES.map(function (s) {
     return '<button class="btn small ' + (W.stage === s[0] ? '' : 'ghost') + '" onclick="W.stage=\'' + s[0] + '\';rr()">' + s[1] + '</button>';
   }).join('') + '</div>';
   h += '<div class="row"><div class="grow"><label>التاريخ</label><input type="date" value="' + W.date + '" onchange="W.date=this.value||today()"></div>' +
@@ -1224,7 +1237,9 @@ function drawBoqPick() {
   }).join('') || '<div class="muted">مفيش بند بالبحث ده</div>';
 }
 function toggleCode(c) { var i = W.codes.indexOf(c); if (i >= 0) W.codes.splice(i, 1); else W.codes.push(c); rr(); }
-function pickWorkSpace(code) { if (W.space !== code) W.codes = []; W.space = code; rr(); }
+function pickWorkSpace(code) { if (W.space !== code) W.codes = []; W.space = code; W.free = false; rr(); }
+/** الفراغ بيتكتب بالاسم: مفيش فراغات متكودة في الدور، أو الموظف اختار «فراغ تاني». */
+function workFree() { return W.free || !spacesOf(W.level).length; }
 
 /**
  * المسقط المرسوم: كل فراغ ليه poly (نقط [x,y] من ملف التكويد) — بيترسم ويتداس عليه.
@@ -1265,40 +1280,51 @@ function validPoly(p) {
 }
 
 function pickWorkPhotos(input) {
-  var files = Array.prototype.slice.call(input.files, 0, 12); if (!files.length) return;
-  busy('بجهّز الصور…');
-  Promise.all(files.map(function (f) { return Promise.all([compressImage(f, 1600, 0.85), compressImage(f, 420, 0.7)]); })).then(function (list) {
-    list.forEach(function (x) { W.photos.push({ data: x[0].data, preview: x[1].preview, thumb: x[1].data }); });
-    done(); rr();
-  }).catch(fail);
+  var files = Array.prototype.slice.call(input.files, 0, 12), w = W; input.value = '';
+  if (!files.length) return;
+  upPrep(files, true).then(function (list) { w.photos = w.photos.concat(list); if (W === w) drawWorkThumbs(); }).catch(fail);
 }
 
 function saveWork() {
+  if (UP.prep) return toast('ثانية واحدة، الصور بتتجهّز.', 2500);
   if (!W.photos.length) return alert('صوّر صورة واحدة على الأقل');
   if (!W.boq) return alert('اختار بند المقايسة');
-  if (!S.project.rows.some(function (r) { return r.kind === 'space'; })) return alert('لازم تختار الفراغ المعماري، والمشروع لسه مفيهوش تكويد.\nاستورد التكويد من تبويب «📐 التكويد والمسقط» الأول.');
-  if (!W.space) return alert('اختار الفراغ المعماري اللي الصورة فيه');
-  var inSpace = W.codes.filter(function (c) { var r = rowByCode(c); return r && r.space === W.space; });
-  W.codes = inSpace.length ? inSpace : [W.space];
+  var free = workFree(), place = W.place.trim(), note = W.elem ? W.elemNote.trim() : '';
+  if (free && !place) return alert('اكتب اسم الفراغ المعماري اللي الصورة فيه');
+  if (!free && !W.space) return alert('اختار الفراغ المعماري اللي الصورة فيه');
+  if (W.elem === 'OT' && !note) return alert('اكتب اسم العنصر المعماري');
+  var inSpace = free ? [] : W.codes.filter(function (c) { var r = rowByCode(c); return r && r.space === W.space; });
   var pct = W.percent === '' ? '' : +W.percent;
   if (pct !== '' && (isNaN(pct) || pct < 0 || pct > 100)) return alert('نسبة التنفيذ لازم تكون من 0 لـ 100');
-  busy('برفع ' + W.photos.length + ' صورة على الدرايف…');
-  api('addWorkEntry', S.project.id, { date: W.date, boq: W.boq, codes: W.codes, stage: W.stage, percent: pct, note: W.note },
-    W.photos.map(function (ph) { return { data: ph.data, thumb: ph.thumb }; }))
-    .then(function (res) {
-      S.project = res.project;
-      // نسيب نفس البند والكود والمرحلة علشان الصورة اللي بعدها غالبًا لنفس الشغل
-      var keep = { boq: W.boq, codes: W.codes, level: W.level, space: W.space, stage: W.stage, date: W.date };
-      W = newWork(); Object.assign(W, keep);
-      done(); toast('✔ اتحفظ التوثيق: ' + res.entry.photos.length + ' صورة', 4000); rr();
-    }).catch(fail);
+  var t = new Date(), entry = {
+    id: 'e' + t.getTime().toString(36) + Math.random().toString(36).slice(2, 5), created: t.toISOString(), time: pad(t.getHours(), 2) + pad(t.getMinutes(), 2) + pad(t.getSeconds(), 2),
+    date: W.date, boq: W.boq, codes: free ? [] : inSpace.length ? inSpace : [W.space], stage: W.stage, percent: pct, note: W.note, level: free ? W.level : '', place: free ? place : '', elem: W.elem, elemNote: note
+  };
+  var photos = W.photos.map(function (ph) { return { data: ph.data, thumb: ph.thumb }; });
+  // نسيب نفس البند والمكان والمرحلة علشان الصورة اللي بعدها غالبًا لنفس الشغل
+  var old = W; W = newWork();
+  ['boq', 'codes', 'level', 'space', 'free', 'place', 'elem', 'elemNote', 'stage', 'date'].forEach(function (k) { W[k] = old[k]; });
+  upAdd(S.project, { kind: 'work', entry: entry, label: entry.boq + ' · ' + (entrySpace(S.project, entry) || '') }, photos).then(function () {
+    toast('✔ اتحفظ، والصور بتترفع في الخلفية. كمّل تصوير.', 3500); if (S.view === 'project' && S.mode === 'during') rr();
+  }).catch(fail);
 }
 
+/** الفراغ والعنصر بتوع التوثيق، وأي كود تاني متسجل معاه. */
+function entryWhere(e) {
+  var sp = entrySpace(S.project, e), el = entryElem(S.project, e);
+  var more = e.codes.filter(function (c) { return (sp + ' ' + el).indexOf(c) < 0; });
+  return { space: sp, elem: el, more: more };
+}
+function entryWhereHtml(e) {
+  var w = entryWhere(e);
+  return (w.space ? '<span class="chip"><span>الفراغ:</span> <span class="nt">' + esc(w.space) + '</span></span>' : '') + (w.elem ? '<span class="chip"><span>العنصر:</span> ' + esc(w.elem) + '</span>' : '') +
+    w.more.map(function (c) { return '<span class="chip code">' + esc(c) + '</span>'; }).join('');
+}
 function entryHtml(e, withDelete) {
   var it = boqItem(e.boq) || {};
   return '<div class="entry"><div class="row"><div class="grow"><span class="code">' + esc(e.boq) + '</span> <b>' + esc(it.title || '') + '</b></div>' +
     '<span class="chip stage-' + e.stage + '">' + STAGE_LABEL[e.stage] + '</span>' + (e.percent != null ? '<span class="chip">' + e.percent + '%</span>' : '') + '</div>' +
-    (e.codes.length ? '<div>' + e.codes.map(function (c) { return '<span class="chip code">' + esc(c) + '</span>'; }).join('') + '</div>' : '') +
+    '<div>' + entryWhereHtml(e) + '</div>' +
     (e.note ? '<div style="margin-top:4px">' + esc(e.note) + '</div>' : '') +
     '<div class="thumbs">' + e.photos.map(function (f) {
       return '<span class="ph-wrap"><a target="_blank" href="https://drive.google.com/file/d/' + f.f + '/view"><img data-fid="' + (f.t || f.f) + '" alt=""></a>' +
@@ -1315,8 +1341,9 @@ function sortEntries(list, desc) {
 }
 function renderEntries() {
   var es = sortEntries(S.project.during.entries, true);
-  var h = '<div class="card"><h2>سجل التوثيق (' + es.length + ')</h2>';
-  if (!es.length) h += '<div class="muted">لسه مفيش توثيق.</div>';
+  var h = '<div class="card"><h2>سجل التوثيق (' + es.length + ')</h2>', up = upFor(S.project.id);
+  up.forEach(function (j) { h += '<div class="entry"><div class="row"><b class="grow">' + esc(j.label) + '</b><span class="chip warn">' + (j.failed ? '⚠ ما اترفعش' : '⬆ بيترفع') + '</span></div><div class="muted">' + j.n + ' صورة</div></div>'; });
+  if (!es.length && !up.length) h += '<div class="muted">لسه مفيش توثيق.</div>';
   var last = '';
   es.slice(0, LOG_LIMIT).forEach(function (e) {
     if (e.date !== last) { h += '<h3>' + fmtDate(e.date) + '</h3>'; last = e.date; }
@@ -1495,7 +1522,7 @@ function buildReport() {
   var byBoq = {}, nPh = 0, spaces = {};
   es.forEach(function (e) {
     (byBoq[e.boq] = byBoq[e.boq] || []).push(e); nPh += e.photos.length;
-    e.codes.forEach(function (c) { var r = rowByCode(c); spaces[r ? (r.kind === 'space' ? r.code : r.space || c) : c] = 1; });
+    var sp = entrySpace(p, e); if (sp) spaces[sp] = 1;
   });
   var nos = boqItems().map(function (b) { return b.no; }).filter(function (n) { return byBoq[n]; });
   Object.keys(byBoq).forEach(function (n) { if (nos.indexOf(n) < 0) nos.push(n); });
@@ -1520,7 +1547,7 @@ function buildReport() {
       var it = boqItem(no) || {};
       return '<h3><span class="code">' + esc(no) + '</span> — ' + esc(it.title || '') + '</h3>' + byBoq[no].map(function (e) {
         return '<div class="rep-entry"><div><b>' + fmtDate(e.date) + '</b> · ' + STAGE_LABEL[e.stage] + (e.percent != null ? ' · التنفيذ ' + e.percent + '%' : '') +
-          (e.codes.length ? ' · الأكواد: <span class="code">' + e.codes.map(esc).join('، ') + '</span>' : '') + '</div>' +
+          '</div><div>' + entryWhereHtml(e) + '</div>' +
           (e.note ? '<div>' + esc(e.note) + '</div>' : '') + (e.by ? '<div class="muted">وثّقه: ' + esc(e.by) + '</div>' : '') +
           '<div class="rep-photos">' + e.photos.map(function (f) { return '<img data-fid="' + (f.t || f.f) + '" alt="">'; }).join('') + '</div></div>';
       }).join('');
@@ -1547,12 +1574,13 @@ function saveUiState() {
   localStorage.setItem('hc_ui', JSON.stringify({ view: S.view, from: S.from, mode: S.mode, dtab: S.dtab, projectId: S.project && S.project.id, tab: S.tab, level: S.level, space: S.space, zone: S.zone }));
 }
 function signOut() {
-  if (!confirm('تسجيل خروج من الآب؟')) return;
+  var n = upCount();
+  if (!confirm((n ? 'فيه ' + n + ' صورة لسه ما اترفعتش. هتفضل محفوظة على الموبايل وتكمّل لما تدخل بنفس الحساب.\n' : '') + 'تسجيل خروج من الآب؟')) return;
   busy();
   Promise.race([PUSH.disable(), new Promise(function (r) { setTimeout(r, 4000); })]).then(function () { done(); signOutNow(); });
 }
 function signOutNow() {
-  SEC.people = null; NT.list = null; NT.state = '';
+  SEC.people = null; NT.list = null; NT.state = ''; STAFF.list = null;
   Auth.clear(); SB.signOut(); PROF = null; ACC.users = null; A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null }; W = null;
   if (MOCK) MOCK_OUT = true;
   drawAcct(); render();
@@ -1564,6 +1592,7 @@ function signedIn() { return SB.signedIn() || (MOCK ? !MOCK_OUT : !!Auth.token()
 /** زرار الحساب فوق على الشمال: «دخول» أو «خروج». */
 function drawAcct() {
   drawUnread();
+  upKick();
   var b = $('acctBtn');
   b.innerHTML = signedIn() ? '<span class="acct-ic">👤</span> خروج' : '<span class="acct-ic">👤</span> دخول';
   b.classList.toggle('in', signedIn());

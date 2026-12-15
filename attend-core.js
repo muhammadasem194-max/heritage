@@ -178,9 +178,21 @@ function attMonthDays(month, today) {
  * records = كل سجلات الشهر، month = 'YYYY-MM'، today = 'YYYY-MM-DD'
  */
 function attMonthReport(records, employees, settings, month, today, leaves) {
-  var st = attSettings(settings), wk = attWeekend(st), days = attMonthDays(month, today), lm = attLeaveMap(leaves, st);
-  var byEmp = {};
-  records.forEach(function (r) { if (r.date.slice(0, 7) === month) (byEmp[r.email] = byEmp[r.email] || []).push(r); });
+  var rep = attRangeReport(records, employees, settings, attMonthDays(month, today), today, leaves);
+  rep.month = month; return rep;
+}
+/** أيام الفترة من — إلى (لحد النهارده بالكتير). */
+function attRangeDays(from, to, today) {
+  var out = [], d = from;
+  while (d <= to && d <= today && out.length < 400) { out.push(d); d = attDateAdd(d, 1); }
+  return out;
+}
+/** نفس تقرير الشهر، بس لأي أيام. */
+function attRangeReport(records, employees, settings, days, today, leaves) {
+  var st = attSettings(settings), wk = attWeekend(st), lm = attLeaveMap(leaves, st);
+  var byEmp = {}, inRange = {};
+  days.forEach(function (d) { inRange[d] = 1; });
+  records.forEach(function (r) { if (inRange[r.date]) (byEmp[r.email] = byEmp[r.email] || []).push(r); });
   var list = employees.filter(function (e) { return e.active !== false || byEmp[e.email]; }).map(function (e) {
     var recs = byEmp[e.email] || [], byDay = {};
     recs.forEach(function (r) { (byDay[r.date] = byDay[r.date] || []).push(r); });
@@ -201,7 +213,67 @@ function attMonthReport(records, employees, settings, month, today, leaves) {
     });
     return o;
   });
-  return { month: month, settings: st, days: days.length, employees: list };
+  return { from: days[0] || '', to: days[days.length - 1] || '', settings: st, days: days.length, employees: list };
+}
+
+// ================= المشروعات = مواقع الشركة =================
+/** اسم للمقارنة: من غير تشكيل ولا مسافات ولا علامات، والألف والتاء المربوطة والياء موحّدين. */
+function attNameKey(s) {
+  return String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/(^|\s)مشروع\s/g, ' ').replace(/[^a-z0-9ء-ي٠-٩]/g, '');
+}
+/** مشروعات الدرايف من فولدرات فولدر المشاريع: الوصف فيه بيانات المشروع. */
+function attProjectInfo(f) { var i = null; try { i = JSON.parse(f.description || ''); } catch (e) { } return i && i.building !== undefined ? i : null; }
+/**
+ * كل موقع شغال ليه مشروع واحد على الدرايف. بيرجّع [{site, folder, changed}]:
+ * folder = المشروع المربوط، أو اللي اسمه نفس اسم الموقع (أو اسم جوه التاني ومفيش غيره)، أو '' لو لازم يتعمل واحد جديد.
+ */
+function attSiteLinks(sites, folders) {
+  var ps = folders.map(function (f) { var i = attProjectInfo(f); return i ? { id: f.id, key: attNameKey(i.name || f.name) } : null; }).filter(Boolean);
+  var taken = {}, out = [];
+  function free() { return ps.filter(function (p) { return !taken[p.id]; }); }
+  sites.forEach(function (s) {
+    var ok = s.project && ps.some(function (p) { return p.id === s.project; });
+    if (ok) taken[s.project] = 1;
+    if (ok || s.active !== false) out.push({ site: s, folder: ok ? s.project : '', changed: !ok });
+  });
+  out.forEach(function (o) {
+    var k = attNameKey(o.site.name);
+    var m = o.folder || !k ? null : free().filter(function (p) { return p.key === k; })[0];
+    if (m) { o.folder = m.id; taken[m.id] = 1; }
+  });
+  out.forEach(function (o) {
+    if (o.folder) return;
+    var k = attNameKey(o.site.name);
+    var m = free().filter(function (p) { return Math.min(p.key.length, k.length) >= 6 && (p.key.indexOf(k) >= 0 || k.indexOf(p.key) >= 0); });
+    if (m.length === 1) { o.folder = m[0].id; taken[m[0].id] = 1; }
+  });
+  return out;
+}
+/** قايمة المشروعات للتطبيق: الاسم هو اسم الموقع. مشروع فاضي مالوش موقع ما بيظهرش. */
+function attProjectList(sites, folders) {
+  var by = {};
+  sites.forEach(function (s) { if (s.project && !by[s.project]) by[s.project] = s; });
+  return folders.map(function (f) {
+    var i = attProjectInfo(f), s = by[f.id];
+    if (!i || !s && i.empty) return null;
+    return { id: f.id, name: s ? s.name : i.name || f.name, building: i.building || '', site: i.site || '', during: !!i.during, onlyDuring: !!i.onlyDuring, empty: !!i.empty, siteId: s ? s.id : '' };
+  }).filter(Boolean).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+}
+/** وصف فولدر مشروع جديد اتعمل من موقع، ولسه ما اتجهّزش للتوثيق. */
+function attEmptyProject(site) { return JSON.stringify({ name: site.name, site: '', building: '', empty: true }); }
+
+/** كل حساب مفعّل ومطلوب منه البصمة يبقى في شيت الموظفين، حتى لو لسه ما فتحش التطبيق. */
+function attSyncStaff(store, staff, now) {
+  var have = {}, n = 0;
+  store.employees().forEach(function (e) { have[e.email] = 1; });
+  (staff || []).forEach(function (u) {
+    var em = String(u.email || '').toLowerCase();
+    if (!em || have[em] || u.status !== 'active' || u.attendance_required === false) return;
+    store.saveEmployee({ email: em, name: u.full_name || em.split('@')[0], role: 'employee', sites: 'all', active: true, since: now.date, annual: '' });
+    have[em] = 1; n++;
+  });
+  return n;
 }
 
 /**
@@ -382,6 +454,10 @@ function attHandle(store, email, action, p, now, extra) {
   }
 
   needAdmin();
+  if (action === 'admin' && extra.admin && store.staff) { // من حسابات الشركة. لو وقعت، الشاشة تفتح عادي باللي في الشيت
+    try { if (attSyncStaff(store, store.staff(), now)) emps = store.employees(); } catch (e) { }
+  }
+  if (action === 'siteProjects') return store.projects ? store.projects() : [];
   if (action === 'admin') return { sites: store.sites(), employees: emps, settings: settings, sheetUrl: isOwner ? store.sheetUrl() : '', now: now };
   if (action === 'day') {
     var d = p.date || now.date;
@@ -390,8 +466,14 @@ function attHandle(store, email, action, p, now, extra) {
     return b;
   }
   if (action === 'report') {
-    var m = /^\d{4}-\d{2}$/.test(p.month || '') ? p.month : now.date.slice(0, 7);
-    var rep = attMonthReport(store.recs(m + '-01', m + '-31'), emps, settings, m, now.date, leaves());
+    var m = /^\d{4}-\d{2}$/.test(p.month || '') ? p.month : now.date.slice(0, 7), rep;
+    if (p.from || p.to) {
+      if (!attValidDate(p.from) || !attValidDate(p.to)) throw new Error('اختار تاريخ البداية والنهاية');
+      if (p.to < p.from) throw new Error('تاريخ النهاية قبل البداية');
+      if (p.from > now.date) throw new Error('الفترة دي لسه ما جاتش');
+      if (p.to > attDateAdd(p.from, 366)) throw new Error('أقصى فترة للتقرير سنة واحدة');
+      rep = attRangeReport(store.recs(p.from, p.to), emps, settings, attRangeDays(p.from, p.to, now.date), now.date, leaves());
+    } else rep = attMonthReport(store.recs(m + '-01', m + '-31'), emps, settings, m, now.date, leaves());
     if (p.email) rep.employees = rep.employees.filter(function (e) { return e.email === p.email; });
     return rep;
   }
@@ -417,7 +499,11 @@ function attHandle(store, email, action, p, now, extra) {
     if (!String(s.name || '').trim()) throw new Error('اكتب اسم الموقع');
     if (isNaN(+s.lat) || isNaN(+s.lng) || s.lat === '' || s.lng === '' || Math.abs(+s.lat) > 90 || Math.abs(+s.lng) > 180) throw new Error('الإحداثيات مش مظبوطة');
     if (!(+s.radius >= 30 && +s.radius <= 2000)) throw new Error('نصف قطر النطاق لازم يكون بين 30 و 2000 متر');
-    store.saveSite({ id: s.id || ('S' + Date.now().toString(36).toUpperCase()), name: String(s.name).trim(), lat: +s.lat, lng: +s.lng, radius: Math.round(+s.radius), active: s.active !== false });
+    var was = store.sites().filter(function (x) { return x.id === s.id; })[0];
+    var proj = s.project === undefined ? (was && was.project || '') : String(s.project || '');
+    if (proj && !/^[A-Za-z0-9_-]{5,100}$/.test(proj)) throw new Error('المشروع مش معروف');
+    if (proj && store.sites().some(function (x) { return x.id !== s.id && x.project === proj; })) throw new Error('المشروع ده مربوط بموقع تاني');
+    store.saveSite({ id: s.id || ('S' + Date.now().toString(36).toUpperCase()), name: String(s.name).trim(), lat: +s.lat, lng: +s.lng, radius: Math.round(+s.radius), active: s.active !== false, project: proj });
     return store.sites();
   }
   if (action === 'saveEmployee') {

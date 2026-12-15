@@ -9,8 +9,8 @@ var STATUS_AR = { unverified: 'ما أكّدش الإيميل', pending: 'مست
 var STATUS_CHIP = { unverified: '', pending: 'stage-during', active: 'stage-after', rejected: '', suspended: 'stage-during' };
 
 function deptName(id) { return DEPT_AR[id] || id; }
-/** اسم دور الأدمن في القسم ده. */
-function adminRole(id) { return id === 'projects' ? 'مدير القطاع' : id === 'engineering' ? 'مدير الإدارة الهندسية' : inSector(id) ? 'مدير الإدارة' : 'أدمن'; }
+/** اسم دور المدير في القسم ده. */
+function adminRole(id) { return id === 'projects' ? 'مدير القطاع' : id === 'engineering' ? 'مدير الإدارة الهندسية' : 'مدير الإدارة'; }
 function isSuper() { return !!(PROF && PROF.status === 'active' && PROF.is_super_admin); }
 function adminDepts() { return PROF && PROF.status === 'active' ? PROF.departments.filter(function (d) { return d.role === 'admin'; }).map(function (d) { return d.id; }) : []; }
 function canAccounts() { return isSuper() || adminDepts().length > 0; }
@@ -53,7 +53,7 @@ function drawSheet() {
       '<div class="login-sep"><span>مش معاك إيميل شركة لسه؟</span></div>' +
       '<div class="row"><button class="btn ghost small grow" onclick="loginGo(\'staff\')">🕘 دخول الموظفين بجوجل</button><button class="btn ghost small grow" onclick="loginGo(\'full\')">🏛 دخول الإدارة بجوجل</button></div>';
   } else if (mode === 'register') {
-    h += '<h2>حساب جديد</h2><div class="muted">الحساب بيشتغل بعد ما تأكّد إيميلك وأدمن قسمك يوافق.</div>' + err +
+    h += '<h2>حساب جديد</h2><div class="muted">الحساب بيشتغل بعد ما تأكّد إيميلك ومدير إدارتك يوافق.</div>' + err +
       '<form onsubmit="accRegister();return false" class="login-form"><input id="rg_name" placeholder="الاسم بالكامل" autocomplete="name">' +
       '<input id="rg_email" type="email" dir="ltr" autocomplete="username" placeholder="name@' + COMPANY_DOMAIN + '">' +
       '<input id="rg_pw" type="password" dir="ltr" autocomplete="new-password" placeholder="باسورد (8 حروف على الأقل)">' +
@@ -63,7 +63,7 @@ function drawSheet() {
       '<div class="login-links"><a href="#" onclick="accMode(\'login\');return false">عندي حساب — دخول</a></div>';
   } else if (mode === 'sent') {
     h += '<h2>افتح إيميلك</h2><div class="alert ok">بعتنالك لينك تأكيد على <b dir="ltr">' + esc(ACC.sentTo) + '</b>. افتحه من الموبايل ده.</div>' +
-      '<div class="muted">بعد التأكيد حسابك هيستنى موافقة أدمن قسمك، وهيوصلك إنه اتفعّل لما تدخل.<br>اللينك صالح 24 ساعة. لو ما وصلكش، بُص في الـ Spam.</div>' +
+      '<div class="muted">بعد التأكيد حسابك هيستنى موافقة مدير إدارتك، وهيوصلك إنه اتفعّل لما تدخل.<br>اللينك صالح 24 ساعة. لو ما وصلكش، بُص في الـ Spam.</div>' +
       '<div class="login-links"><a href="#" onclick="accResend();return false">ابعت اللينك تاني</a><a href="#" onclick="accMode(\'login\');return false">رجوع للدخول</a></div>';
   } else if (mode === 'forgot') {
     h += '<h2>نسيت الباسورد</h2><div class="muted">اكتب إيميل الشركة، وهيوصلك لينك تعمل بيه باسورد جديد.</div>' + err +
@@ -108,7 +108,7 @@ function accLogin() {
   SB.signIn(em, pw).then(function () { Auth.clear(); return loadProfile(); }).then(function () { done(); afterLogin(); }).catch(accFail);
 }
 function afterLogin() {
-  closeMenu(); A.me = null; drawAcct();
+  closeMenu(); A.me = null; STAFF.list = null; drawAcct();
   if (PROF && PROF.status !== 'active') { S.view = 'home'; return render(); }
   toast('أهلًا ' + (PROF ? PROF.full_name : ''), 3000);
   if (ACC.target) go(ACC.target, ACC.from); else render();
@@ -144,7 +144,7 @@ function accNewPw() {
 function accStatusCard() {
   if (!PROF || PROF.status === 'active') return '';
   var msg = {
-    pending: '⏳ <b>حسابك قيد المراجعة.</b><br>أدمن قسمك (' + PROF.departments.map(function (d) { return deptName(d.id); }).join('، ') + ') لازم يوافق عليه الأول. هتقدر تستخدم الآب أول ما يتفعّل.',
+    pending: '⏳ <b>حسابك قيد المراجعة.</b><br>مدير إدارتك (' + PROF.departments.map(function (d) { return deptName(d.id); }).join('، ') + ') لازم يوافق عليه الأول. هتقدر تستخدم الآب أول ما يتفعّل.',
     unverified: '📧 لسه ما أكّدتش إيميلك. افتح لينك التأكيد اللي وصلك.',
     rejected: '⛔ طلب الحساب اترفض. لو ده غلط، كلّم الإدارة.',
     suspended: '⛔ حسابك موقوف. كلّم الإدارة.'
@@ -156,7 +156,7 @@ function accRecheck() { busy('بتحقّق…'); loadProfile().then(function () 
 // ================= لوحة الحسابات والصلاحيات =================
 function openAccounts() { S.view = 'accounts'; ACC.users = null; render(); }
 function renderAccounts() {
-  if (!canAccounts()) { $('app').innerHTML = '<div class="empty">الصفحة دي لأدمنز الأقسام بس.</div>'; return; }
+  if (!canAccounts()) { $('app').innerHTML = '<div class="empty">الصفحة دي لمديرين الإدارات بس.</div>'; return; }
   if (!ACC.users) {
     $('app').innerHTML = ''; busy('بحمّل الحسابات…');
     return SB.rpc('admin_users').then(function (u) { ACC.users = u || []; done(); renderAccounts(); }).catch(fail);

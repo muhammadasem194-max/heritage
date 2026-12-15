@@ -1,0 +1,65 @@
+/**
+ * ملف Excel حقيقي (.xlsx) من غير مكتبات، وتحميله على الجهاز.
+ * sheets = [{name, widths: [..], rows: [[..]], heads: [أرقام صفوف العناوين]}] — الأرقام بتتكتب أرقام.
+ */
+function xlsxBlob(sheets) {
+  var enc = new TextEncoder(), files = [];
+  function x(s) { return String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function col(i) { var s = ''; i++; while (i > 0) { s = String.fromCharCode(65 + (i - 1) % 26) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function add(name, text) { files.push({ name: enc.encode(name), data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + text) }); }
+  var M = 'http://schemas.openxmlformats.org/', R = M + 'officeDocument/2006/relationships', PR = M + 'package/2006/relationships', SM = M + 'spreadsheetml/2006/main', CT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+  add('[Content_Types].xml', '<Types xmlns="' + M + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="' + CT + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + CT + 'styles+xml"/>' +
+    sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + CT + 'worksheet+xml"/>'; }).join('') + '</Types>');
+  add('_rels/.rels', '<Relationships xmlns="' + PR + '"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  add('xl/workbook.xml', '<workbook xmlns="' + SM + '" xmlns:r="' + R + '"><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + x(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>');
+  add('xl/_rels/workbook.xml.rels', '<Relationships xmlns="' + PR + '">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + R + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+    '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + R + '/styles" Target="styles.xml"/></Relationships>');
+  add('xl/styles.xml', '<styleSheet xmlns="' + SM + '"><fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>' +
+    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF8A4B2A"/></patternFill></fill></fills>' +
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>');
+  sheets.forEach(function (s, i) {
+    add('xl/worksheets/sheet' + (i + 1) + '.xml', '<worksheet xmlns="' + SM + '"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><cols>' +
+      (s.widths || [20]).map(function (w, c) { return '<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>' +
+      s.rows.map(function (row, r) {
+        var st = (s.heads || []).indexOf(r) >= 0 ? ' s="1"' : '';
+        return '<row r="' + (r + 1) + '">' + row.map(function (v, c) {
+          if (v === '' || v == null) return '';
+          var ref = col(c) + (r + 1);
+          return typeof v === 'number' ? '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>' : '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + x(v) + '</t></is></c>';
+        }).join('') + '</row>';
+      }).join('') + '</sheetData></worksheet>');
+  });
+  return new Blob(zipStore(files), { type: CT + 'sheet' });
+}
+/** ZIP من غير ضغط. */
+function zipStore(files) {
+  var T = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
+  function crc(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function rec(fields) { // [حجم, قيمة]…
+    var len = fields.reduce(function (a, f) { return a + f[0]; }, 0), b = new Uint8Array(len), v = new DataView(b.buffer), o = 0;
+    fields.forEach(function (f) { if (f[0] === 2) v.setUint16(o, f[1], true); else v.setUint32(o, f[1], true); o += f[0]; });
+    return b;
+  }
+  var out = [], cen = [], off = 0, size = 0, DATE = 0x21; // 1980-01-01
+  files.forEach(function (f) {
+    var h = crc(f.data), l = f.data.length, nl = f.name.length;
+    out.push(rec([[4, 0x04034b50], [2, 20], [2, 0x800], [2, 0], [2, 0], [2, DATE], [4, h], [4, l], [4, l], [2, nl], [2, 0]]), f.name, f.data);
+    cen.push(rec([[4, 0x02014b50], [2, 20], [2, 20], [2, 0x800], [2, 0], [2, 0], [2, DATE], [4, h], [4, l], [4, l], [2, nl], [2, 0], [2, 0], [2, 0], [2, 0], [4, 0], [4, off]]), f.name);
+    off += 30 + nl + l; size += 46 + nl;
+  });
+  return out.concat(cen, [rec([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, size], [4, off], [2, 0]])]);
+}
+/** ينزّل الملف على الجهاز. التطبيق المتثبّت على الآيفون: شاشة المشاركة (حفظ في الملفات). */
+function saveFile(blob, name) {
+  function link() {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+  }
+  if (!navigator.standalone || !navigator.canShare) return link();
+  var f = new File([blob], name, { type: blob.type });
+  if (!navigator.canShare({ files: [f] })) return link();
+  navigator.share({ files: [f] }).catch(function (e) { if (e.name !== 'AbortError') link(); });
+}

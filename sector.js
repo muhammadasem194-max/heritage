@@ -36,6 +36,15 @@ function sectorHead() { return isSuper() || adminDepts().indexOf('projects') >= 
 function seesNames() { return isSuper() || adminDepts().some(onProjects) || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.role === 'manager'; })); }
 /** يشوف كل المشروعات؟ (غيره بيشوف المتعيّن عليها بس). دخول جوجل بتاع الإدارة بيشوف الكل. */
 function seesAllProjects() { return !SB.signedIn() || Auth.hasDrive() || !!(PROF && PROF.all_projects); }
+/** مدير المشروع ده، أو حد بيشوف كل المشروعات (مدير، أو الإدارة الهندسية)؟ هو اللي بيجهّز المشروع والمقايسة والتكويد. موظف المكتب الفني ليه التوثيق والتقارير بس. */
+function runsProject(pid) { return seesAllProjects() || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; })); }
+function projChip(p) { return p.building ? '<span class="chip code">' + esc(p.building) + '</span>' : '<span class="chip">لسه من غير توثيق</span>'; }
+/** المشروعات بتيجي لوحدها من مواقع الشركة. دخول جوجل بتاع الإدارة لسه بيعمل المشروع بإيده. */
+function newProjectHtml(phase) {
+  if (!seesAllProjects()) return '';
+  if (!useDriveServer()) return '<button class="btn block big" onclick="S.newPhase=\'' + phase + '\';S.newFor=null;S.view=\'new\';render()">+ مشروع جديد</button>';
+  return '<div class="alert ok">المشروعات هي مواقع الشركة، وأي موقع جديد بيظهر هنا لوحده.' + (canDept('hr') && hrAdmin() ? ' <button class="btn small" onclick="go(\'hrsites\')">مواقع الشركة</button>' : ' لو فيه مشروع ناقص، كلّم الموارد البشرية تضيف الموقع.') + '</div>';
+}
 function roleIn(u, dept) { var d = u.departments.filter(function (x) { return x.id === dept; })[0]; return d ? d.role : ''; }
 function projRole(u, pid) { var x = u.projects.filter(function (y) { return y.id === pid; })[0]; return x ? x.role : ''; }
 function secName(u) { return u.full_name || u.email; }
@@ -83,7 +92,7 @@ function renderTeams() {
   var h = '', names = seesNames();
   if (!S.projects.length) h += '<div class="empty">' + secNoProjects() + '</div>';
   S.projects.forEach(function (p) {
-    h += '<div class="card"><div class="row"><h2 class="grow nt" style="margin:0">' + esc(p.name) + '</h2><span class="chip code">' + esc(p.building) + '</span></div>' +
+    h += '<div class="card"><div class="row"><h2 class="grow nt" style="margin:0">' + esc(p.name) + '</h2>' + projChip(p) + '</div>' +
       (p.site ? '<div class="muted nt">' + esc(p.site) + '</div>' : '');
     if (names) {
       var team = SEC.people.filter(function (u) { return projRole(u, p.id); }), rest = team.filter(function (u) { return projRole(u, p.id) !== 'manager'; });
@@ -102,7 +111,7 @@ function renderTeams() {
 function renderSection(dept) {
   if (!secReady()) return;
   var h = '<h3 class="section-head">المشروعات</h3>' + (S.projects.length ? S.projects.map(function (p) {
-    return '<div class="entry"><div class="row"><b class="grow nt">' + esc(p.name) + '</b><span class="chip code">' + esc(p.building) + '</span></div>' + chatBtn(p.id) + '</div>';
+    return '<div class="entry"><div class="row"><b class="grow nt">' + esc(p.name) + '</b>' + projChip(p) + '</div>' + chatBtn(p.id) + '</div>';
   }).join('') : '<div class="empty">' + secNoProjects() + '</div>');
   $('app').innerHTML = h + secStaffHtml(dept) + secErr();
 }
@@ -125,16 +134,16 @@ function secNeedsProject(u) { return !u.projects.length && roleIn(u, 'projects')
 // ================= المكتب الفني لكل مشروع (التوثيق أثناء الأعمال) =================
 function renderTechOffice() {
   if (!secReady()) return;
-  var names = seesNames(), h = '';
-  if (seesAllProjects()) h += '<button class="btn block big" onclick="S.newPhase=\'during\';S.view=\'new\';render()">+ مشروع جديد</button>';
+  var names = seesNames(), h = newProjectHtml('during');
   if (!S.projects.length) h += '<div class="empty">' + secNoProjects() + '</div>';
   S.projects.forEach(function (p) {
-    h += '<div class="card"><div class="row"><h2 class="grow nt" style="margin:0">' + esc(p.name) + '</h2><span class="chip code">' + esc(p.building) + '</span></div>';
+    h += '<div class="card"><div class="row"><h2 class="grow nt" style="margin:0">' + esc(p.name) + '</h2>' + projChip(p) + '</div>';
     if (names) {
       h += '<div style="margin-top:6px;font-size:14px"><div><span class="muted">مدير المشروع:</span> ' + secNames(SEC.people.filter(function (u) { return projRole(u, p.id) === 'manager'; })) + '</div>' +
         '<div><span class="muted">مهندسين المكتب الفني:</span> ' + secNames(SEC.people.filter(function (u) { return roleIn(u, 'techoffice') && projRole(u, p.id) === 'member'; }), 'لسه محدش اتعيّن') + '</div></div>';
     }
-    h += '<button class="btn block' + (p.during ? '' : ' ghost') + '" style="margin-top:10px" onclick="openProject(\'' + p.id + '\',\'during\')">🏗 <span>' + (p.during ? MODE_AR.during : 'بدء التوثيق أثناء الأعمال') + '</span></button>' + chatBtn(p.id) + '</div>';
+    h += (p.during || runsProject(p.id) ? '<button class="btn block' + (p.during ? '' : ' ghost') + '" style="margin-top:10px" onclick="openProject(\'' + p.id + '\',\'during\')">🏗 <span>' + (p.during ? MODE_AR.during : 'بدء التوثيق أثناء الأعمال') + '</span></button>'
+      : '<div class="muted" style="margin-top:8px">التوثيق لسه ما بدأش في المشروع ده. مدير المشروع هو اللي بيجهّزه.</div>') + chatBtn(p.id) + '</div>';
   });
   $('app').innerHTML = h + secErr();
 }

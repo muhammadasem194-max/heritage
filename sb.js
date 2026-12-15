@@ -236,6 +236,12 @@ var SBMock = {
           return { id: x.id, full_name: x.full_name, email: x.email, can_assign: canAssign(x), departments: x.departments.filter(function (y) { return onProjects(y.id); }),
             projects: projs(x).filter(function (p) { return all || x.id === me.id || mine.indexOf(p.id) >= 0; }) };
         });
+      } else if (fn === 'staff_directory') {
+        var every = sup || act && adm(me, 'hr'), lead = projs(me).filter(function (p) { return p.role === 'manager'; }).map(function (p) { return p.id; });
+        out = d.users.filter(function (x) { return every || x.id === me.id || canManage(x) || projs(x).some(function (p) { return lead.indexOf(p.id) >= 0; }); }).map(function (x) {
+          return { email: x.email, full_name: x.full_name, status: x.status, attendance_required: x.attendance_required, departments: x.departments.map(function (y) { return y.id; }),
+            projects: projs(x).filter(function (p) { return every || all || x.id === me.id || lead.indexOf(p.id) >= 0; }).map(function (p) { return { id: p.id, name: p.name }; }) };
+        });
       } else if (fn === 'set_project_member') {
         if (!t || !canAssign(t)) throw new Error('الموظف ده مش من صلاحيتك');
         var old = d.members.filter(function (m) { return m.user === t.id && m.project === a.p_project; })[0];

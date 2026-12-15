@@ -58,7 +58,7 @@ function attGetPos() {
 }
 
 // ================= الحالة =================
-var A = { me: null, admin: null, day: null, dayDate: '', rep: null, repMonth: '', repDetail: false, edit: null, bulk: false, pos: null, open: {} };
+var A = { me: null, admin: null, day: null, dayDate: '', rep: null, repFrom: '', repTo: '', repDetail: false, empQ: '', edit: null, bulk: false, pos: null, open: {} };
 function openAtt() { S.view = 'att'; A.me = null; render(); }
 /** طلب واحد بس لنفس البيانات: لو فيه طلب لسه ماشي، الشاشات كلها بتستنى نفسه (السيرفر بيمشّي الطلبات ورا بعض). */
 var ATT_WAIT = {};
@@ -247,30 +247,64 @@ function attLoadPhotos() {
   });
 }
 
+// ---------- دليل الموظفين (الأقسام والمشروعات) ----------
+/** من حسابات الشركة: staff_directory في supabase/phase4_staff.sql. لو مش متاح، الشاشات تشتغل من غير تصنيف. */
+var STAFF = { list: null, by: {} };
+function staffLoad() {
+  if (STAFF.list) return Promise.resolve(STAFF.list);
+  var set = function (l) { STAFF.list = l || []; STAFF.by = {}; STAFF.list.forEach(function (u) { STAFF.by[String(u.email).toLowerCase()] = u; }); return STAFF.list; };
+  if (!SB.signedIn()) return Promise.resolve(set([]));
+  return SB.rpc('staff_directory').then(set, function () { return set([]); });
+}
+function staffOf(email) { return STAFF.by[String(email || '').toLowerCase()]; }
+/** إدارة الموظف ومشروعاته في سطر واحد. */
+function staffLine(email) {
+  var u = staffOf(email); if (!u) return '';
+  var t = u.departments.map(function (d) { return esc(deptName(d)); }).concat(u.projects.map(function (p) { return '<span class="nt">🏗 ' + esc(p.name) + '</span>'; }));
+  return t.length ? '<div class="muted">' + t.join(' · ') + '</div>' : '';
+}
+function nameHit(q, name, email) { var k = attNameKey(q); return !k || attNameKey(name).indexOf(k) >= 0 || String(email || '').toLowerCase().indexOf(String(q).trim().toLowerCase()) >= 0; }
+
 // ---------- التقارير ----------
+function fmtD(d) { var p = d.split('-'); return +p[2] + '/' + +p[1] + '/' + p[0]; }
 function attReport() {
-  var month = A.repMonth || A.me.now.date.slice(0, 7);
-  var h = '<div class="card no-print"><h3>تقرير الحضور الشهري</h3><div class="row"><input type="month" class="grow" value="' + month + '" onchange="A.repMonth=this.value;A.rep=null;attRR()">' +
-    '<button class="btn" onclick="attBuildReport()">عرض التقرير</button></div>' +
-    '<label class="row" style="margin-top:8px"><input type="checkbox" style="width:auto" ' + (A.repDetail ? 'checked' : '') + ' onchange="A.repDetail=this.checked;attRR()"> تفاصيل يومية لكل موظف</label>' +
-    (A.rep ? '<div class="row" style="margin-top:8px"><button class="btn secondary" onclick="window.print()">🖨 طباعة / PDF</button><button class="btn ghost" onclick="attCsv()">⬇ Excel (CSV)</button></div>' : '') +
+  var t = A.me.now.date;
+  if (!A.repFrom) { A.repFrom = t.slice(0, 8) + '01'; A.repTo = t; }
+  var h = '<div class="card no-print"><h3>تقرير الحضور والانصراف</h3>' +
+    '<div class="row"><div class="grow"><label>من يوم</label><input id="rp_from" type="date" max="' + t + '" value="' + A.repFrom + '" onchange="A.repFrom=this.value;A.rep=null;attRR()"></div>' +
+    '<div class="grow"><label>إلى يوم</label><input id="rp_to" type="date" value="' + A.repTo + '" onchange="A.repTo=this.value;A.rep=null;attRR()"></div></div>' +
+    '<div style="margin-top:6px">' + [['month', 'الشهر ده'], ['last', 'الشهر اللي فات'], ['week', 'آخر 7 أيام']].map(function (x) { return '<button class="chip tog" onclick="attRepPick(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>' +
+    '<button class="btn block big" style="margin:12px 0 8px" onclick="attDownload()">⬇ تحميل التقرير (Excel)</button>' +
+    '<div class="row"><button class="btn secondary grow" onclick="attBuildReport()">عرض التقرير</button>' + (A.rep ? '<button class="btn ghost grow" onclick="window.print()">🖨 طباعة / PDF</button>' : '') + '</div>' +
+    '<label class="row" style="margin-top:8px"><input type="checkbox" style="width:auto" ' + (A.repDetail ? 'checked' : '') + ' onchange="A.repDetail=this.checked;attRR()"> اعرض تفاصيل كل يوم على الشاشة (ملف Excel فيه التفاصيل دايمًا)</label>' +
     (A.admin.sheetUrl ? '<div style="margin-top:8px"><a target="_blank" href="' + A.admin.sheetUrl + '">فتح شيت الحضور على جوجل ↗</a></div>' : '') + '</div>';
-  if (A.rep && A.rep.month === month) h += attReportHtml(A.rep);
+  if (A.rep) h += attReportHtml(A.rep);
   $('attBody').innerHTML = h;
 }
-function attBuildReport() {
-  busy('بحسب التقرير…');
-  ATT.call('report', { month: A.repMonth || A.me.now.date.slice(0, 7) }).then(function (r) { A.rep = r; done(); attRR(); }).catch(fail);
+function attRepPick(k) {
+  var t = A.me.now.date, first = t.slice(0, 8) + '01', end = attDateAdd(first, -1);
+  if (k === 'month') { A.repFrom = first; A.repTo = t; }
+  else if (k === 'last') { A.repFrom = end.slice(0, 8) + '01'; A.repTo = end; }
+  else { A.repFrom = attDateAdd(t, -6); A.repTo = t; }
+  A.rep = null; attRR();
 }
-var AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function attGetReport() {
+  if (!A.repFrom || !A.repTo) return Promise.reject(new Error('اختار تاريخ البداية والنهاية'));
+  if (A.repTo < A.repFrom) return Promise.reject(new Error('تاريخ النهاية قبل البداية'));
+  if (A.rep) return Promise.resolve(A.rep);
+  busy('بحسب التقرير…');
+  return Promise.all([ATT.call('report', { from: A.repFrom, to: A.repTo }), staffLoad()]).then(function (r) { A.rep = r[0]; done(); attRR(); return A.rep; });
+}
+function attBuildReport() { attGetReport().catch(fail); }
+function attDownload() { attGetReport().then(function (r) { saveFile(attXlsx(r), 'تقرير الحضور من ' + r.from + ' إلى ' + r.to + '.xlsx'); toast('✔ التقرير اتحمّل', 3500); }).catch(fail); }
 function attReportHtml(r) {
-  var st = r.settings, es = r.employees, mo = AR_MONTHS[+r.month.slice(5) - 1] + ' ' + r.month.slice(0, 4);
+  var st = r.settings, es = r.employees;
   var wk = attWeekend(st).map(function (x) { return ATT_DOW[x]; }).join(' و ');
   var tot = { present: 0, absent: 0, lateDays: 0, mins: 0 };
   es.forEach(function (e) { tot.present += e.present; tot.absent += e.absent; tot.lateDays += e.lateDays; tot.mins += e.mins; });
   var h = '<div class="rep"><div class="rep-head"><img src="logo-dark.svg" alt=""><div class="grow"><div class="muted">المرمم المصري — Egyrestorer</div>' +
-    '<h1>تقرير الحضور والانصراف — ' + mo + '</h1><div class="muted">المواعيد ' + st.start + ' ← ' + st.end + ' · السماح ' + st.grace + ' دقيقة · الإجازة: ' + (wk || 'مفيش') +
-    ' · محسوب لحد ' + r.days + ' يوم من الشهر</div></div></div>';
+    '<h1>تقرير الحضور والانصراف</h1><div><b>من ' + fmtD(r.from) + ' إلى ' + fmtD(r.to) + '</b></div><div class="muted">المواعيد ' + st.start + ' ← ' + st.end + ' · السماح ' + st.grace + ' دقيقة · الإجازة: ' + (wk || 'مفيش') +
+    ' · عدد الأيام: ' + r.days + '</div></div></div>';
   h += '<div class="rep-stats"><div><b>' + es.length + '</b>موظف</div><div><b>' + tot.present + '</b>يوم حضور</div><div><b>' + tot.absent + '</b>يوم غياب</div><div><b>' + tot.lateDays + '</b>يوم تأخير</div></div>';
   h += '<h2>الملخص</h2><div class="table-wrap" style="max-height:none"><table><tr><th>الموظف</th><th>أيام العمل</th><th>حضر</th><th>غاب</th><th>أيام تأخير</th><th>إجمالي التأخير</th><th>انصراف بدري</th><th>الساعات</th><th>ما سجّلش انصراف</th><th>اشتغل في إجازة</th><th>إجازات</th></tr>' +
     es.map(function (e) {
@@ -299,20 +333,21 @@ function attLeaveSum(e) {
   var t = Object.keys(e.leaves || {}).map(function (k) { return LEAVE_TYPES[k] + ' ' + e.leaves[k]; });
   return t.length ? t.join('، ') : '—';
 }
-function attCsv() {
-  var r = A.rep, rows = [['الموظف', 'الإيميل', 'أيام العمل', 'حضر', 'غاب', 'أيام تأخير', 'التأخير (دقيقة)', 'انصراف بدري (دقيقة)', 'الساعات', 'ما سجّلش انصراف', 'اشتغل في إجازة', 'أيام إجازة', 'تفاصيل الإجازات']];
-  r.employees.forEach(function (e) { rows.push([e.name, e.email, e.workDays, e.present, e.absent, e.lateDays, e.lateMins, e.earlyMins, (e.mins / 60).toFixed(2), e.missingOut, e.extraDays, e.leaveDays || 0, attLeaveSum(e).replace('—', '')]); });
-  rows.push([]); rows.push(['التفاصيل']); rows.push(['الموظف', 'التاريخ', 'اليوم', 'حضور', 'انصراف', 'الساعات', 'تأخير (دقيقة)', 'انصراف بدري (دقيقة)', 'الموقع', 'ملاحظة']);
+/** ملف Excel: ورقة ملخص، وورقة تفاصيل كل يوم. */
+function attXlsx(r) {
+  var hrs = function (m) { return +(m / 60).toFixed(2); };
+  var sum = [['تقرير الحضور والانصراف — المرمم المصري'], ['من ' + fmtD(r.from) + ' إلى ' + fmtD(r.to)], [],
+    ['الموظف', 'الإيميل', 'الإدارة', 'المشروع', 'أيام العمل', 'حضر', 'غاب', 'أيام تأخير', 'التأخير (دقيقة)', 'انصراف بدري (دقيقة)', 'الساعات', 'ما سجّلش انصراف', 'اشتغل في إجازة', 'أيام إجازة', 'تفاصيل الإجازات']];
+  var det = [['الموظف', 'التاريخ', 'اليوم', 'حضور', 'انصراف', 'الساعات', 'تأخير (دقيقة)', 'انصراف بدري (دقيقة)', 'الموقع', 'ملاحظة']];
   r.employees.forEach(function (e) {
+    var u = staffOf(e.email) || { departments: [], projects: [] };
+    sum.push([e.name, e.email, u.departments.map(deptName).join('، '), u.projects.map(function (p) { return p.name; }).join('، '), e.workDays, e.present, e.absent, e.lateDays, e.lateMins, e.earlyMins, hrs(e.mins), e.missingOut || 0, e.extraDays || 0, e.leaveDays || 0, attLeaveSum(e).replace('—', '')]);
     e.days.forEach(function (d) {
-      rows.push([e.name, d.date, d.dow, d.firstIn, d.lastOut, (d.mins / 60).toFixed(2), d.late, d.early, d.sites.join(' / '),
-        [d.leave ? 'إجازة ' + LEAVE_TYPES[d.leave] : d.weekend ? 'إجازة' : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : ''].filter(Boolean).join(' ')]);
+      det.push([e.name, d.date, d.dow, d.firstIn || '', d.lastOut || '', hrs(d.mins || 0), d.late || 0, d.early || 0, d.sites.join(' / '),
+        [d.leave ? 'إجازة ' + LEAVE_TYPES[d.leave] : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : ''].filter(Boolean).join(' · ')]);
     });
   });
-  var csv = '﻿' + rows.map(function (row) { return row.map(function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
-  var a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = 'الحضور ' + r.month + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  return xlsxBlob([{ name: 'الملخص', rows: sum, heads: [0, 3], widths: [26, 30, 24, 28, 11, 9, 9, 11, 15, 18, 10, 16, 15, 11, 26] }, { name: 'التفاصيل', rows: det, heads: [0], widths: [26, 12, 11, 9, 9, 10, 14, 18, 30, 24] }]);
 }
 
 // ---------- المواقع ----------
@@ -328,6 +363,8 @@ function attSites() {
       '<label style="margin-top:8px;display:block">نصف قطر النطاق (متر)</label><input id="as_r" type="number" inputmode="numeric" value="' + (s.radius || 150) + '">' +
       '<div class="muted">المسافة المسموح للموظف يسجّل منها حوالين النقطة. 100 – 200 متر مناسب لأغلب المواقع.</div>' +
       '<label class="row" style="margin-top:8px"><input id="as_act" type="checkbox" style="width:auto" ' + (s.active !== false ? 'checked' : '') + '> الموقع شغال</label>' +
+      '<label style="margin-top:8px;display:block">مشروع التوثيق المربوط بالموقع</label><select id="as_proj" disabled><option value="">بيتحمّل…</option></select>' +
+      '<div class="muted">كل موقع هنا بيبقى مشروع لوحده في التطبيق. غيّر الربط بس لو الموقع ليه توثيق قديم متسجل باسم مختلف.</div>' +
       '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveSite()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
   } else h += '<button class="btn block big" onclick="A.edit={kind:\'site\',v:{}};attRR()">+ موقع جديد</button>';
   if (!ad.sites.length) h += '<div class="empty">لسه مفيش مواقع.</div>';
@@ -337,6 +374,18 @@ function attSites() {
       '<a class="btn ghost small" target="_blank" onclick="event.stopPropagation()" href="https://www.google.com/maps?q=' + s.lat + ',' + s.lng + '">خريطة</a></div>';
   });
   $('attBody').innerHTML = h;
+  if ($('as_proj')) attSiteProj(A.edit.v);
+}
+/** مشروعات الدرايف اللي ينفع تتربط بالموقع ده: بتاعه، أو اللي مالهاش موقع. */
+function attSiteProj(s) {
+  ATT.call('siteProjects').then(function (l) {
+    var el = $('as_proj'); if (!el || !A.edit || A.edit.v !== s) return;
+    var mine = l.some(function (p) { return p.id === s.project; });
+    el.innerHTML = (mine ? '' : '<option value="">تلقائي: باسم الموقع</option>') + l.filter(function (p) { return p.id === s.project || !p.siteId; }).map(function (p) {
+      return '<option class="nt" value="' + esc(p.id) + '"' + (p.id === s.project ? ' selected' : '') + '>' + esc(p.name) + (p.building ? ' — ' + esc(p.building) : '') + '</option>';
+    }).join('');
+    el.disabled = false;
+  }).catch(function () { var el = $('as_proj'); if (el) el.innerHTML = '<option value="">مش متاح دلوقتي</option>'; });
 }
 function attParseLL(t) {
   t = String(t || '');
@@ -354,8 +403,9 @@ function attSaveSite() {
   var ll = attParseLL($('as_ll').value);
   if (!ll) return alert('مش قادر أقرا الإحداثيات. اكتبها كده: 31.2001, 29.9187');
   var s = Object.assign({}, A.edit.v, { name: $('as_name').value, lat: ll.lat, lng: ll.lng, radius: +$('as_r').value, active: $('as_act').checked });
+  if (!$('as_proj').disabled) s.project = $('as_proj').value;
   busy('بحفظ الموقع…');
-  ATT.call('saveSite', { site: s }).then(function (sites) { A.admin.sites = sites; A.edit = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
+  ATT.call('saveSite', { site: s }).then(function (sites) { A.admin.sites = sites; S.projectsLoaded = false; A.edit = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
 }
 function attLoadMeQuiet() { ATT.call('me').then(function (me) { A.me = me; }).catch(function () { }); }
 
@@ -366,7 +416,7 @@ function attEmps() {
     var e = A.edit.v;
     h += '<div class="card"><h3>' + (e.email && A.edit.existing ? 'تعديل موظف' : 'موظف جديد') + '</h3>' +
       '<label>الاسم</label><input id="ae_name" value="' + esc(e.name || '') + '">' +
-      '<label style="margin-top:8px;display:block">إيميل جوجل (Gmail)</label><input id="ae_email" type="email" dir="ltr" value="' + esc(e.email || '') + '" ' + (A.edit.existing ? 'disabled' : '') + ' placeholder="name@gmail.com">' +
+      '<label style="margin-top:8px;display:block">الإيميل</label><input id="ae_email" type="email" dir="ltr" value="' + esc(e.email || '') + '" ' + (A.edit.existing ? 'disabled' : '') + ' placeholder="name@egyrestorer.com">' +
       '<label style="margin-top:8px;display:block">الصلاحية</label><select id="ae_role"><option value="employee">موظف — يسجّل حضوره بس</option><option value="admin"' + (e.role === 'admin' ? ' selected' : '') + '>مدير — يشوف الكل ويعدّل</option></select>' +
       '<label style="margin-top:8px;display:block">رصيد الإجازة السنوي (أيام)</label><input id="ae_annual" type="number" inputmode="numeric" value="' + (e.annual === '' || e.annual == null ? '' : e.annual) + '" placeholder="الافتراضي: ' + ad.settings.annualDays + '">' +
       '<div class="muted">سيبه فاضي علشان ياخد الرصيد الافتراضي من الإعدادات.</div>' +
@@ -374,21 +424,38 @@ function attEmps() {
       '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveEmp()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
   } else if (A.bulk) {
     h += '<div class="card"><h3>إضافة موظفين كتير مرة واحدة</h3><div class="muted">كل موظف في سطر: الاسم، وبعدين فاصلة، وبعدين الإيميل. كلهم هيتسجلوا «موظف»، وتقدر تعدّل أي حد بعدين.</div>' +
-      '<textarea id="ae_bulk" rows="8" dir="auto" placeholder="أحمد محمد، ahmed@gmail.com&#10;محمود علي، mahmoud@gmail.com"></textarea>' +
+      '<textarea id="ae_bulk" rows="8" dir="auto" placeholder="أحمد محمد، ahmed@egyrestorer.com&#10;محمود علي، mahmoud@egyrestorer.com"></textarea>' +
       '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attBulkSave()">إضافة</button><button class="btn ghost" onclick="A.bulk=false;attRR()">إلغاء</button></div></div>';
   } else {
     h += '<div class="row" style="margin-bottom:12px"><button class="btn grow" onclick="A.edit={kind:\'emp\',v:{}};attRR()">+ موظف</button><button class="btn secondary" onclick="A.bulk=true;attRR()">+ كذا موظف</button></div>';
   }
-  var act = ad.employees.filter(function (e) { return e.active !== false; });
-  h += '<div class="alert warn">كل إيميل هنا لازم يتضاف كمان في <b>Test users</b> على Google Cloud، وإلا جوجل مش هيخلّيه يدخل الآب.' +
-    (act.length ? '<br><button class="btn ghost small" style="margin-top:6px" onclick="attCopyEmails()">📋 نسخ كل الإيميلات (' + act.length + ')</button>' : '') + '</div>';
-  if (!ad.employees.length) h += '<div class="empty">لسه مفيش موظفين.</div>';
-  ad.employees.slice().sort(function (a, b) { return (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name, 'ar'); }).forEach(function (e) {
+  h += '<input data-q type="search" placeholder="🔍 ابحث باسم الموظف" aria-label="ابحث باسم الموظف" value="' + esc(A.empQ) + '" oninput="A.empQ=this.value;attEmpList()" style="margin-bottom:10px"><div id="empList"></div>';
+  $('attBody').innerHTML = h;
+  attEmpList();
+  if (!STAFF.list) staffLoad().then(function () { if ($('empList')) attEmpList(); });
+}
+function attEmpList() {
+  var all = A.admin.employees, have = {}, h = '';
+  all.forEach(function (e) { have[e.email] = 1; });
+  var l = all.filter(function (e) { return nameHit(A.empQ, e.name, e.email); }).sort(function (a, b) { return (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name, 'ar'); });
+  h += '<h3 class="section-head">الموظفين (' + l.length + ')</h3>';
+  if (!l.length) h += '<div class="empty">' + (all.length ? 'مفيش موظف بالاسم ده.' : 'لسه مفيش موظفين.') + '</div>';
+  l.forEach(function (e) {
     h += '<div class="list-item" onclick="attEditEmp(\'' + esc(e.email) + '\')"' + (e.active === false ? ' style="opacity:.55"' : '') + '><div class="grow"><b>' + esc(e.name) + '</b>' +
-      '<div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div></div>' +
+      '<div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div>' + staffLine(e.email) + '</div>' +
       (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + '</div>';
   });
-  $('attBody').innerHTML = h;
+  // حسابات موجودة بس مش في قايمة الحضور، وليه
+  var out = (STAFF.list || []).filter(function (u) { return !have[String(u.email).toLowerCase()] && nameHit(A.empQ, u.full_name, u.email); });
+  if (out.length) {
+    h += '<h3 class="section-head">حسابات مش في قايمة الحضور (' + out.length + ')</h3><div class="muted" style="margin:0 4px 8px">الحساب بيدخل القايمة لوحده أول ما يتفعّل.' +
+      (canAccounts() ? ' <a href="#" onclick="go(\'accounts\');return false">فتح الحسابات والصلاحيات</a>' : '') + '</div>';
+    out.forEach(function (u) {
+      h += '<div class="list-item" style="cursor:default"><div class="grow"><b class="nt">' + esc(u.full_name || u.email) + '</b><div class="muted" dir="ltr" style="text-align:right">' + esc(u.email) + '</div>' + staffLine(u.email) + '</div>' +
+        '<span class="chip ' + (u.status === 'active' ? '' : 'stage-during') + '">' + (u.status === 'active' ? (u.attendance_required === false ? 'معفي من البصمة' : 'هيظهر بعد التحديث') : STATUS_AR[u.status] || u.status) + '</span></div>';
+    });
+  }
+  $('empList').innerHTML = h;
 }
 function attEditEmp(email) {
   var e = A.admin.employees.filter(function (x) { return x.email === email; })[0];
@@ -422,10 +489,7 @@ function attBulkSave() {
       .then(function () { i++; next(); });
   })();
 }
-function attCopyEmails() {
-  var t = A.admin.employees.filter(function (e) { return e.active !== false; }).map(function (e) { return e.email; }).join(', ');
-  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast('✔ اتنسخت — الصقها في Test users', 4000); }, function () { prompt('انسخ الإيميلات دي:', t); });
-}
+
 
 // ---------- الإعدادات ----------
 function attSettingsTab() {
@@ -455,9 +519,9 @@ function attSaveSettings() {
 }
 
 // ================= الإجازات =================
-var LV = { tab: 'mine', form: false, add: false, data: null, year: '' };
+var LV = { tab: 'mine', form: false, add: false, data: null, year: '', q: '', dept: '', proj: '' };
 var LEAVE_CHIP = { pending: 'stage-during', approved: 'stage-after', rejected: '', cancelled: '' };
-function openLeaves() { S.view = 'leaves'; LV.tab = S.from === 'hr' ? 'req' : 'mine'; LV.form = false; LV.add = false; LV.data = null; render(); }
+function openLeaves() { S.view = 'leaves'; LV.tab = S.from === 'hr' ? 'req' : 'mine'; LV.form = false; LV.add = false; LV.data = null; LV.q = LV.dept = LV.proj = ''; render(); }
 function lvTab(t) { LV.tab = t; LV.form = false; LV.add = false; renderLeaves(); }
 function lvRR() { var y = window.scrollY; renderLeaves(); window.scrollTo(0, y); }
 function lvDays(from, to) {
@@ -483,8 +547,30 @@ function renderLeaves() {
 }
 function lvLoad() {
   busy('بحمّل الإجازات…');
-  ATT.call('leaves', { year: LV.year }).then(function (d) { LV.data = d; done(); lvRR(); }).catch(fail);
+  Promise.all([ATT.call('leaves', { year: LV.year }), staffLoad()]).then(function (r) { LV.data = r[0]; done(); lvRR(); }).catch(fail);
 }
+// ---------- التصنيف والبحث (الطلبات والأرصدة) ----------
+function lvIds(v) { return Array.isArray(v) ? v : String(v || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
+function lvDeptHit(ids, d) { return ids.some(function (x) { return d === 'projects' ? inSector(x) : d === 'engineering' ? isEng(x) : x === d; }); }
+function lvHit(email, name, l) {
+  if (!nameHit(LV.q, name, email)) return false;
+  var u = staffOf(email), ds = u ? u.departments : lvIds(l && l.depts), ps = u ? u.projects.map(function (p) { return p.id; }) : lvIds(l && l.projects);
+  return (!LV.dept || lvDeptHit(ds, LV.dept)) && (!LV.proj || ps.indexOf(LV.proj) >= 0);
+}
+function lvFilterHtml() {
+  var ds = [], ps = {}, seen = {};
+  LV.data.balances.concat(LV.data.leaves).forEach(function (x) {
+    if (seen[x.email]) return; seen[x.email] = 1;
+    var u = staffOf(x.email); if (!u) return;
+    ds = ds.concat(u.departments); u.projects.forEach(function (p) { ps[p.id] = p.name; });
+  });
+  var opt = function (v, t, sel, nt) { return '<option' + (nt ? ' class="nt"' : '') + ' value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(t) + '</option>'; };
+  var dl = Object.keys(DEPT_AR).filter(function (d) { return lvDeptHit(ds, d); }), pl = Object.keys(ps).sort(function (a, b) { return ps[a].localeCompare(ps[b], 'ar'); });
+  return '<div class="card no-print"><input data-q id="lv_q" type="search" placeholder="🔍 ابحث باسم الموظف" aria-label="ابحث باسم الموظف" value="' + esc(LV.q) + '" oninput="LV.q=this.value;lvDraw()">' +
+    (dl.length || pl.length ? '<div class="row"><div class="grow"><label>الإدارة</label><select id="lv_dept" onchange="LV.dept=this.value;lvDraw()">' + opt('', 'كل الإدارات', LV.dept) + dl.map(function (d) { return opt(d, DEPT_AR[d], LV.dept); }).join('') + '</select></div>' +
+      '<div class="grow"><label>المشروع</label><select id="lv_proj" onchange="LV.proj=this.value;lvDraw()">' + opt('', 'كل المشروعات', LV.proj) + pl.map(function (p) { return opt(p, ps[p], LV.proj, true); }).join('') + '</select></div></div>' : '') + '</div>';
+}
+function lvDraw() { var el = $('lvList'); if (el) el.innerHTML = LV.tab === 'bal' ? lvBalList() : lvReqList(); }
 function lvTypeOptions(sel) {
   return Object.keys(LEAVE_TYPES).map(function (k) { return '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + LEAVE_TYPES[k] + '</option>'; }).join('');
 }
@@ -547,17 +633,23 @@ function lvRequests() {
   if (hr) h += LV.add ? lvFormHtml(true) : '<button class="btn block big" onclick="LV.add=true;lvRR();lvCount()">+ تسجيل إجازة لموظف</button>';
   h += '<div class="card no-print"><div class="row"><label class="grow" style="margin:0">سنة</label><input type="number" style="width:110px" value="' + d.year + '" onchange="LV.year=this.value;LV.data=null;lvRR()">' +
     '<button class="btn ghost small" onclick="LV.data=null;lvRR()">تحديث</button></div>' +
-    '<div class="muted" style="margin-top:6px">الطلب بيعدّي على مدير القسم، وبعده مدير المشروع، وبعدهم الموافقة النهائية من الموارد البشرية.</div></div>';
-  var pend = d.leaves.filter(function (l) { return l.status === 'pending' && l.canAct; }),
-    waiting = d.leaves.filter(function (l) { return l.status === 'pending' && !l.canAct; }),
-    rest = d.leaves.filter(function (l) { return l.status !== 'pending'; });
+    '<div class="muted" style="margin-top:6px">الطلب بيعدّي على مدير القسم، وبعده مدير المشروع، وبعدهم الموافقة النهائية من الموارد البشرية.</div></div>' + lvFilterHtml() + '<div id="lvList"></div>';
+  $('lvBody').innerHTML = h;
+  lvDraw();
+  if (LV.add) lvCount();
+}
+function lvReqList() {
+  var d = LV.data, h = '', hr = A.me.role === 'admin', all = d.leaves.filter(function (l) { return lvHit(l.email, l.name, l); });
+  var pend = all.filter(function (l) { return l.status === 'pending' && l.canAct; }),
+    waiting = all.filter(function (l) { return l.status === 'pending' && !l.canAct; }),
+    rest = all.filter(function (l) { return l.status !== 'pending'; });
   h += '<h3 class="section-head">مستنية ردّك (' + pend.length + ')</h3>';
   if (!pend.length) h += '<div class="muted" style="margin:0 4px 12px">مفيش طلبات جديدة.</div>';
   var bal = {}; d.balances.forEach(function (b) { bal[b.email] = b; });
   pend.forEach(function (l) {
     var b = bal[l.email], final = l.stage !== 'dept' && l.stage !== 'pm';
     h += '<div class="entry"><div class="row"><b class="grow">' + esc(l.name) + '</b><span class="chip">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
-      '<div class="muted">' + fmtRange(l) + ' · اتطلب ' + esc(l.requested) + '</div>' + (l.note ? '<div>' + esc(l.note) + '</div>' : '') +
+      staffLine(l.email) + '<div class="muted">' + fmtRange(l) + ' · اتطلب ' + esc(l.requested) + '</div>' + (l.note ? '<div>' + esc(l.note) + '</div>' : '') +
       lvStageHtml(l) +
       (b && (l.type === 'annual' || l.type === 'casual') ? '<div class="muted">رصيده المتبقي بعد الطلب ده: ' + b.remaining + ' يوم</div>' : '') +
       '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="lvDecide(\'' + esc(l.id) + '\',\'approved\')">✔ ' + (final ? 'موافقة نهائية' : l.stage === 'pm' ? 'موافقة مدير المشروع' : 'موافقة مدير القسم') + '</button>' +
@@ -567,18 +659,17 @@ function lvRequests() {
     h += '<h3 class="section-head">مستنية حد تاني (' + waiting.length + ')</h3>';
     waiting.forEach(function (l) {
       h += '<div class="entry"><div class="row"><b class="grow">' + esc(l.name) + '</b><span class="chip">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
-        '<div class="muted">' + fmtRange(l) + '</div>' + lvStageHtml(l) + '</div>';
+        staffLine(l.email) + '<div class="muted">' + fmtRange(l) + '</div>' + lvStageHtml(l) + '</div>';
     });
   }
   h += '<h3 class="section-head">السجل</h3>';
   if (!rest.length) h += '<div class="muted" style="margin:0 4px">مفيش.</div>';
   rest.forEach(function (l) {
     h += '<div class="entry"><div class="row"><span class="chip ' + LEAVE_CHIP[l.status] + '">' + LEAVE_STATUS[l.status] + '</span><b class="grow">' + esc(l.name) + '</b><span>' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
-      '<div class="muted">' + fmtRange(l) + (l.reply ? ' · ' + esc(l.reply) : '') + '</div>' +
+      staffLine(l.email) + '<div class="muted">' + fmtRange(l) + (l.reply ? ' · ' + esc(l.reply) : '') + '</div>' +
       (l.status === 'approved' && hr ? '<button class="btn ghost small" style="margin-top:6px" onclick="lvDecide(\'' + esc(l.id) + '\',\'rejected\',true)">إلغاء الموافقة</button>' : '') + '</div>';
   });
-  $('lvBody').innerHTML = h;
-  if (LV.add) lvCount();
+  return h;
 }
 /** فين الطلب دلوقتي في دورة الموافقة. */
 function lvStageHtml(l) {
@@ -598,16 +689,16 @@ function lvDecide(id, decision, undo) {
     LV.data = null; A.me = null; A.day = null; A.rep = null; renderLeaves();
   }).catch(fail);
 }
-function lvBalances() {
-  var d = LV.data;
-  var h = '<div class="card"><h3>أرصدة الإجازات ' + d.year + '</h3><div class="table-wrap"><table><tr><th>الموظف</th><th>الرصيد</th><th>اتاخد</th><th>مستني</th><th>متبقي</th><th>عارضة</th><th>مرضي</th><th>بدون أجر</th></tr>' +
-    d.balances.map(function (b) {
-      return '<tr><td><b>' + esc(b.name) + '</b></td><td>' + b.annual + '</td><td>' + b.used + '</td><td>' + (b.pending || '—') + '</td><td' + (b.remaining <= 0 ? ' style="color:var(--err)"' : '') + '><b>' + b.remaining + '</b></td><td>' +
+function lvBalances() { $('lvBody').innerHTML = lvFilterHtml() + '<div id="lvList"></div>'; lvDraw(); }
+function lvBalList() {
+  var d = LV.data, l = d.balances.filter(function (b) { return lvHit(b.email, b.name); });
+  return '<div class="card"><h3>أرصدة الإجازات ' + d.year + '</h3><div class="table-wrap"><table><tr><th>الموظف</th><th>الرصيد</th><th>اتاخد</th><th>مستني</th><th>متبقي</th><th>عارضة</th><th>مرضي</th><th>بدون أجر</th></tr>' +
+    l.map(function (b) {
+      return '<tr><td><b>' + esc(b.name) + '</b>' + staffLine(b.email) + '</td><td>' + b.annual + '</td><td>' + b.used + '</td><td>' + (b.pending || '—') + '</td><td' + (b.remaining <= 0 ? ' style="color:var(--err)"' : '') + '><b>' + b.remaining + '</b></td><td>' +
         b.casualUsed + '/' + b.casualMax + '</td><td>' + (b.sick || '—') + '</td><td>' + (b.unpaid || '—') + '</td></tr>';
     }).join('') + '</table></div>' +
-    (d.balances.length ? '' : '<div class="muted">مفيش موظفين.</div>') +
-    '<div class="muted" style="margin-top:8px">تغيير رصيد موظف: الحضور والانصراف ← الموظفين ← اضغط على اسمه.</div></div>';
-  $('lvBody').innerHTML = h;
+    (l.length ? '' : '<div class="muted">' + (d.balances.length ? 'مفيش موظف بالبحث ده.' : 'مفيش موظفين.') + '</div>') +
+    (A.me.role === 'admin' ? '<div class="muted" style="margin-top:8px">تغيير رصيد موظف: من «إدارة ملفات الموظفين» اضغط على اسمه.</div>' : '') + '</div>';
 }
 
 // ================= نسخة تجريبية (?mock=1) =================
@@ -657,6 +748,12 @@ var AttMock = {
         admin: u.is_super_admin || u.departments.some(function (x) { return x.id === 'hr' && x.role === 'admin'; }),
         depts: u.departments.map(function (x) { return x.id; }), deptAdmin: u.departments.filter(function (x) { return x.role === 'admin'; }).map(function (x) { return x.id; }) };
       attEnsureEmployee(store, as, extra, self.now());
+      store.staff = function () { return SBMock.db().users; };
+      store.projects = function () {
+        var fs = Object.keys(DriveMock.db.files).map(function (k) { return DriveMock.db.files[k]; }).filter(function (f) { return !f.trashed; });
+        var root = fs.filter(function (f) { return f.appProperties && f.appProperties.hcRoot; })[0];
+        return root ? attProjectList(d.sites, fs.filter(function (f) { return f.mimeType === FOLDER_MIME && f.parents.indexOf(root.id) >= 0; })) : [];
+      };
       store.approvers = function (depts, projects) { // نفس leave_approvers في phase3_sector.sql
         var us = SBMock.db().users.filter(function (x) { return x.status === 'active'; }), o = { dept: [], pm: [], hr: [], super: [] };
         us.forEach(function (x) {
