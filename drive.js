@@ -4,7 +4,8 @@
  * D: عمليات الدرايف. SERVER: نفس دوال Code.gs بتاعة نسخة Apps Script، بس async.
  */
 
-var APP_ROOT_NAME = 'Heritage Coding — مشاريع التكويد';
+// الترتيب: تطبيق المرمم المصري / 01 - المشروعات / الموقع / 01 - توثيق قبل الأعمال / الدور / الفراغ / النوع / العنصر
+var APP_ROOT_NAME = '01 - المشروعات', OLD_ROOT_NAME = 'Heritage Coding — مشاريع التكويد', BEFORE_NAME = '01 - توثيق قبل الأعمال';
 var CATS = [
   { kind: 'WL', name: 'WL - الحوائط' },
   { kind: 'D', name: 'D - الأبواب' },
@@ -329,8 +330,9 @@ var SERVER = (function () {
 
   function rootFolder(noCreate) {
     if (rootId) return Promise.resolve(rootId);
-    return Promise.all([D.findByProp('hcRoot'), D.findSharedFolders(APP_ROOT_NAME).catch(function () { return []; })]).then(function (res) {
-      var fs = res[0];
+    function byName(n) { return D.findSharedFolders(n).catch(function () { return []; }); }
+    return Promise.all([D.findByProp('hcRoot'), byName(OLD_ROOT_NAME), byName(APP_ROOT_NAME)]).then(function (res) {
+      var fs = res[0]; res[1] = res[1].concat(res[2]);
       // لو فيه فولدر مشاريع متشارك معاك من حساب تاني، نشتغل عليه هو
       var shared = fs.filter(function (f) { return f.ownedByMe === false; });
       if (!shared.length) shared = res[1].filter(function (f) { return f.ownedByMe === false; });
@@ -409,9 +411,18 @@ var SERVER = (function () {
     return D.createFolder(name, parent).then(function (fid) { p.folders.names[fid] = name; return fid; });
   }
 
+  /** فولدر «توثيق قبل الأعمال»: كل الأدوار جواه. المشروعات القديمة الفولدر بتاعها اتعمل وقت الترتيب، فبندوّر عليه الأول. */
+  function beforeFolder(p) {
+    if (p.folders.before) return Promise.resolve(p.folders.before);
+    return D.findFile(p.id, BEFORE_NAME).then(function (f) { return f || mkFolder(p, BEFORE_NAME, p.id); }).then(function (f) { return (p.folders.before = f); });
+  }
   function levelFolders(p) {
-    return pool(p.levels.filter(function (l) { return !p.folders.levels[l.code]; }), 4, function (l) {
-      return mkFolder(p, l.code + (l.name ? ' - ' + l.name : ''), p.id).then(function (fid) { p.folders.levels[l.code] = fid; });
+    var need = p.levels.filter(function (l) { return !p.folders.levels[l.code]; });
+    if (!need.length) return Promise.resolve([]);
+    return beforeFolder(p).then(function (root) {
+      return pool(need, 4, function (l) {
+        return mkFolder(p, l.code + (l.name ? ' - ' + l.name : ''), root).then(function (fid) { p.folders.levels[l.code] = fid; });
+      });
     });
   }
 

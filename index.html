@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
-<script src="i18n.js?v=22"></script>
+<script src="i18n.js?v=23"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -114,6 +114,13 @@
   .plan-sp text { fill: #3d2717; font-family: Consolas, monospace; font-weight: bold; pointer-events: none; }
   .plan-sp text.u { font-family: inherit; font-weight: normal; fill: #6b5a4a; }
   .plan-sp.on text { fill: #fff; }
+  #planBox { position: fixed; inset: 0; z-index: 30; background: var(--card); display: flex; flex-direction: column; }
+  .pv-head { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; border-bottom: 1px solid var(--line); }
+  .pv-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 14px calc(20px + env(safe-area-inset-bottom)); width: 100%; max-width: 900px; margin: 0 auto; box-sizing: border-box; }
+  .pv-scroll { direction: ltr; overflow: auto; max-height: 56vh; margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; background: #fbf7f1; }
+  .pv-scroll img { width: 100%; display: block; }
+  .pv-scroll .plan-wrap { border: 0; margin: 0; }
+  .pv-scroll .plan-svg { max-height: none; }
   .plan-zone { fill: none; stroke: #6b4f3a; stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
   .stage-before { background: #e8eef7 !important; color: #2c4f7c; }
   .stage-during { background: var(--warn-bg) !important; color: #7a5410; }
@@ -229,24 +236,26 @@
 <div id="upBar" class="no-print hide" role="status" onclick="upOpen()"></div>
 <div id="menu" class="hide" onclick="if(event.target===this)closeMenu()"></div>
 <main id="app"></main>
+<div id="planBox" class="no-print hide" role="dialog" aria-label="المسقط المتكوّد"></div>
 <div id="overlay"><div class="box"><div class="spinner"></div><div id="overlayText">جاري التحميل…</div></div></div>
 <div id="toast"></div>
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=22"></script>
-<script src="coding.js?v=22"></script>
-<script src="drive.js?v=22"></script>
-<script src="attend-core.js?v=22"></script>
-<script src="attend.js?v=22"></script>
-<script src="sb.js?v=22"></script>
-<script src="accounts.js?v=22"></script>
-<script src="sector.js?v=22"></script>
-<script src="push.js?v=22"></script>
-<script src="chat.js?v=22"></script>
-<script src="refresh.js?v=22"></script>
-<script src="upload.js?v=22"></script>
-<script src="xlsx.js?v=22"></script>
+<script src="config.js?v=23"></script>
+<script src="coding.js?v=23"></script>
+<script src="drive.js?v=23"></script>
+<script src="attend-core.js?v=23"></script>
+<script src="attend.js?v=23"></script>
+<script src="sb.js?v=23"></script>
+<script src="accounts.js?v=23"></script>
+<script src="sector.js?v=23"></script>
+<script src="push.js?v=23"></script>
+<script src="chat.js?v=23"></script>
+<script src="refresh.js?v=23"></script>
+<script src="upload.js?v=23"></script>
+<script src="xlsx.js?v=23"></script>
+<script src="plan.js?v=23"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -607,7 +616,7 @@ function renderPlans() {
   } else {
     h += '<div class="muted">ارفع المسقط الأفقي للدور ده: PDF أو صورة. ملفات DWG صدّرها PDF من الأوتوكاد الأول.</div>';
   }
-  h += '<label>رفع مسقط</label><input type="file" accept=".pdf,image/*,.dwg,.dxf" onchange="uploadPlan(this)">';
+  h += '<div class="muted" style="margin-top:8px">الأحسن ترفع صورة (JPG أو PNG) مكتوب عليها أكواد الفراغات، لأن دي اللي الموظف بيفتحها وهو بيصوّر.</div><label>رفع مسقط</label><input type="file" accept=".pdf,image/*,.dwg,.dxf" onchange="uploadPlan(this)">';
   h += '<div class="muted" style="margin-top:8px">التكويد نفسه بيتعمل في مشروع Claude، وبعدين تلصق النتيجة في كارت الاستيراد اللي فوق.</div></div>';
 
   if (!editSpaces && lv.proposal) editSpaces = proposalToEdit(lv.proposal);
@@ -773,6 +782,7 @@ function applySpaces() {
 function renderSite() {
   var h = levelSelect('S.space=null;S.zone=\'\';S.capture=null;render()');
   var sp = spacesOf(S.level);
+  h += planBtn();
   if (!sp.length) { $('tab').innerHTML = h + '<div class="empty">مفيش فراغات معتمدة في الدور ده. روح لتبويب المساقط وحلّل المسقط الأول.</div>'; return; }
   var plan = planSvg(S.level, S.space, 'pickSpace');
   h += '<div class="card"><h2>اختار الفراغ</h2>' + (plan ? '<div class="muted">دوس على الفراغ اللي إنت فيه في المسقط، أو اختاره من تحت:</div>' + plan : '') + '<div class="grid"' + (plan ? ' style="margin-top:8px"' : '') + '>' + sp.map(function (s) {
@@ -1190,6 +1200,7 @@ function renderWorkForm() {
   if (S.project.levels.length) h += '<select aria-label="الدور" onchange="W.level=this.value;W.space=null;W.codes=[];rr()">' + S.project.levels.map(function (l) {
     return '<option value="' + l.code + '"' + (l.code === W.level ? ' selected' : '') + '>' + l.code + (l.name ? ' — ' + esc(l.name) : '') + '</option>';
   }).join('') + '</select>';
+  h += planBtn();
   var coded = spacesOf(W.level), els = [];
   if (coded.length) {
     var plan = W.free ? '' : planSvg(W.level, W.space, 'pickWorkSpace');
