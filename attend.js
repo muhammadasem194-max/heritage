@@ -5,7 +5,7 @@
 
 // ================= الاتصال =================
 var ATT = {
-  call: function (action, p) {
+  call: function (action, p, again) {
     p = p || {};
     if (MOCK) return new Promise(function (res) { setTimeout(res, 150); }).then(function () { return AttMock.handle(action, p); });
     var url = (window.HERITAGE_CONFIG || {}).attendanceUrl;
@@ -19,6 +19,11 @@ var ATT = {
         .then(function (r) { return r.text(); }, function () { throw new Error('مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.'); });
     }).then(function (t) {
         var j; try { j = JSON.parse(t); } catch (e) { throw new Error('سيرفر الحضور رد برد غريب — جرّب تاني بعد شوية.'); }
+        // السيرفر ما عرفش حساب الشركة: نجدد الجلسة لوحدنا ونجرب تاني، من غير ما نطلّع الموظف بره
+        if (!j.ok && j.code === 'AUTH' && SB.signedIn()) {
+          if (again) throw new Error('السيرفر مش قادر يتأكد من حسابك دلوقتي. إنت لسه داخل — جرّب تاني بعد شوية.');
+          return SB.renew().then(function () { return ATT.call(action, p, true); });
+        }
         if (!j.ok) throw new Error((j.code === 'AUTH' ? 'AUTH: ' : '') + j.error);
         return j.data;
       });

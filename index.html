@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
-<script src="i18n.js?v=19"></script>
+<script src="i18n.js?v=20"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -228,17 +228,17 @@
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=19"></script>
-<script src="coding.js?v=19"></script>
-<script src="drive.js?v=19"></script>
-<script src="attend-core.js?v=19"></script>
-<script src="attend.js?v=19"></script>
-<script src="sb.js?v=19"></script>
-<script src="accounts.js?v=19"></script>
-<script src="sector.js?v=19"></script>
-<script src="push.js?v=19"></script>
-<script src="chat.js?v=19"></script>
-<script src="refresh.js?v=19"></script>
+<script src="config.js?v=20"></script>
+<script src="coding.js?v=20"></script>
+<script src="drive.js?v=20"></script>
+<script src="attend-core.js?v=20"></script>
+<script src="attend.js?v=20"></script>
+<script src="sb.js?v=20"></script>
+<script src="accounts.js?v=20"></script>
+<script src="sector.js?v=20"></script>
+<script src="push.js?v=20"></script>
+<script src="chat.js?v=20"></script>
+<script src="refresh.js?v=20"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -259,7 +259,7 @@ function toast(msg, ms) { var t = $('toast'); t.textContent = msg; t.style.displ
 function fail(e) {
   done();
   var msg = e && e.message ? e.message : String(e);
-  if (/^AUTH:/.test(msg) && SB.signedIn() && !Auth.token()) { SB.signOut(); PROF = null; return showSignIn(msg.slice(5).trim()); }
+  if (/^AUTH:/.test(msg) && (SB.signedIn() || PROF)) { SB.signOut(); PROF = null; return showSignIn(msg.slice(5).trim()); }
   if (/^AUTH:/.test(msg)) { if (confirm(msg.slice(5).trim() + '\nتسجّل دخول دلوقتي؟')) { saveUiState(); Auth.signIn(); } return; }
   alert('حصلت مشكلة:\n' + msg);
 }
@@ -309,7 +309,7 @@ function goBack() {
 }
 function go(view, from) {
   if (view !== 'home' && !signedIn()) return loginSheet(view, from);
-  if (view !== 'home' && SB.signedIn() && !Auth.token() && (!PROF || PROF.status !== 'active')) { S.view = 'home'; render(); return toast('حسابك لسه مش مفعّل.', 3000); }
+  if (view !== 'home' && SB.signedIn() && (!PROF || PROF.status !== 'active')) { S.view = 'home'; render(); return toast('حسابك لسه مش مفعّل.', 3000); }
   var dep = deptOf(view);
   if (!SB.signedIn() && (dep === 'docs' || dep === 'projects') && !canDocs()) return loginSheet(view, from, '', true);
   if (dep && !canDept(dep) && !(view === 'techoffice' && from === 'docs' && canEng())) {
@@ -379,7 +379,7 @@ function renderHome() {
   h += deptCard('projects', DEPT_IC.projects, DEPT_AR.projects);
   h += deptCard('hr', DEPT_IC.hr, DEPT_AR.hr);
   h += deptCard('finance', DEPT_IC.finance, DEPT_AR.finance);
-  if (signedIn() && !canDocs()) h += '<div class="muted" style="text-align:center;margin-top:8px;font-size:12px">الإدارة وفريق التوثيق: <a href="#" onclick="loginSheet(\'docs\',\'\',\'\',true);return false">تسجيل دخول الإدارة</a></div>';
+  if (signedIn() && !SB.signedIn() && !canDocs()) h += '<div class="muted" style="text-align:center;margin-top:8px;font-size:12px">الإدارة وفريق التوثيق: <a href="#" onclick="loginSheet(\'docs\',\'\',\'\',true);return false">تسجيل دخول الإدارة</a></div>';
   $('app').innerHTML = h;
   if (signedIn() && !A.me && (Auth.token() || MOCK && !SB.signedIn() || PROF && PROF.status === 'active')) ATT.call('me').then(function (me) { A.me = me; if (S.view === 'home' && me.pendingLeaves) renderHome(); }).catch(function () { });
 }
@@ -1582,7 +1582,7 @@ function canDocs() { return MOCK ? (!MOCK_OUT && !SB.signedIn() && !/[?&]staff=1
 function sbDocs() { return sectorMember(); }
 // قبل ما الجلسة تخلص (ساعة) نجددها لما الآب يرجع للواجهة، علشان ما تقطعش وإنت بتصوّر
 function refreshIfNeeded() {
-  if (MOCK || document.visibilityState !== 'visible' || $('overlay').style.display === 'flex') return;
+  if (MOCK || SB.signedIn() || document.visibilityState !== 'visible' || $('overlay').style.display === 'flex') return;
   if (Date.now() - (window._pickedAt || 0) < 120000) return; // راجع من الكاميرا — ما نقطعش الرفع
   if (S.view === 'att' && $('overlay').style.display !== 'flex' && Date.now() - (window._pickedAt || 0) < 300000) return;
   if (!localStorage.getItem('hc_kind') && !S.wasIn) return; // لسه ما دخلش أصلًا

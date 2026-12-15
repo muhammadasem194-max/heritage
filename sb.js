@@ -57,11 +57,24 @@ var SB = (function () {
   function fresh() {
     var s = load();
     if (!s) return Promise.reject(new Error('AUTH: سجّل دخول الأول'));
-    if (s.exp - Date.now() > 90000) return Promise.resolve(s.access);
+    return s.exp - Date.now() > 90000 ? Promise.resolve(s.access) : renew();
+  }
+  /** يجدد الجلسة لوحده من غير ما يسأل الموظف (طلب واحد بس مهما كان عدد اللي مستنيين). */
+  var renewing = null;
+  function renew() {
+    if (!renewing) renewing = renewNow().then(function (t) { renewing = null; return t; }, function (e) { renewing = null; throw e; });
+    return renewing;
+  }
+  function renewNow() {
+    var s = load();
+    if (!s) return Promise.reject(new Error('AUTH: سجّل دخول الأول'));
     if (MOCK) { s.exp = Date.now() + 3600000; save(s); return Promise.resolve(s.access); }
     return req('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh } })
       .then(function (j) { var n = fromToken(j); n.email = n.email || s.email; save(n); return n.access; })
-      .catch(function (e) { if (e.status === 400 || e.status === 401) { save(null); throw new Error('AUTH: جلسة الدخول انتهت — سجّل دخول تاني'); } throw e; });
+      .catch(function (e) {
+        var now = load();
+        if (now && now.refresh !== s.refresh) return now.access; // اتجددت من نافذة تانية
+        if (e.status === 400 || e.status === 401) { save(null); throw new Error('AUTH: جلسة الدخول انتهت — سجّل دخول تاني'); } throw e; });
   }
 
   // ---------- الدخول والتسجيل ----------
@@ -99,7 +112,8 @@ var SB = (function () {
   // ---------- قاعدة البيانات ----------
   function rpc(fn, args) {
     if (MOCK) return fresh().then(function (t) { return SBMock.rpc(t, fn, args || {}); });
-    return fresh().then(function (t) { return req('/rest/v1/rpc/' + fn, { method: 'POST', token: t, body: args || {} }); });
+    var send = function (t) { return req('/rest/v1/rpc/' + fn, { method: 'POST', token: t, body: args || {} }); };
+    return fresh().then(function (t) { return send(t).catch(function (e) { if (e.status !== 401) throw e; return renew().then(send); }); });
   }
   function departments() {
     if (MOCK) return Promise.resolve(SBMock.DEPTS.filter(function (d) { return !d.hidden; }));
@@ -124,7 +138,7 @@ var SB = (function () {
     return { type: q.get('type') || '' };
   }
 
-  return { enabled: enabled, session: session, signedIn: signedIn, fresh: fresh, signIn: signIn, signUp: signUp, recover: recover, resend: resend,
+  return { enabled: enabled, session: session, signedIn: signedIn, fresh: fresh, renew: renew, signIn: signIn, signUp: signUp, recover: recover, resend: resend,
     setPassword: setPassword, signOut: signOut, rpc: rpc, departments: departments, settings: settings, consumeHash: consumeHash };
 })();
 

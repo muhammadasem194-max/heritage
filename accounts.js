@@ -29,7 +29,7 @@ function loadProfile() {
 // ================= نافذة الدخول =================
 function loginSheet(target, from, err, onlyFull) {
   ACC.target = target || ''; ACC.from = from || ''; ACC.onlyFull = !!onlyFull; ACC.err = err || '';
-  ACC.mode = onlyFull ? 'google' : 'login';
+  ACC.mode = 'login';
   drawSheet();
 }
 function accMode(m) { ACC.mode = m; ACC.err = ''; drawSheet(); }
@@ -45,7 +45,7 @@ function drawSheet() {
   var err = ACC.err ? '<div class="alert err">' + esc(ACC.err) + '</div>' : '';
   var mode = SB.enabled() ? ACC.mode : 'google';
   if (mode === 'login') {
-    h += '<h2>تسجيل الدخول</h2><div class="muted">ادخل بإيميل الشركة (@' + COMPANY_DOMAIN + ').</div>' + err +
+    h += '<h2>تسجيل الدخول</h2><div class="muted">' + (ACC.onlyFull ? 'الإدارة دي بتفتح بإيميل الشركة. ادخل بيه مرة واحدة ومش هيتطلب منك تاني.' : 'ادخل بإيميل الشركة (@' + COMPANY_DOMAIN + ').') + '</div>' + err +
       '<form onsubmit="accLogin();return false" class="login-form"><input id="lg_email" type="email" dir="ltr" autocomplete="username" placeholder="name@' + COMPANY_DOMAIN + '">' +
       '<input id="lg_pw" type="password" dir="ltr" autocomplete="current-password" placeholder="الباسورد">' +
       '<button class="btn block big" type="submit">دخول</button></form>' +
@@ -105,7 +105,7 @@ function accLogin() {
   if (!validCompanyEmail(em)) { ACC.err = 'اكتب إيميل الشركة (@' + COMPANY_DOMAIN + ').'; return drawSheet(); }
   if (!pw) { ACC.err = 'اكتب الباسورد.'; return drawSheet(); }
   accBusy('بسجّل دخولك…');
-  SB.signIn(em, pw).then(loadProfile).then(function () { done(); afterLogin(); }).catch(accFail);
+  SB.signIn(em, pw).then(function () { Auth.clear(); return loadProfile(); }).then(function () { done(); afterLogin(); }).catch(accFail);
 }
 function afterLogin() {
   closeMenu(); A.me = null; drawAcct();

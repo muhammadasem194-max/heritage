@@ -80,7 +80,7 @@
     'تسجيل الحضور في المواقع بصورة سيلفي وتحديد الموقع، وتقارير شهرية.': 'Site check-in with a selfie and location, plus monthly reports.',
     'طلب إجازة، وموافقة الإدارة، والأرصدة.': 'Leave requests, management approval and balances.',
     'موافقة الحسابات الجديدة، والأقسام، والصلاحيات.': 'Approve new accounts, departments and permissions.',
-    'إدارة ملفات الموظفين': 'Employee files', 'في الموقع': 'On site', 'حضور النهارده': 'Today\'s attendance', 'مواقع الشركة': 'Company sites', 'موجود': 'on site', 'محدش سجّل حضور هنا.': 'Nobody has checked in here.', 'الصفحة دي لمديرين الموارد البشرية بس.': 'This page is for HR managers only.',
+    'إدارة ملفات الموظفين': 'Employee files', 'في الموقع': 'On site', 'الإدارة دي بتفتح بإيميل الشركة. ادخل بيه مرة واحدة ومش هيتطلب منك تاني.': 'This department opens with your company email. Sign in once and you will not be asked again.', 'السيرفر مش قادر يتأكد من حسابك دلوقتي. إنت لسه داخل — جرّب تاني بعد شوية.': 'The server cannot verify your account right now. You are still signed in - try again shortly.', 'حضور النهارده': 'Today\'s attendance', 'مواقع الشركة': 'Company sites', 'موجود': 'on site', 'محدش سجّل حضور هنا.': 'Nobody has checked in here.', 'الصفحة دي لمديرين الموارد البشرية بس.': 'This page is for HR managers only.',
     'القسم ده لسه بيتجهّز، وهيتضاف قريبًا.': 'This section is still being prepared and will be added soon.',
     'Heritage Coding — مشاريع التكويد': 'Heritage Coding — coding projects',
     'الصفحة دي للإدارة بس.': 'This page is for management only.',

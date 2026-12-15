@@ -40,8 +40,8 @@ var Auth = (function () {
     localStorage.setItem(KEY, JSON.stringify({ token: q.get('access_token'), exp: Date.now() + (+q.get('expires_in') || 3600) * 1000, scope: q.get('scope') || '' }));
     return 'ok';
   }
-  /** معاه صلاحية الدرايف (قسم التوثيق)؟ */
-  function hasDrive() { var t = get(); return !!(t && /auth\/drive(\s|$)/.test(t.scope || '')); }
+  /** شغال بدخول جوجل بصلاحية الدرايف؟ حساب الشركة له الأولوية دايمًا: دخول جوجل قديم على نفس الجهاز ما يأثرش عليه. */
+  function hasDrive() { if (typeof SB !== 'undefined' && SB.signedIn()) return false; var t = get(); return !!(t && /auth\/drive(\s|$)/.test(t.scope || '')); }
   function kind() { return localStorage.getItem(KKEY) || 'full'; }
   function signIn(silent, k) {
     if (k) localStorage.setItem(KKEY, k);
@@ -252,8 +252,8 @@ var DriveServer = (function () {
   };
 })();
 
-/** داخل بإيميل الشركة ومن غير دخول جوجل بصلاحية درايف؟ يبقى الدرايف عن طريق السيرفر. */
-function useDriveServer() { return typeof SB !== 'undefined' && SB.signedIn() && !Auth.hasDrive(); }
+/** داخل بإيميل الشركة؟ يبقى الدرايف عن طريق السيرفر. */
+function useDriveServer() { return typeof SB !== 'undefined' && SB.signedIn(); }
 var D = /[?&]mock=1/.test(location.search) ? DriveMock : (function () {
   var o = {};
   Object.keys(DriveReal).forEach(function (k) {
