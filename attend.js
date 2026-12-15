@@ -476,7 +476,7 @@ function lvFormHtml(forAdmin) {
     '<div class="grow"><label>لحد</label><input id="lv_to" type="date" value="' + today + '" onchange="lvCount()"></div></div>' +
     '<div id="lv_count" class="muted" style="margin-top:4px"></div>' +
     '<label>' + (forAdmin ? 'ملاحظة' : 'السبب (اختياري)') + '</label><textarea id="lv_note" rows="2"></textarea>' +
-    (forAdmin ? '<div class="muted">الإجازة اللي بتسجّلها الإدارة بتتسجل «موافقة» على طول.</div>' : '<div class="muted">الطلب بيروح لمدير قسمك الأول، وبعده للموارد البشرية للموافقة النهائية. الإجازة ما بتتحسبش غير بعد الموافقة النهائية.</div>') +
+    (forAdmin ? '<div class="muted">الإجازة اللي بتسجّلها الإدارة بتتسجل «موافقة» على طول.</div>' : '<div class="muted">الطلب بيروح لمدير قسمك، وبعده لمدير مشروعك لو متعيّن على مشروع، وبعدهم للموارد البشرية للموافقة النهائية. الإجازة ما بتتحسبش غير بعد الموافقة النهائية.</div>') +
     '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="lvSubmit(' + (forAdmin ? 'true' : 'false') + ')">' + (forAdmin ? 'تسجيل' : 'ابعت الطلب') + '</button>' +
     '<button class="btn ghost" onclick="LV.form=false;LV.add=false;lvRR()">إلغاء</button></div></div>';
 }
@@ -526,7 +526,7 @@ function lvRequests() {
   if (hr) h += LV.add ? lvFormHtml(true) : '<button class="btn block big" onclick="LV.add=true;lvRR();lvCount()">+ تسجيل إجازة لموظف</button>';
   h += '<div class="card no-print"><div class="row"><label class="grow" style="margin:0">سنة</label><input type="number" style="width:110px" value="' + d.year + '" onchange="LV.year=this.value;LV.data=null;lvRR()">' +
     '<button class="btn ghost small" onclick="LV.data=null;lvRR()">تحديث</button></div>' +
-    '<div class="muted" style="margin-top:6px">الطلب بيعدّي على مدير القسم الأول، وبعدها الموافقة النهائية من الموارد البشرية.</div></div>';
+    '<div class="muted" style="margin-top:6px">الطلب بيعدّي على مدير القسم، وبعده مدير المشروع، وبعدهم الموافقة النهائية من الموارد البشرية.</div></div>';
   var pend = d.leaves.filter(function (l) { return l.status === 'pending' && l.canAct; }),
     waiting = d.leaves.filter(function (l) { return l.status === 'pending' && !l.canAct; }),
     rest = d.leaves.filter(function (l) { return l.status !== 'pending'; });
@@ -534,12 +534,12 @@ function lvRequests() {
   if (!pend.length) h += '<div class="muted" style="margin:0 4px 12px">مفيش طلبات جديدة.</div>';
   var bal = {}; d.balances.forEach(function (b) { bal[b.email] = b; });
   pend.forEach(function (l) {
-    var b = bal[l.email], final = l.stage !== 'dept';
+    var b = bal[l.email], final = l.stage !== 'dept' && l.stage !== 'pm';
     h += '<div class="entry"><div class="row"><b class="grow">' + esc(l.name) + '</b><span class="chip">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
       '<div class="muted">' + fmtRange(l) + ' · اتطلب ' + esc(l.requested) + '</div>' + (l.note ? '<div>' + esc(l.note) + '</div>' : '') +
       lvStageHtml(l) +
       (b && (l.type === 'annual' || l.type === 'casual') ? '<div class="muted">رصيده المتبقي بعد الطلب ده: ' + b.remaining + ' يوم</div>' : '') +
-      '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="lvDecide(\'' + esc(l.id) + '\',\'approved\')">✔ ' + (final ? 'موافقة نهائية' : 'موافقة مدير القسم') + '</button>' +
+      '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="lvDecide(\'' + esc(l.id) + '\',\'approved\')">✔ ' + (final ? 'موافقة نهائية' : l.stage === 'pm' ? 'موافقة مدير المشروع' : 'موافقة مدير القسم') + '</button>' +
       '<button class="btn ghost grow" onclick="lvDecide(\'' + esc(l.id) + '\',\'rejected\')">✕ رفض</button></div></div>';
   });
   if (waiting.length) {
@@ -562,8 +562,8 @@ function lvRequests() {
 /** فين الطلب دلوقتي في دورة الموافقة. */
 function lvStageHtml(l) {
   if (l.status !== 'pending') return '';
-  if (l.stage === 'dept') return '<div><span class="chip warn">١) عند مدير القسم</span> <span class="muted">← بعدها الموارد البشرية</span></div>';
-  return '<div><span class="chip warn">' + (l.deptBy ? '٢) ' : '') + 'عند الموارد البشرية</span>' + (l.deptBy ? ' <span class="muted">✔ مدير القسم وافق ' + esc(l.deptAt || '') + '</span>' : '') + '</div>';
+  var ok = (l.deptBy ? ' <span class="muted">✔ مدير القسم وافق ' + esc(l.deptAt || '') + '</span>' : '') + (l.pmBy ? ' <span class="muted">✔ مدير المشروع وافق ' + esc(l.pmAt || '') + '</span>' : '');
+  return '<div><span class="chip warn">' + (l.stage === 'dept' ? 'عند مدير القسم' : l.stage === 'pm' ? 'عند مدير المشروع' : 'عند الموارد البشرية') + '</span>' + ok + '</div>';
 }
 function lvDecide(id, decision, undo) {
   var reply = '';
@@ -632,12 +632,14 @@ var AttMock = {
       if (!u || u.status !== 'active') throw new Error('حسابك مش مفعّل لسه.');
       as = u.email;
       extra = { name: u.full_name, exempt: !u.attendance_required, super: !!u.is_super_admin,
+        projects: (SBMock.db().members || []).filter(function (m) { return m.user === u.id; }).map(function (m) { return { id: m.project, role: m.role }; }),
         admin: u.is_super_admin || u.departments.some(function (x) { return x.id === 'hr' && x.role === 'admin'; }),
         depts: u.departments.map(function (x) { return x.id; }), deptAdmin: u.departments.filter(function (x) { return x.role === 'admin'; }).map(function (x) { return x.id; }) };
       attEnsureEmployee(store, as, extra, self.now());
-      store.approvers = function (depts) { // نفس leave_approvers في phase2_leaves.sql
-        var us = SBMock.db().users.filter(function (x) { return x.status === 'active'; }), o = { dept: [], hr: [], super: [] };
+      store.approvers = function (depts, projects) { // نفس leave_approvers في phase3_sector.sql
+        var us = SBMock.db().users.filter(function (x) { return x.status === 'active'; }), o = { dept: [], pm: [], hr: [], super: [] };
         us.forEach(function (x) {
+          (SBMock.db().members || []).forEach(function (m) { if (m.user === x.id && m.role === 'manager' && projects.indexOf(m.project) >= 0) o.pm.push({ email: x.email, name: x.full_name, project: m.project }); });
           x.departments.forEach(function (dd) {
             if (dd.role === 'admin' && depts.indexOf(dd.id) >= 0) o.dept.push({ email: x.email, name: x.full_name, dept: dd.id });
             if (dd.role === 'admin' && dd.id === 'hr') o.hr.push({ email: x.email, name: x.full_name });
@@ -646,7 +648,10 @@ var AttMock = {
         });
         return o;
       };
-      store.notify = function (to, subject, text) { d.mails = (d.mails || []).concat([{ to: to, subject: subject, text: text }]).slice(-30); console.log('📧 ' + to.join(',') + ' — ' + subject); };
+      store.notify = function (to, subject, text) { d.mails = (d.mails || []).concat([{ to: to, subject: subject, text: text }]).slice(-30);
+        var sd = SBMock.db(); sd.notes = sd.notes || [];
+        sd.users.forEach(function (x) { if (to.indexOf(x.email) >= 0) sd.notes.unshift({ id: 'n' + Math.random().toString(36).slice(2), user: x.id, title: subject, body: text, view: 'leaves', created_at: new Date().toISOString(), read_at: null }); });
+        SBMock.put(sd); console.log('📧 ' + to.join(',') + ' — ' + subject); };
     }
     var out = attHandle(store, as, action, JSON.parse(JSON.stringify(p)), self.now(), extra);
     self.save(d);

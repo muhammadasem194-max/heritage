@@ -8,7 +8,9 @@ var COMPANY_DOMAIN = 'egyrestorer.com';
 var STATUS_AR = { unverified: 'ما أكّدش الإيميل', pending: 'مستني الموافقة', active: 'مفعّل', rejected: 'مرفوض', suspended: 'موقوف' };
 var STATUS_CHIP = { unverified: '', pending: 'stage-during', active: 'stage-after', rejected: '', suspended: 'stage-during' };
 
-function deptName(id) { return (DEPT_AR && DEPT_AR[id === 'engineering' ? 'docs' : id]) || id; }
+function deptName(id) { return DEPT_AR[id] || id; }
+/** اسم دور الأدمن في القسم ده. */
+function adminRole(id) { return id === 'projects' ? 'مدير القطاع' : id === 'engineering' ? 'مدير الإدارة الهندسية' : inSector(id) ? 'مدير الإدارة' : 'أدمن'; }
 function isSuper() { return !!(PROF && PROF.status === 'active' && PROF.is_super_admin); }
 function adminDepts() { return PROF && PROF.status === 'active' ? PROF.departments.filter(function (d) { return d.role === 'admin'; }).map(function (d) { return d.id; }) : []; }
 function canAccounts() { return isSuper() || adminDepts().length > 0; }
@@ -17,6 +19,7 @@ function memberOf(id) { return isSuper() || !!(PROF && PROF.departments.some(fun
 /** يحمّل بياناتي من Supabase. */
 function loadProfile() {
   if (!SB.signedIn()) { PROF = null; return Promise.resolve(null); }
+  NT.state = NT.state || '';
   return SB.rpc('my_profile').then(function (p) {
     if (!p) throw new Error('AUTH: الحساب ده مش موجود — سجّل دخول تاني');
     PROF = p; return p;
@@ -74,7 +77,7 @@ function drawSheet() {
       '<button class="btn block big" type="submit">حفظ</button></form>';
   } else { // google
     h += '<h2>تسجيل الدخول</h2><div class="muted">' + (ACC.onlyFull
-      ? (SB.signedIn() ? 'الإدارة الهندسية لموظفين القسم بس. لو إنت منهم، اطلب من الإدارة تضيفك للقسم من «الحسابات والصلاحيات». أو ادخل بحساب جوجل الإدارة:' : 'الإدارة الهندسية محتاجة «تسجيل دخول الإدارة» بحساب جوجل (Google Drive)، أو ادخل بإيميل الشركة لو إنت من موظفين القسم.')
+      ? (SB.signedIn() ? 'المشروعات لموظفين القطاع والإدارة الهندسية بس. لو إنت منهم، اطلب من الإدارة تضيفك للقسم من «الحسابات والصلاحيات». أو ادخل بحساب جوجل الإدارة:' : 'المشروعات محتاجة «تسجيل دخول الإدارة» بحساب جوجل (Google Drive)، أو ادخل بإيميل الشركة لو إنت من موظفين القطاع أو الإدارة الهندسية.')
       : 'سجّل دخول بحساب جوجل بتاعك علشان تكمّل.') + '</div>' + err +
       (ACC.onlyFull ? '' : '<button class="btn block big" style="margin-top:14px" onclick="loginGo(\'staff\')">🕘 تسجيل دخول الموظفين</button>') +
       '<button class="btn ' + (ACC.onlyFull ? '' : 'secondary ') + 'block" style="margin-top:' + (ACC.onlyFull ? '14px' : '0') + '" onclick="loginGo(\'full\')">🏛 تسجيل دخول الإدارة</button>' +
@@ -163,7 +166,7 @@ function renderAccounts() {
   var pend = list.filter(function (u) { return u.status === 'pending'; });
   var rest = list.filter(function (u) { return u.status !== 'pending' && u.status !== 'unverified'; });
   var unv = list.filter(function (u) { return u.status === 'unverified'; });
-  var deps = isSuper() ? SBMock.DEPTS.map(function (d) { return d.id; }) : mine;
+  var deps = isSuper() ? SBMock.DEPTS.map(function (d) { return d.id; }) : SBMock.DEPTS.map(function (d) { return d.id; }).filter(function (id) { return deptBosses(id).some(function (b) { return mine.indexOf(b) >= 0; }); });
   var h = '<div class="tabs no-print">' + [['pending', 'طلبات التسجيل' + (pend.length ? ' (' + pend.length + ')' : '')], ['all', 'الحسابات']].map(function (t) {
     return '<button class="' + (ACC.tab === t[0] ? 'on' : '') + '" onclick="ACC.tab=\'' + t[0] + '\';accRR()">' + t[1] + '</button>';
   }).join('') + '</div>';
@@ -188,7 +191,7 @@ function accUserCard(u, pending) {
   var h = '<div class="entry"><div class="row"><div class="grow"><b>' + esc(u.full_name) + '</b>' + (me ? ' <span class="muted">(إنت)</span>' : '') +
     '<div class="muted" dir="ltr" style="text-align:right">' + esc(u.email) + '</div></div>' +
     (u.is_super_admin ? '<span class="chip on">Super Admin</span>' : '') + '<span class="chip ' + STATUS_CHIP[u.status] + '">' + STATUS_AR[u.status] + '</span></div>' +
-    '<div style="margin-top:4px">' + u.departments.map(function (d) { return '<span class="chip' + (d.role === 'admin' ? ' sel' : '') + '">' + deptName(d.id) + (d.role === 'admin' ? ' — أدمن' : '') + '</span>'; }).join('') +
+    '<div style="margin-top:4px">' + u.departments.map(function (d) { return '<span class="chip' + (d.role === 'admin' ? ' sel' : '') + '">' + deptName(d.id) + (d.role === 'admin' ? ' — <span>' + adminRole(d.id) + '</span>' : '') + '</span>'; }).join('') +
     (!u.attendance_required ? '<span class="chip">معفي من البصمة</span>' : '') + '</div>' +
     '<div class="muted" style="font-size:12px">سجّل ' + String(u.created_at || '').slice(0, 10) + (u.approved_by ? ' · وافق عليه ' + esc(u.approved_by) : '') + '</div>';
   if (pending) {
@@ -207,8 +210,8 @@ function accSuperBox(u, me) {
   var role = {}; u.departments.forEach(function (d) { role[d.id] = d.role; });
   return '<div class="acc-box"><table>' + SBMock.DEPTS.map(function (d) {
     return '<tr><td>' + d.name + '</td><td><select onchange="accDo(\'set_membership\',{target:\'' + u.id + '\',dept:\'' + d.id + '\',new_role:this.value||null},\'✔ اتحفظ\')">' +
-      [['', '—'], ['employee', 'موظف'], ['admin', 'أدمن']].map(function (o) { return '<option value="' + o[0] + '"' + ((role[d.id] || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td></tr>';
-  }).join('') + '</table>' +
+      [['', '—'], ['employee', 'موظف']].concat(deptBosses(d.id).indexOf(d.id) < 0 ? [] : [['admin', adminRole(d.id)]]).map(function (o) { return '<option value="' + o[0] + '"' + ((role[d.id] || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td></tr>';
+  }).join('') + '</table><div class="muted">المكتب الفني بيتبع مدير الإدارة الهندسية ومدير المشروع، فمالوش مدير قسم لوحده. مدير المشروع بيتحدد من «التعيين على المشروعات».</div>' +
     '<label class="row"><input type="checkbox" style="width:auto"' + (u.attendance_required ? '' : ' checked') + ' onchange="accDo(\'set_attendance_required\',{target:\'' + u.id + '\',val:!this.checked},\'✔ اتحفظ\')"> معفي من البصمة</label>' +
     '<label class="row"><input type="checkbox" style="width:auto"' + (u.is_super_admin ? ' checked' : '') + (me ? ' disabled' : '') + ' onchange="if(!this.checked||confirm(\'تدّي ' + esc(u.full_name).replace(/'/g, '') + ' صلاحية Super Admin؟ هيقدر يتحكم في كل حاجة.\'))accDo(\'set_super_admin\',{target:\'' + u.id + '\',val:this.checked},\'✔ اتحفظ\');else this.checked=false"> Super Admin (كل الصلاحيات)</label></div>';
 }

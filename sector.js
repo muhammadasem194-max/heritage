@@ -1,0 +1,171 @@
+/**
+ * الإدارة الهندسية (قسم التراث والقسم المعماري) وقطاع المشروعات (المشروعات، والأقسام، والمكتب الفني لكل مشروع)،
+ * وتعيين الموظفين على المشروعات (من الموارد البشرية: Super Admin ومدير القطاع بس).
+ * القواعد الحقيقية على السيرفر (supabase/phase3_sector.sql و driveOp_ في Code.gs) — الواجهة بتعرض بس.
+ */
+var SECTIONS = [
+  { id: 'restoration', ic: '🏛', view: 'restoration' },
+  { id: 'siteeng', ic: '👷', view: 'siteeng' },
+  { id: 'techoffice', ic: '📐', view: 'techoffice' }
+];
+var SEC = { people: null, open: {}, err: '', fresh: false }; // fresh: بياناتي (مشروعاتي وعدّاد الرسايل) لسه متحدّثة
+
+function inSector(d) { return d === 'projects' || SECTIONS.some(function (s) { return s.id === d; }); }
+/** الإدارة الهندسية أو قسم من أقسامها. */
+function isEng(d) { return d === 'engineering' || d === 'eng_heritage' || d === 'eng_arch'; }
+/** قسم ليه شغل على المشروعات: القطاع، أو الإدارة الهندسية. */
+function onProjects(d) { return isEng(d) || inSector(d); }
+/** من موظفين القطاع أو الإدارة الهندسية (أو Super Admin)؟ */
+function sectorMember() { return SB.signedIn() && (isSuper() || !!(PROF && PROF.status === 'active' && PROF.departments.some(function (d) { return onProjects(d.id); }))); }
+/** يدخل الإدارة الهندسية؟ موظفينها والـ Super Admin، ودخول جوجل بتاع الإدارة. موظفين القطاع لأ. */
+function canEng() {
+  return canDept('docs');
+}
+/** الشاشة دي تبع أنهي إدارة؟ (الحضور والإجازات والإشعارات لكل الموظفين، فمالهمش إدارة) */
+function deptOf(v) { return v === 'docs' || v === 'heritage' || v === 'arch' ? 'docs' : v === 'projects' || v === 'teams' || inSector(v) ? 'projects' : v === 'hr' || v === 'finance' ? v : ''; }
+var DEPT_LOCK = { docs: 'الإدارة الهندسية لموظفينها بس.', projects: 'قطاع المشروعات لموظفينه بس.', hr: 'إدارة الموارد البشرية لموظفينها بس.', finance: 'الإدارة المالية لموظفينها بس.' };
+/** كل حساب يفتح إدارته بس. الـ Super Admin ودخول جوجل بتاع الإدارة بيفتحوا الكل. */
+function canDept(k) {
+  if (!SB.signedIn() || Auth.hasDrive()) return canDocs();
+  return isSuper() || !!(PROF && PROF.status === 'active' && PROF.departments.some(function (d) { return k === 'docs' ? isEng(d.id) : k === 'projects' ? inSector(d.id) : d.id === k; }));
+}
+function deptLocked(v) { var k = deptOf(v); return !!k && signedIn() && !canDept(k); }
+function sectorHead() { return isSuper() || adminDepts().indexOf('projects') >= 0; }
+/** أسماء الموظفين بتظهر للمديرين بس (مدير قسم، أو مدير مشروع). */
+function seesNames() { return isSuper() || adminDepts().some(onProjects) || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.role === 'manager'; })); }
+/** يشوف كل المشروعات؟ (غيره بيشوف المتعيّن عليها بس). دخول جوجل بتاع الإدارة بيشوف الكل. */
+function seesAllProjects() { return !SB.signedIn() || Auth.hasDrive() || !!(PROF && PROF.all_projects); }
+function roleIn(u, dept) { var d = u.departments.filter(function (x) { return x.id === dept; })[0]; return d ? d.role : ''; }
+function projRole(u, pid) { var x = u.projects.filter(function (y) { return y.id === pid; })[0]; return x ? x.role : ''; }
+function secName(u) { return u.full_name || u.email; }
+function secNames(list, none) { return list.length ? '<span class="nt">' + list.map(function (u) { return esc(secName(u)); }).join('، ') + '</span>' : '<span class="muted">' + (none || 'لسه ما اتحددش') + '</span>'; }
+
+function secLoad() {
+  return SB.rpc('sector_people').then(function (p) { SEC.people = p || []; SEC.err = ''; }, function (e) { if (/^AUTH:/.test(e.message)) throw e; SEC.people = []; SEC.err = e.message; });
+}
+/** يتأكد إن بيانات الفريق (للمديرين) والمشروعات اتحمّلت، وإلا يحمّلها ويرسم تاني. */
+function secReady() {
+  var jobs = [];
+  if (seesNames() && !SEC.people) jobs.push(secLoad());
+  if (SB.signedIn() && !SEC.fresh) jobs.push(loadProfile().then(function () { SEC.fresh = true; }));
+  if (!S.projectsLoaded) jobs.push(api('listProjects').then(function (l) { S.projects = l; S.projectsLoaded = true; }));
+  if (!jobs.length) return true;
+  $('app').innerHTML = ''; busy();
+  Promise.all(jobs).then(function () { done(); render(); }).catch(fail);
+  return false;
+}
+function secRR() { var y = window.scrollY; render(); window.scrollTo(0, y); }
+function secErr() { return SEC.err ? '<div class="alert err">' + esc(SEC.err) + '</div>' : ''; }
+function secNoProjects() { return seesAllProjects() ? 'لسه مفيش مشروعات.' : 'إنت لسه مش متعيّن على مشروع. كلّم مدير القطاع.'; }
+
+// ================= الإدارة الهندسية =================
+function renderDocs() {
+  var h = deptCard('heritage', '🏛', DEPT_AR.eng_heritage) + deptCard('arch', '📏', DEPT_AR.eng_arch) + deptCard('techoffice\',\'docs', '📐', 'متابعة المكتب الفني');
+  if (!useDriveServer()) h += '<div class="card"><h3>👥 مشاركة مع الفريق</h3><div class="muted">اكتب إيميل حد من الفريق، فيشوف كل المشاريع ويعدّل فيها من الآب على حسابه. ' +
+    'لازم إيميله يكون متضاف في Google Cloud الأول.</div>' +
+    '<div class="row" style="margin-top:8px"><input id="shareEmail" class="grow" type="email" dir="ltr" placeholder="name@example.com">' +
+    '<button class="btn secondary" onclick="shareRoot()">شارك</button></div>' +
+    '<div id="teamList" class="muted" style="margin-top:10px">بحمّل مين عنده صلاحية…</div></div>';
+  $('app').innerHTML = h;
+  if (!useDriveServer()) drawTeam();
+}
+
+// ================= قطاع المشروعات =================
+function renderSector() {
+  $('app').innerHTML = deptCard('teams', '📋', 'المشروعات') + '<div class="section-head">أقسام القطاع</div>' +
+    SECTIONS.map(function (s) { return deptCard(s.view, s.ic, deptName(s.id)); }).join('') +
+    (sectorHead() && !canDept('hr') ? '<div class="section-head">الموظفين</div>' + deptCard('assign', '👷', 'التعيين على المشروعات') : '');
+}
+/** المشروعات: كل واحد بيشوف مشروعاته، والمديرين بيشوفوا الفريق كمان. */
+function renderTeams() {
+  if (!secReady()) return;
+  var h = '', names = seesNames();
+  if (!S.projects.length) h += '<div class="empty">' + secNoProjects() + '</div>';
+  S.projects.forEach(function (p) {
+    h += '<div class="card"><div class="row"><h2 class="grow nt" style="margin:0">' + esc(p.name) + '</h2><span class="chip code">' + esc(p.building) + '</span></div>' +
+      (p.site ? '<div class="muted nt">' + esc(p.site) + '</div>' : '');
+    if (names) {
+      var team = SEC.people.filter(function (u) { return projRole(u, p.id); }), rest = team.filter(function (u) { return projRole(u, p.id) !== 'manager'; });
+      h += '<div style="margin-top:8px;font-size:14px"><div><span class="muted">مدير المشروع:</span> ' + secNames(team.filter(function (u) { return projRole(u, p.id) === 'manager'; })) + '</div>';
+      SECTIONS.map(function (s) { return s.id; }).concat('projects').forEach(function (d) {
+        var ms = rest.filter(function (u) { return d === 'projects' ? !SECTIONS.some(function (s) { return roleIn(u, s.id); }) : roleIn(u, d); });
+        if (ms.length) h += '<div><span class="muted">' + deptName(d) + ':</span> ' + secNames(ms) + '</div>';
+      });
+      h += '</div>';
+    }
+    h += chatBtn(p.id) + '</div>';
+  });
+  $('app').innerHTML = h + secErr();
+}
+/** إدارة الترميم والصيانة، والإدارة الهندسية للمشروعات: مشروعاتي، وموظفين القسم للمديرين. */
+function renderSection(dept) {
+  if (!secReady()) return;
+  var h = '<h3 class="section-head">المشروعات</h3>' + (S.projects.length ? S.projects.map(function (p) {
+    return '<div class="entry"><div class="row"><b class="grow nt">' + esc(p.name) + '</b><span class="chip code">' + esc(p.building) + '</span></div>' + chatBtn(p.id) + '</div>';
+  }).join('') : '<div class="empty">' + secNoProjects() + '</div>');
+  $('app').innerHTML = h + secStaffHtml(dept) + secErr();
+}
+function secStaffHtml(dept) {
+  if (!seesNames()) return '';
+  var all = SEC.people.filter(function (u) { return roleIn(u, dept); }), mgr = all.filter(function (u) { return roleIn(u, dept) === 'admin'; }), staff = all.filter(function (u) { return roleIn(u, dept) !== 'admin'; });
+  return (mgr.length ? '<h3 class="section-head">مدير الإدارة</h3>' + mgr.map(secUserCard).join('') : '') +
+    (staff.length ? '<h3 class="section-head">الموظفين (' + staff.length + ')</h3>' + staff.map(secUserCard).join('') : '');
+}
+function secUserCard(u) {
+  return '<div class="entry"><b class="nt">' + esc(secName(u)) + '</b><div style="margin-top:4px">' + secProjChips(u) + '</div></div>';
+}
+function secProjChips(u) {
+  return u.projects.length ? u.projects.map(function (p) { return '<span class="chip' + (p.role === 'manager' ? ' sel' : '') + '"><span class="nt">' + esc(p.name) + '</span>' + (p.role === 'manager' ? ' <span>(مدير المشروع)</span>' : '') + '</span>'; }).join('')
+    : secNeedsProject(u) ? '<span class="chip stage-during">مش متعيّن على مشروع</span>' : '';
+}
+/** كل موظف في القطاع لازم يبقى على مشروع واحد على الأقل (ما عدا مدير القطاع). */
+function secNeedsProject(u) { return !u.projects.length && roleIn(u, 'projects') !== 'admin' && u.departments.some(function (d) { return inSector(d.id); }); }
+
+// ================= المكتب الفني لكل مشروع (التوثيق أثناء الأعمال) =================
+function renderTechOffice() {
+  if (!secReady()) return;
+  var names = seesNames(), h = '';
+  if (seesAllProjects()) h += '<button class="btn block big" onclick="S.newPhase=\'during\';S.view=\'new\';render()">+ مشروع جديد</button>';
+  if (!S.projects.length) h += '<div class="empty">' + secNoProjects() + '</div>';
+  S.projects.forEach(function (p) {
+    h += '<div class="card"><div class="row"><h2 class="grow nt" style="margin:0">' + esc(p.name) + '</h2><span class="chip code">' + esc(p.building) + '</span></div>';
+    if (names) {
+      h += '<div style="margin-top:6px;font-size:14px"><div><span class="muted">مدير المشروع:</span> ' + secNames(SEC.people.filter(function (u) { return projRole(u, p.id) === 'manager'; })) + '</div>' +
+        '<div><span class="muted">مهندسين المكتب الفني:</span> ' + secNames(SEC.people.filter(function (u) { return roleIn(u, 'techoffice') && projRole(u, p.id) === 'member'; }), 'لسه محدش اتعيّن') + '</div></div>';
+    }
+    h += '<button class="btn block' + (p.during ? '' : ' ghost') + '" style="margin-top:10px" onclick="openProject(\'' + p.id + '\',\'during\')">🏗 <span>' + (p.during ? MODE_AR.during : 'بدء التوثيق أثناء الأعمال') + '</span></button>' + chatBtn(p.id) + '</div>';
+  });
+  $('app').innerHTML = h + secErr();
+}
+
+// ================= الموارد البشرية ← تعيين الموظفين على المشروعات =================
+function renderAssign() {
+  if (!sectorHead()) { $('app').innerHTML = '<div class="empty">التعيين على المشروعات لمدير القطاع والـ Super Admin بس.</div>'; return; }
+  if (!secReady()) return;
+  var list = SEC.people.filter(function (u) { return u.can_assign; }), free = list.filter(secNeedsProject);
+  var h = free.length ? '<div class="alert warn">موظفين لسه مش متعيّنين على مشروع: <b>' + free.length + '</b></div>' : '';
+  if (!list.length) h += '<div class="empty">لسه مفيش موظفين في قطاع المشروعات.</div>';
+  free.concat(list.filter(function (u) { return !secNeedsProject(u); })).forEach(function (u) {
+    var open = SEC.open[u.id];
+    h += '<div class="entry"><div class="row"><div class="grow"><b class="nt">' + esc(secName(u)) + '</b><div class="muted">' + u.departments.filter(function (d) { return inSector(d.id); }).map(function (d) { return '<span>' + deptName(d.id) + '</span>'; }).join('، ') + '</div></div>' +
+      '<button class="btn ghost small" onclick="SEC.open[\'' + u.id + '\']=!SEC.open[\'' + u.id + '\'];secRR()">' + (open ? 'قفل' : 'تعديل المشروعات') + '</button></div><div style="margin-top:4px">' + secProjChips(u) + '</div>';
+    if (open) {
+      h += '<div class="acc-box">' + (S.projects.length ? '<table>' + S.projects.map(function (p) {
+        var r = projRole(u, p.id);
+        return '<tr><td class="nt">' + esc(p.name) + '</td><td><select onchange="secAssign(\'' + p.id + '\',\'' + u.id + '\',this.value||null)">' + [['', '—'], ['member', 'موظف في المشروع'], ['manager', 'مدير المشروع']].map(function (o) {
+          return '<option value="' + o[0] + '"' + (r === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('') + '</select></td></tr>';
+      }).join('') + '</table>' : '<div class="muted">لسه مفيش مشروعات.</div>') + '</div>';
+    }
+    h += '</div>';
+  });
+  $('app').innerHTML = h + secErr();
+}
+function secAssign(pid, uid, role) {
+  var p = S.projects.filter(function (x) { return x.id === pid; })[0];
+  busy('بحفظ…');
+  SB.rpc('set_project_member', { p_project: pid, p_name: p ? p.name : '', target: uid, new_role: role })
+    .then(function () { return Promise.all([secLoad(), loadProfile()]); })
+    .then(function () { done(); toast('✔ اتحفظ', 2500); secRR(); })
+    .catch(function (e) { done(); if (/^AUTH:/.test(e.message)) return fail(e); alert(e.message); secRR(); });
+}

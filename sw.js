@@ -1,6 +1,6 @@
 // Service worker: يخزّن ملفات الآب علشان يفتح بسرعة. البيانات نفسها دايمًا من الدرايف.
-var CACHE = 'heritage-v17';
-var FILES = ['./', 'index.html', 'i18n.js', 'coding.js', 'drive.js', 'config.js', 'attend-core.js', 'attend.js', 'sb.js', 'accounts.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'hero.jpg', 'logo.svg', 'logo-dark.svg'];
+var CACHE = 'heritage-v18';
+var FILES = ['./', 'index.html', 'i18n.js', 'coding.js', 'drive.js', 'config.js', 'attend-core.js', 'attend.js', 'sb.js', 'accounts.js', 'sector.js', 'push.js', 'chat.js', 'refresh.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'hero.jpg', 'logo.svg', 'logo-dark.svg'];
 
 self.addEventListener('install', function (e) {
   // cache:'reload' = هات من السيرفر مش من كاش المتصفح، علشان كل الملفات تبقى من نفس النسخة
@@ -12,6 +12,23 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
+});
+// ---------- إشعارات التليفون ----------
+self.addEventListener('push', function (e) {
+  var d = {}; try { d = e.data.json(); } catch (x) { }
+  e.waitUntil(self.registration.showNotification(d.title || 'المرمم المصري', {
+    body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', dir: 'rtl', lang: 'ar', tag: d.id || undefined, data: { view: d.view || '' }
+  }));
+});
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var view = String((e.notification.data || {}).view || '').replace(/[^a-z]/g, '');
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (cs) {
+    var c = cs.filter(function (x) { return x.url.indexOf(self.registration.scope) === 0; })[0];
+    if (!c) return self.clients.openWindow('./' + (view ? '?go=' + view : ''));
+    c.postMessage({ go: view });
+    return c.focus();
+  }));
 });
 // ملفات الآب: من النت الأول (علشان التحديثات توصل)، ولو مفيش نت من الكاش
 self.addEventListener('fetch', function (e) {

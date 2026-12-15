@@ -216,7 +216,7 @@ var DriveMock = (function () {
   };
 })();
 
-// ================= الدرايف عن طريق السيرفر (موظفين إيميلات الشركة — الإدارة الهندسية) =================
+// ================= الدرايف عن طريق السيرفر (موظفين إيميلات الشركة — قطاع المشروعات) =================
 // نفس دوال DriveReal، بس كل عملية بتروح لسيرفر الحضور (Apps Script) وهو بيشتغل على فولدر المشاريع بتاع الشركة.
 var DriveServer = (function () {
   function call(op, args) { return ATT.call('drive', { op: op, args: args || {} }); }
@@ -486,6 +486,10 @@ var SERVER = (function () {
         rootFolder(true).then(function (r) { return r ? D.listFolders(r) : []; }).catch(function () { return []; })
       ]).then(function (res) {
         var seen = {}, fs = [];
+        if (MOCK && !seesAllProjects()) { // نفس فلتر السيرفر (driveOp_)
+          var mine = PROF.projects.map(function (x) { return x.id; });
+          res = res.map(function (l) { return l.filter(function (f) { return mine.indexOf(f.id) >= 0; }); });
+        }
         res[0].concat(res[1].filter(function (f) { return /"building"/.test(f.description || ''); })).forEach(function (f) {
           if (!seen[f.id]) { seen[f.id] = 1; fs.push(f); }
         });
