@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
-<script src="i18n.js?v=23"></script>
+<script src="i18n.js?v=24"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -242,20 +242,20 @@
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=23"></script>
-<script src="coding.js?v=23"></script>
-<script src="drive.js?v=23"></script>
-<script src="attend-core.js?v=23"></script>
-<script src="attend.js?v=23"></script>
-<script src="sb.js?v=23"></script>
-<script src="accounts.js?v=23"></script>
-<script src="sector.js?v=23"></script>
-<script src="push.js?v=23"></script>
-<script src="chat.js?v=23"></script>
-<script src="refresh.js?v=23"></script>
-<script src="upload.js?v=23"></script>
-<script src="xlsx.js?v=23"></script>
-<script src="plan.js?v=23"></script>
+<script src="config.js?v=24"></script>
+<script src="coding.js?v=24"></script>
+<script src="drive.js?v=24"></script>
+<script src="attend-core.js?v=24"></script>
+<script src="attend.js?v=24"></script>
+<script src="sb.js?v=24"></script>
+<script src="accounts.js?v=24"></script>
+<script src="sector.js?v=24"></script>
+<script src="push.js?v=24"></script>
+<script src="chat.js?v=24"></script>
+<script src="refresh.js?v=24"></script>
+<script src="upload.js?v=24"></script>
+<script src="xlsx.js?v=24"></script>
+<script src="plan.js?v=24"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -599,7 +599,7 @@ function addLevelPrompt() {
   api('addLevel', S.project.id, { code: code, name: name }).then(function (p) { S.project = p; S.level = code.toUpperCase(); done(); render(); }).catch(fail);
 }
 function levelObj() { return S.project.levels.filter(function (l) { return l.code === S.level; })[0]; }
-function spacesOf(level) { return S.project.rows.filter(function (r) { return r.kind === 'space' && r.level === level; }).sort(function (a, b) { return a.number - b.number; }); }
+function spacesOf(level) { return S.project.rows.filter(function (r) { return r.kind === 'space' && r.code && r.level === level; }).sort(function (a, b) { return a.number - b.number; }); }
 
 // ================= تبويب المساقط =================
 var editSpaces = null; // نسخة قابلة للتعديل من اقتراح التحليل
@@ -668,12 +668,21 @@ function previewImport() {
   api('previewImport', S.project.id, IMP.text).then(function (res) { IMP.preview = res; done(); renderPlans(); }).catch(fail);
 }
 function applyImport() {
-  busy('بحفظ الأكواد وبعمل فولدر لكل عنصر على الدرايف… ممكن ياخد دقيقة');
-  api('importBatch', S.project.id, IMP.text).then(function (res) {
-    done();
-    if (res.errors && res.errors.length) { IMP.preview = res; return renderPlans(); }
+  busy('بحفظ الأكواد…');
+  var pid = S.project.id;
+  api('importBatch', pid, IMP.text).then(function (res) {
+    if (res.errors && res.errors.length) { done(); IMP.preview = res; return renderPlans(); }
     S.project = res.project; IMP = { text: '', preview: null, open: false };
-    toast('اتعمل ' + res.results.length + ' عنصر وفولدراتهم ✔', 4000); render();
+    busy('الأكواد اتحفظت ✔ بعمل فولدرات العناصر على الدرايف… ممكن ياخد كام دقيقة');
+    var wait = res.results.filter(function (r) { return r.pending; }).length;
+    return api('importFolders', pid).then(function (f) {
+      S.project = f.project; done(); render();
+      if (f.failed) alert('التكويد اتحفظ كله. فيه ' + f.failed + ' فولدر ما اتعملش، وهيتعمل لوحده مع أول صورة للعنصر.\n' + f.why);
+      else toast('✔ اتحفظ ' + res.results.length + ' سجل' + (wait ? '، منهم ' + wait + ' معلّق محتاج قرار' : ''), 5000);
+    }, function (e) {
+      done(); render();
+      alert('التكويد اتحفظ كله. الفولدرات ما كملتش، وهتتعمل لوحدها مع أول صورة لكل عنصر.\n' + (e.message || e));
+    });
   }).catch(fail);
 }
 function copyRegisterForClaude() {

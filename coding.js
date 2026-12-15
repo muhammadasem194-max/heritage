@@ -109,7 +109,12 @@ function computeCode_(p, item) {
       loc += zone;
       if (kind === 'W' || kind === 'D') {
         if (!(r.type >= 1)) throw new Error('حدد نوع ال' + (kind === 'W' ? 'شباك' : 'باب'));
-        var n = (prev && prev.serial && prev.type === r.type) ? prev.serial : nextSerial_(p, kind, r.type);
+        // رقم اللوحة المعتمدة (approved_serial) له الأولوية طالما مش محجوز لعنصر تاني من نفس النوع
+        var want = parseInt(r.approved_serial, 10), head = kind + pad_(r.type, 2) + '-';
+        var free = want >= 1 && !p.rows.some(function (x) {
+          return x.id !== r.id && x.code && x.code.indexOf(head) === 0 && parseInt(x.code.split('-').pop(), 10) === want;
+        });
+        var n = (prev && prev.code && prev.serial && prev.type === r.type) ? prev.serial : free ? want : nextSerial_(p, kind, r.type);
         r.serial = n;
         code = kind + pad_(r.type, 2) + '-' + loc + '-' + pad_(n, 3);
       } else if ((kind === 'FL' || kind === 'CL') && !(kind === 'FL' && r.number)) {
@@ -156,6 +161,12 @@ function newId_(kind) {
   return (kind || 'r') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
 
+/** حدود الفراغ ممكن تيجي باسم polygon بدل poly — الاتنين نفس الحاجة. */
+function polyOf_(r) {
+  if (r.poly === undefined && Array.isArray(r.polygon) && r.polygon.length >= 3 && r.polygon.every(function (pt) { return Array.isArray(pt) && pt.length >= 2 && isFinite(+pt[0]) && isFinite(+pt[1]); })) r.poly = r.polygon;
+  return r;
+}
+
 /** يقرا نص الدفعة اللي طالع من Claude/ChatGPT (حتى لو جوه ```json). */
 function parseBatch_(text) {
   var t = String(text || '').trim();
@@ -187,6 +198,7 @@ function importBatchRows_(p, batch) {
       // تحديث المسقط بس لعنصر موجود بالكود: {"code":"GF01","poly":[[x,y],…]}
       if (!it.id && it.code) { var byCode = findRowByCode_(p, String(it.code).toUpperCase()); if (byCode) { it.id = byCode.id; delete it.code; } }
       if (!it.id) throw new Error('ملوش id');
+      polyOf_(it);
       if (it.poly !== undefined) {
         var okPoly = Array.isArray(it.poly) && it.poly.length >= 3 && it.poly.every(function (pt) { return Array.isArray(pt) && pt.length >= 2 && isFinite(+pt[0]) && isFinite(+pt[1]); });
         if (!okPoly) throw new Error('poly لازم يكون 3 نقط أو أكتر بالشكل [[x,y],[x,y],…]');

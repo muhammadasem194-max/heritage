@@ -349,7 +349,7 @@ var SERVER = (function () {
       if (!jid) throw new Error('ملف المشروع مش موجود');
       return D.readText(jid).then(function (t) {
         var p = typeof t === 'string' ? JSON.parse(t) : t;
-        p.rows = p.rows || []; p.types = p.types || { W: [], D: [] };
+        p.rows = p.rows || []; p.rows.forEach(polyOf_); p.types = p.types || { W: [], D: [] };
         p.folders.names = p.folders.names || {}; p.photoMeta = p.photoMeta || {};
         return (cache[id] = { p: p, jsonId: jid });
       });
@@ -439,14 +439,20 @@ var SERVER = (function () {
     }).then(function () { return entry; });
   }
 
-  function elementFolder(p, row) {
-    var entry = p.folders.spaces[row.space];
-    var ready = entry && entry.cats[row.kind] ? Promise.resolve(entry) : spaceFolders(p, findRowByCode_(p, row.space));
+  /** have: فولدرات موجودة فعلًا على الدرايف (من محاولة استيراد ما كملتش) — بنستخدمها بدل ما نكررها. */
+  function elementFolder(p, row, have) {
+    var entry = p.folders.spaces[row.space], sp = findRowByCode_(p, row.space);
+    if (!sp || !row.space) return Promise.reject(new Error('العنصر ده مربوط بفراغ لسه ملوش كود (' + (row.space || '؟') + '). كوّد الفراغ الأول.'));
+    var ready = entry && entry.cats[row.kind] ? Promise.resolve(entry) : spaceFolders(p, sp);
     return ready.then(function (entry) {
       var name = row.code || ('معلّق - ' + (row.label || row.id));
       var fid = p.folders.elements[row.id];
       if (fid) return ensureName(p, fid, name);
-      return mkFolder(p, name, entry.cats[row.kind]).then(function (fid) { p.folders.elements[row.id] = fid; return fid; });
+      return (have ? have(entry.cats[row.kind]) : Promise.resolve({})).then(function (m) {
+        if (!m[name]) return null;
+        var f = m[name]; delete m[name];
+        p.folders.names[f] = name; return (p.folders.elements[row.id] = f);
+      }).then(function (f) { return f || mkFolder(p, name, entry.cats[row.kind]).then(function (fid) { p.folders.elements[row.id] = fid; return fid; }); });
     }).then(function (fid) { row.folderUrl = folderUrl(fid); return fid; });
   }
 
@@ -690,7 +696,7 @@ var SERVER = (function () {
       return mutate(id, function (p) {
         levelOf(p, levelCode);
         var created = applySpacesToProject_(p, levelCode, spaces);
-        return pool(p.rows.filter(function (r) { return r.kind === 'space' && r.level === levelCode; }), 3, function (r) { return spaceFolders(p, r); })
+        return pool(p.rows.filter(function (r) { return r.kind === 'space' && r.code && r.level === levelCode; }), 3, function (r) { return spaceFolders(p, r); })
           .then(function () { return { project: clientView(p), created: created }; });
       });
     },
@@ -785,16 +791,29 @@ var SERVER = (function () {
         var res = importBatchRows_(p, parseBatch_(text));
         if (res.errors.length) return { __noSave: true, value: { errors: res.errors, results: res.results } };
         p.rows.forEach(function (r) {
-          if (r.kind === 'space' && !p.levels.some(function (l) { return l.code === r.level; })) p.levels.push({ code: r.level, name: '', plans: [] });
+          if (r.kind === 'space' && r.level && !p.levels.some(function (l) { return l.code === r.level; })) p.levels.push({ code: r.level, name: r.level === 'ST' ? 'السلالم' : '', plans: [] });
         });
+        // الأكواد بتتحفظ هنا الأول. الفولدرات خطوة لوحدها (importFolders)، فلو وقفت في النص التكويد ما يضيعش.
+        return { project: clientView(p), results: res.results, errors: [] };
+      });
+    },
+    /** فولدرات التكويد بعد الاستيراد. اللي يفشل بيتعمل لوحده مع أول صورة للعنصر. */
+    importFolders: function (id) {
+      return mutate(id, function (p) {
+        var failed = 0, lists = {}, why = '';
+        function soft(pr) { return pr.catch(function (e) { if (/^AUTH/.test(e.message)) throw e; failed++; why = why || e.message; }); }
+        function have(cat) {
+          return lists[cat] || (lists[cat] = D.listFolders(cat).then(function (fs) { var m = {}, used = {}; Object.keys(p.folders.elements).forEach(function (k) { used[p.folders.elements[k]] = 1; }); fs.forEach(function (f) { if (!used[f.id]) m[f.name] = f.id; }); return m; }));
+        }
+        delete p.folders.spaces['']; // فراغ معلّق من غير كود كان بيتعمله فولدر بالغلط
         return levelFolders(p)
-          .then(function () { return pool(p.rows.filter(function (r) { return r.kind === 'space'; }), 3, function (r) { return spaceFolders(p, r); }); })
+          .then(function () { return pool(p.rows.filter(function (r) { return r.kind === 'space' && r.code; }), 3, function (r) { return soft(spaceFolders(p, r)); }); })
           .then(function () {
-            return pool(p.rows.filter(function (r) { return r.kind !== 'space' && r.kind !== 'zone' && r.space; }), 5, function (r) {
-              return elementFolder(p, r).then(function () { return r.photos && r.photos.length ? movePhotos(p, r, []) : null; });
+            return pool(p.rows.filter(function (r) { return r.kind !== 'space' && r.kind !== 'zone' && findRowByCode_(p, r.space || '-'); }), 5, function (r) {
+              return soft(elementFolder(p, r, have).then(function () { return r.photos && r.photos.length ? movePhotos(p, r, []) : null; }));
             });
           })
-          .then(function () { return { project: clientView(p), results: res.results, errors: [] }; });
+          .then(function () { return { project: clientView(p), failed: failed, why: why }; });
       });
     },
 
