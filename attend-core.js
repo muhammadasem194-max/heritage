@@ -92,21 +92,15 @@ function attDistance(lat1, lng1, lat2, lng2) {
   return Math.round(2 * R * Math.asin(Math.sqrt(a)));
 }
 
-/** المواقع المسموح للموظف يسجّل فيها. */
-function attEmpSites(emp, sites) {
-  var act = sites.filter(function (s) { return s.active !== false; });
-  var ids = String(emp.sites || '').trim();
-  if (!ids || ids === 'all' || ids === 'الكل') return act;
-  var list = ids.split(',').map(function (x) { return x.trim(); });
-  return act.filter(function (s) { return list.indexOf(String(s.id)) >= 0; });
-}
+/** أي موظف يسجّل من أي موقع شغال من مواقع الشركة (مفيش مواقع محددة لكل موظف). */
+function attOpenSites(sites) { return sites.filter(function (s) { return s.active !== false; }); }
 
-/** أقرب موقع من المواقع المسموحة. */
+/** الموقع اللي الموظف جوه نطاقه (الأقرب لو أكتر من واحد)، ولو برّه كل المواقع: أقرب موقع. */
 function attNearest(sites, lat, lng) {
   var best = null;
   sites.forEach(function (s) {
-    var d = attDistance(lat, lng, +s.lat, +s.lng);
-    if (!best || d < best.dist) best = { site: s, dist: d };
+    var d = attDistance(lat, lng, +s.lat, +s.lng), inside = d <= (+s.radius || 150);
+    if (!best || (inside !== best.inside ? inside : d < best.dist)) best = { site: s, dist: d, inside: inside };
   });
   return best;
 }
@@ -122,8 +116,8 @@ function attCheckPunch(o) {
   var pos = o.pos || {};
   if (pos.lat == null || pos.lng == null || isNaN(+pos.lat) || isNaN(+pos.lng)) throw new Error('ما وصلش مكانك — شغّل تحديد الموقع (GPS) واسمح للآب بيه.');
   if (+pos.acc > st.maxAcc) throw new Error('دقة تحديد المكان ضعيفة (±' + Math.round(pos.acc) + ' متر، والمطلوب ' + st.maxAcc + ' أو أقل). شغّل الـ GPS واطلع في مكان مفتوح وجرّب تاني.');
-  var allowed = attEmpSites(o.emp, o.sites || []);
-  if (!allowed.length) throw new Error('مفيش موقع متحدد ليك — كلّم الإدارة.');
+  var allowed = attOpenSites(o.sites || []);
+  if (!allowed.length) throw new Error('لسه مفيش مواقع متسجلة للشركة — كلّم الإدارة.');
   var near = attNearest(allowed, +pos.lat, +pos.lng);
   var radius = +near.site.radius || 150;
   if (near.dist > radius) throw new Error('إنت برّه نطاق الموقع: أقرب موقع ليك «' + near.site.name + '» على بُعد ' + near.dist + ' متر، والمسموح ' + radius + ' متر.');
@@ -290,7 +284,7 @@ function attHandle(store, email, action, p, now, extra) {
     return {
       email: email, name: emp ? emp.name : '', role: isAdmin ? 'admin' : emp && emp.active !== false ? 'employee' : 'none',
       isOwner: isOwner, employee: !!(emp && emp.active !== false), exempt: !!extra.exempt, settings: settings, now: now,
-      sites: emp ? attEmpSites(emp, sites).map(function (s) { return { id: s.id, name: s.name, lat: +s.lat, lng: +s.lng, radius: +s.radius }; }) : [],
+      sites: emp ? attOpenSites(sites).map(function (s) { return { id: s.id, name: s.name, lat: +s.lat, lng: +s.lng, radius: +s.radius }; }) : [],
       today: mine.filter(function (r) { return r.date === now.date; }).map(attPublicRec),
       month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,
       leaves: emp ? myLeaves() : [], balance: emp ? attLeaveBalance(emp, leaves(), settings, now.date.slice(0, 4)) : null,
@@ -434,7 +428,7 @@ function attHandle(store, email, action, p, now, extra) {
     if (em === email && e.role !== 'admin' && !isOwner) throw new Error('ما ينفعش تشيل صلاحية الإدارة من نفسك.');
     var annual = e.annual === '' || e.annual == null ? (prev && prev.annual !== undefined ? prev.annual : '') : Math.max(0, Math.min(60, Math.round(+e.annual)));
     if (annual !== '' && isNaN(annual)) throw new Error('رصيد الإجازات لازم يكون رقم');
-    store.saveEmployee({ email: em, name: String(e.name).trim(), role: e.role === 'admin' ? 'admin' : 'employee', sites: e.sites || 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date), annual: annual });
+    store.saveEmployee({ email: em, name: String(e.name).trim(), role: e.role === 'admin' ? 'admin' : 'employee', sites: 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date), annual: annual });
     return store.employees();
   }
   if (action === 'saveSettings') {

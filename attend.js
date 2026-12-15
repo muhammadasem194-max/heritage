@@ -60,9 +60,21 @@ function attGetPos() {
 // ================= الحالة =================
 var A = { me: null, admin: null, day: null, dayDate: '', rep: null, repMonth: '', repDetail: false, edit: null, bulk: false, pos: null, open: {} };
 function openAtt() { S.view = 'att'; A.me = null; render(); }
-function attLoadMe() {
+/** طلب واحد بس لنفس البيانات: لو فيه طلب لسه ماشي، الشاشات كلها بتستنى نفسه (السيرفر بيمشّي الطلبات ورا بعض). */
+var ATT_WAIT = {};
+function attOnce(action, again) {
+  var who = (SB.session() || {}).access || Auth.token() || '', w = ATT_WAIT[action];
+  if (w && w.who === who && !again) return w.p;
+  w = ATT_WAIT[action] = { who: who };
+  var end = function () { if (ATT_WAIT[action] === w) ATT_WAIT[action] = null; };
+  w.p = ATT.call(action).then(function (r) { end(); return r; }, function (e) { end(); throw e; });
+  return w.p;
+}
+/** مدير في الموارد البشرية؟ من بيانات الحساب على طول (نفس قاعدة السيرفر) من غير ما نستنى سيرفر الحضور. */
+function hrAdmin() { return A.me ? A.me.role === 'admin' : isSuper() || adminDepts().indexOf('hr') >= 0; }
+function attLoadMe(again) {
   busy('بحمّل بياناتك…');
-  return ATT.call('me').then(function (me) { A.me = me; done(); renderAtt(); }).catch(fail);
+  return attOnce('me', again).then(function (me) { A.me = me; done(); renderAtt(); }).catch(fail);
 }
 function attRR() { var y = window.scrollY; renderAtt(); window.scrollTo(0, y); }
 function fmtDayAr(d) { var p = d.split('-'); return ATT_DOW[attDow(d)] + ' ' + (+p[2]) + '/' + (+p[1]); }
@@ -90,7 +102,7 @@ function renderAtt() {
 }
 function attLoadAdmin() {
   busy('بحمّل بيانات الإدارة…');
-  ATT.call('admin').then(function (d) { A.admin = d; done(); renderAtt(); }).catch(fail);
+  attOnce('admin').then(function (d) { A.admin = d; done(); renderAtt(); }).catch(fail);
 }
 
 // ---------- تسجيلي (الموظف) ----------
@@ -112,15 +124,15 @@ function attMe() {
   var type = isIn ? 'out' : 'in';
   h += '<label class="btn block big att-btn ' + type + '">📸 ' + (isIn ? 'تسجيل انصراف' : 'تسجيل حضور') +
     '<input type="file" accept="image/*" capture="user" class="hide" onchange="attPunch(\'' + type + '\', this)"></label>' +
-    '<div class="muted">هيتفتح الكاميرا الأمامية علشان صورة سيلفي، وبعدين الآب هيحدد مكانك. لازم تكون جوه الموقع وتكون شغّلت الـ GPS.</div>' +
+    '<div class="muted">هيتفتح الكاميرا الأمامية علشان صورة سيلفي، وبعدين الآب هيحدد مكانك. لازم تكون جوه أي موقع من مواقع الشركة وتكون شغّلت الـ GPS.</div>' +
     '<div class="muted" style="margin-top:4px">المواعيد: ' + esc(me.settings.start) + ' ← ' + esc(me.settings.end) + ' · السماح ' + me.settings.grace + ' دقيقة</div></div>';
 
-  h += '<div class="card"><div class="row"><h3 class="grow">📍 مواقعك</h3><button class="btn ghost small" onclick="attWhere()">أنا فين؟</button></div>' +
+  h += '<div class="card"><div class="row"><h3 class="grow">📍 مواقع الشركة</h3><button class="btn ghost small" onclick="attWhere()">أنا فين؟</button></div>' +
     (me.sites.length ? me.sites.map(function (s) {
       var d = A.pos ? attDistance(A.pos.lat, A.pos.lng, s.lat, s.lng) : null;
       return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b class="grow">' + esc(s.name) + '</b>' +
         (d == null ? '<span class="muted">النطاق ' + s.radius + ' م</span>' : '<span class="chip ' + (d <= s.radius ? 'stage-after' : 'stage-during') + '">' + (d <= s.radius ? 'جوه النطاق' : 'بعيد') + ' · ' + d + ' م</span>') + '</div>';
-    }).join('') : '<div class="muted">مفيش مواقع متحددة ليك — كلّم الإدارة.</div>') +
+    }).join('') : '<div class="muted">لسه مفيش مواقع متسجلة للشركة — كلّم الإدارة.</div>') +
     (A.pos ? '<div class="muted" style="margin-top:6px">دقة الـ GPS دلوقتي: ±' + A.pos.acc + ' م</div>' : '') + '</div>';
 
   if (today.length) {
@@ -162,7 +174,7 @@ function attPunch(type, input) {
   }).then(function (r) {
     done();
     toast('✔ اتسجّل ' + (type === 'in' ? 'الحضور' : 'الانصراف') + ' ' + r.time + ' — ' + r.siteName + (r.late ? ' (تأخير ' + minsAr(r.late) + ')' : ''), 5000);
-    return attLoadMe();
+    return attLoadMe(true);
   }).catch(function (e) {
     done();
     var msg = e && e.message || String(e);
@@ -351,22 +363,17 @@ function attLoadMeQuiet() { ATT.call('me').then(function (me) { A.me = me; }).ca
 function attEmps() {
   var ad = A.admin, h = '';
   if (A.edit && A.edit.kind === 'emp') {
-    var e = A.edit.v, all = !e.sites || e.sites === 'all', sel = all ? [] : String(e.sites).split(',');
+    var e = A.edit.v;
     h += '<div class="card"><h3>' + (e.email && A.edit.existing ? 'تعديل موظف' : 'موظف جديد') + '</h3>' +
       '<label>الاسم</label><input id="ae_name" value="' + esc(e.name || '') + '">' +
       '<label style="margin-top:8px;display:block">إيميل جوجل (Gmail)</label><input id="ae_email" type="email" dir="ltr" value="' + esc(e.email || '') + '" ' + (A.edit.existing ? 'disabled' : '') + ' placeholder="name@gmail.com">' +
       '<label style="margin-top:8px;display:block">الصلاحية</label><select id="ae_role"><option value="employee">موظف — يسجّل حضوره بس</option><option value="admin"' + (e.role === 'admin' ? ' selected' : '') + '>مدير — يشوف الكل ويعدّل</option></select>' +
-      '<label style="margin-top:8px;display:block">المواقع اللي يسجّل فيها</label>' +
-      '<label class="row"><input type="checkbox" id="ae_all" style="width:auto" ' + (all ? 'checked' : '') + ' onchange="document.getElementById(\'ae_sites\').style.display=this.checked?\'none\':\'block\'"> كل المواقع</label>' +
-      '<div id="ae_sites" style="display:' + (all ? 'none' : 'block') + '">' + ad.sites.map(function (s) {
-        return '<label class="row"><input type="checkbox" class="ae_site" value="' + esc(s.id) + '" style="width:auto" ' + (sel.indexOf(String(s.id)) >= 0 ? 'checked' : '') + '> ' + esc(s.name) + '</label>';
-      }).join('') + '</div>' +
       '<label style="margin-top:8px;display:block">رصيد الإجازة السنوي (أيام)</label><input id="ae_annual" type="number" inputmode="numeric" value="' + (e.annual === '' || e.annual == null ? '' : e.annual) + '" placeholder="الافتراضي: ' + ad.settings.annualDays + '">' +
       '<div class="muted">سيبه فاضي علشان ياخد الرصيد الافتراضي من الإعدادات.</div>' +
       '<label class="row" style="margin-top:8px"><input id="ae_act" type="checkbox" style="width:auto" ' + (e.active !== false ? 'checked' : '') + '> شغال (لو اتشال، ما يقدرش يسجّل)</label>' +
       '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveEmp()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
   } else if (A.bulk) {
-    h += '<div class="card"><h3>إضافة موظفين كتير مرة واحدة</h3><div class="muted">كل موظف في سطر: الاسم، وبعدين فاصلة، وبعدين الإيميل. كلهم هيتسجلوا «موظف» في كل المواقع، وتقدر تعدّل أي حد بعدين.</div>' +
+    h += '<div class="card"><h3>إضافة موظفين كتير مرة واحدة</h3><div class="muted">كل موظف في سطر: الاسم، وبعدين فاصلة، وبعدين الإيميل. كلهم هيتسجلوا «موظف»، وتقدر تعدّل أي حد بعدين.</div>' +
       '<textarea id="ae_bulk" rows="8" dir="auto" placeholder="أحمد محمد، ahmed@gmail.com&#10;محمود علي، mahmoud@gmail.com"></textarea>' +
       '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attBulkSave()">إضافة</button><button class="btn ghost" onclick="A.bulk=false;attRR()">إلغاء</button></div></div>';
   } else {
@@ -376,11 +383,9 @@ function attEmps() {
   h += '<div class="alert warn">كل إيميل هنا لازم يتضاف كمان في <b>Test users</b> على Google Cloud، وإلا جوجل مش هيخلّيه يدخل الآب.' +
     (act.length ? '<br><button class="btn ghost small" style="margin-top:6px" onclick="attCopyEmails()">📋 نسخ كل الإيميلات (' + act.length + ')</button>' : '') + '</div>';
   if (!ad.employees.length) h += '<div class="empty">لسه مفيش موظفين.</div>';
-  var siteName = {}; ad.sites.forEach(function (s) { siteName[s.id] = s.name; });
   ad.employees.slice().sort(function (a, b) { return (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name, 'ar'); }).forEach(function (e) {
-    var sites = !e.sites || e.sites === 'all' ? 'كل المواقع' : String(e.sites).split(',').map(function (id) { return siteName[id] || id; }).join('، ');
     h += '<div class="list-item" onclick="attEditEmp(\'' + esc(e.email) + '\')"' + (e.active === false ? ' style="opacity:.55"' : '') + '><div class="grow"><b>' + esc(e.name) + '</b>' +
-      '<div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div><div class="muted">' + esc(sites) + '</div></div>' +
+      '<div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div></div>' +
       (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + '</div>';
   });
   $('attBody').innerHTML = h;
@@ -390,9 +395,7 @@ function attEditEmp(email) {
   A.edit = { kind: 'emp', v: Object.assign({}, e), existing: true }; attRR(); window.scrollTo(0, 0);
 }
 function attSaveEmp() {
-  var sites = $('ae_all').checked ? 'all' : Array.prototype.map.call(document.querySelectorAll('.ae_site:checked'), function (c) { return c.value; }).join(',');
-  if (!sites) return alert('اختار موقع واحد على الأقل، أو «كل المواقع».');
-  var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: sites, active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim() };
+  var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim() };
   busy('بحفظ الموظف…');
   ATT.call('saveEmployee', { employee: e }).then(function (list) { A.admin.employees = list; A.edit = null; A.day = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
 }
