@@ -725,6 +725,15 @@ var SERVER = (function () {
         });
       });
     },
+    /** صور اترفعت على بند واتغيّر بندها قبل ما التوثيق يتسجّل: ننقلها لفولدر البند الجديد. */
+    moveWorkPhotos: function (id, files, folder) {
+      return loadProject(id).then(function (e) {
+        return pool(files, 3, function (x) {
+          var old = e.p.during.folders.boq[x.from];
+          return D.patch(x.f, { name: x.name }, old && old !== folder ? folder : '', old && old !== folder ? old : '');
+        });
+      });
+    },
     /** صورة واحدة. again: محاولة تانية، فممكن تكون اترفعت والرد هو اللي ما وصلش. */
     uploadPhoto: function (name, folder, b64, again) {
       return (again ? D.findFile(folder, name) : Promise.resolve(null)).then(function (fid) { return fid || D.uploadFile(name, folder, b64Blob(b64, 'image/jpeg')); });
@@ -856,7 +865,7 @@ var SERVER = (function () {
     },
 
     /** يحفظ المقايسة المعتمدة. mode: merge (يحدّث ويضيف) أو replace. */
-    saveBoq: function (id, items, mode) {
+    saveBoq: function (id, items, mode, force) {
       return mutate(id, function (p) {
         if (!p.during) throw new Error('المشروع لسه ما اتنقلش لمرحلة أثناء الأعمال');
         var seen = {};
@@ -871,6 +880,9 @@ var SERVER = (function () {
           var used = {}; p.during.entries.forEach(function (e) { used[e.boq] = 1; });
           var lost = Object.keys(used).filter(function (n) { return !seen[n]; });
           if (lost.length) throw new Error('البنود دي عليها توثيق ومش موجودة في المقايسة الجديدة: ' + lost.join('، ') + '\nاستخدم «تحديث وإضافة» بدل الاستبدال.');
+          // بند ليه فولدر ومفيش عليه توثيق متسجّل: غالبًا صوره لسه بتترفع من موبايل حد
+          var pend = Object.keys(p.during.folders.boq).filter(function (n) { return !seen[n] && boqOf(p, n); });
+          if (pend.length && !force) throw new Error('BOQ_PENDING:' + pend.join('، '));
           p.during.boq = items;
         } else {
           items.forEach(function (it) {
@@ -907,6 +919,18 @@ var SERVER = (function () {
           p.during.entries.push(e);
           return { entry: e, project: clientView(p) };
         });
+      });
+    },
+
+    /** صور زيادة على توثيق متسجل: نفس البند والمكان والمرحلة. الصورة ما بتتسجلش مرتين. */
+    addEntryPhotos: function (id, entryId, files) {
+      return mutate(id, function (p) {
+        var e = (p.during && p.during.entries || []).filter(function (x) { return x.id === entryId; })[0];
+        if (!e) throw new Error('التوثيق ده اتحذف، فالصور الجديدة ملهاش مكان');
+        var more = files.filter(function (f) { return !e.photos.some(function (x) { return x.f === f.f; }); });
+        if (!more.length) return { __noSave: true, value: { entry: e, project: clientView(p) } };
+        e.photos = e.photos.concat(more);
+        return { entry: e, project: clientView(p) };
       });
     },
 

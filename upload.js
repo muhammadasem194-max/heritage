@@ -1,7 +1,7 @@
 /**
  * رفع الصور في الخلفية: الموظف يصوّر ويكمّل شغله، والصور بتتحفظ على الموبايل (IndexedDB) وتترفع واحدة ورا التانية.
  * لو النت قطع أو التطبيق اتقفل، الصور بتفضل محفوظة وتكمّل لما يتفتح تاني. الشريط اللي فوق بيوضّح وصلنا فين.
- * شغلانة (job): kind = 'el' (صور عنصر، قبل الأعمال) أو 'work' (توثيق أثناء الأعمال).
+ * شغلانة (job): kind = 'el' (صور عنصر، قبل الأعمال) أو 'work' (توثيق أثناء الأعمال، ومعاها add لو الصور زيادة على توثيق متسجل).
  */
 var UP = { jobs: [], loaded: false, running: false, timer: 0, auth: false, prep: 0, mem: false, total: 0, sent: 0, okTill: 0 };
 
@@ -117,11 +117,12 @@ function upJob(job) {
   return UPDB.job(job.id).then(function (saved) {
     if (!saved) { UP.jobs = UP.jobs.filter(function (x) { return x !== job; }); return; } // نافذة تانية رفعتها
     job.up = saved.up;
-    var again = saved.started;
+    var again = saved.started, base = '', folder = '';
     job.started = true;
     return UPDB.save(job).then(function () {
       return job.kind === 'work' ? api('workFolder', job.pid, job.entry) : api('inboxFolder', job.pid);
     }).then(function (dst) {
+      base = dst.base; folder = dst.folder;
       var i = -1;
       function next() {
         while (++i < job.n && job.up[i]) { }
@@ -141,7 +142,14 @@ function upJob(job) {
       }
       return next();
     }).then(function () {
-      return job.kind === 'work' ? api('addWorkEntry', job.pid, job.entry, job.up) : api('addPhotos', job.pid, job.row, job.up.map(function (x) { return x.f; }));
+      var mv = job.up.map(function (x, i) { return x.from ? { f: x.f, from: x.from, name: base + '_' + pad(i + 1, 2) + '.jpg' } : null; }).filter(Boolean);
+      if (!mv.length) return;
+      return api('moveWorkPhotos', job.pid, mv, folder).then(function () {
+        job.up.forEach(function (x, i) { if (x.from) { x.name = base + '_' + pad(i + 1, 2) + '.jpg'; delete x.from; } });
+        return UPDB.save(job);
+      }, function (e) { if (/^AUTH:/.test(String(e && e.message)) || UP_NET.test(String(e && e.message))) throw e; job.up.forEach(function (x) { delete x.from; }); }); // ما اتنقلتش: التوثيق يتسجّل برضو والصورة تفضل في فولدرها القديم
+    }).then(function () {
+      return job.add ? api('addEntryPhotos', job.pid, job.entry.id, job.up) : job.kind === 'work' ? api('addWorkEntry', job.pid, job.entry, job.up) : api('addPhotos', job.pid, job.row, job.up.map(function (x) { return x.f; }));
     }).then(function (res) {
       UP.jobs = UP.jobs.filter(function (x) { return x !== job; });
       return UPDB.remove(job).then(function () {
@@ -189,6 +197,7 @@ function upListHtml() {
     var sent = j.n - upLeft(j);
     return '<div class="entry" style="text-align:start"><div class="row"><div class="grow"><b class="nt">' + esc(j.pname) + '</b><div class="muted nt">' + esc(j.label || '') + '</div></div><span class="chip" dir="ltr">' + sent + ' / ' + j.n + '</span></div>' +
       (j.err ? '<div class="muted" style="color:var(--err)">' + esc(j.err) + '</div>' : '') +
+      (upNoItem(j) ? '<button class="btn block small" style="margin-top:6px" onclick="upItemOpen(\'' + j.id + '\')">🔁 اختار بند تاني</button>' : '') +
       (j.failed ? '<div class="row" style="margin-top:6px"><button class="btn small" onclick="upRetry(\'' + j.id + '\')">جرّب تاني</button><button class="btn ghost small danger" onclick="upDelete(\'' + j.id + '\')">🗑 حذف</button></div>' : '') + '</div>';
   }).join('') : '<div class="muted">✔ مفيش صور مستنية الرفع.</div>';
 }
@@ -198,6 +207,35 @@ function upOpen() {
   $('menu').innerHTML = '<div class="login-box"><button class="login-x" onclick="closeMenu()" aria-label="إغلاق">✕</button><h2>الصور اللي بتترفع</h2>' +
     '<div class="muted" style="margin-bottom:10px">كمّل شغلك عادي. الرفع بيمشي طول ما التطبيق مفتوح، ولو قفلته هيكمّل لما تفتحه تاني.</div><div id="upList">' + upListHtml() + '</div></div>';
   $('menu').classList.remove('hide');
+}
+/** البند اتشال من المقايسة بعد ما الصور اتاخدت: الموظف يختار البند الصح والصور تكمّل. */
+function upNoItem(j) { return j.kind === 'work' && !j.add && /مش موجود في المقايسة/.test(j.err || ''); }
+var UPI = null;
+function upItemOpen(id) {
+  var j = upFind(id); if (!j) return;
+  busy();
+  api('getProject', j.pid).then(function (p) {
+    done();
+    UPI = { id: id, items: (p.during && p.during.boq || []).filter(function (b) { return !b.section; }) };
+    $('menu').innerHTML = '<div class="login-box"><button class="login-x" onclick="closeMenu()" aria-label="إغلاق">✕</button><h2>اختار بند تاني</h2>' +
+      '<div class="muted" style="margin-bottom:10px"><span>البند القديم اتشال من المقايسة. اختار البند الصح والصور هتكمّل رفع عليه.</span> <b class="nt">' + esc(j.label || '') + '</b></div>' +
+      '<input id="upItemQ" placeholder="ابحث برقم البند أو جزء من الوصف…" oninput="upItemDraw()"><div id="upItemList" class="pick" style="margin-top:6px;text-align:start"></div></div>';
+    $('menu').classList.remove('hide'); upItemDraw();
+  }).catch(fail);
+}
+function upItemDraw() {
+  var q = ($('upItemQ').value || '').trim().toLowerCase();
+  $('upItemList').innerHTML = UPI.items.filter(function (b) { return !q || (b.no + ' ' + b.title).toLowerCase().indexOf(q) >= 0; }).slice(0, 40).map(function (b) {
+    return '<div data-no="' + esc(b.no) + '" onclick="upItemPick(this.getAttribute(\'data-no\'))"><span class="code">' + esc(b.no) + '</span> ' + esc(b.title.slice(0, 160)) + '</div>';
+  }).join('') || '<div class="muted">مفيش بند بالبحث ده</div>';
+}
+function upItemPick(no) {
+  var j = UPI && upFind(UPI.id); if (!j) return closeMenu();
+  if (UP.running) { toast('ثانية واحدة وجرّب تاني', 2000); return; } // محاولة رفع شغالة دلوقتي
+  var old = j.entry.boq;
+  j.up.forEach(function (x) { if (x && !x.from) x.from = old; });
+  j.label = String(j.label || '').replace(old + ' · ', no + ' · '); j.entry.boq = no;
+  UPDB.save(j).catch(function () { }).then(function () { closeMenu(); upRetry(j.id); toast('✔ الصور هتكمّل رفع على البند الجديد', 3500); });
 }
 function upFind(id) { return UP.jobs.filter(function (j) { return j.id === id; })[0]; }
 function upRetry(id) { var j = upFind(id); if (!j) return; j.failed = false; j.bad = 0; j.tries = 0; j.next = 0; j.err = ''; UPDB.save(j).catch(function () { }).then(upKick); }
