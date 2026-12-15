@@ -28,10 +28,14 @@ var DEPT_LOCK = { docs: 'الإدارة الهندسية لموظفينها بس
 function canDept(k) {
   if (!SB.signedIn() || Auth.hasDrive()) return canDocs() || k === 'hr' && !!(A.me && A.me.role === 'admin');
   if (k === 'hr' && A.me && A.me.role === 'admin') return true; // مدير في نظام الحضور نفسه
+  if (k === 'projects' && PROF && PROF.status === 'active' && (PROF.projects || []).length) return true; // متعيّن على مشروع وهو من إدارة تانية (الإدارة الهندسية مثلًا)
   return isSuper() || !!(PROF && PROF.status === 'active' && PROF.departments.some(function (d) { return k === 'docs' ? isEng(d.id) : k === 'projects' ? inSector(d.id) : d.id === k; }));
 }
 function deptLocked(v) { var k = deptOf(v); return !!k && signedIn() && !canDept(k); }
 function sectorHead() { return isSuper() || adminDepts().indexOf('projects') >= 0; }
+/** يعيّن على المشروعات: مدير القطاع والـ Super Admin للكل، ومدير الإدارة لموظفين إدارته (can_assign في phase6_positions.sql). */
+var ASSIGN_DEPTS = ['engineering', 'restoration', 'siteeng'];
+function canProj() { return SB.signedIn() && (sectorHead() || adminDepts().some(function (d) { return ASSIGN_DEPTS.indexOf(d) >= 0; })); }
 /** أسماء الموظفين بتظهر للمديرين بس (مدير قسم، أو مدير مشروع). */
 function seesNames() { return isSuper() || adminDepts().some(onProjects) || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.role === 'manager'; })); }
 /** يشوف كل المشروعات؟ (غيره بيشوف المتعيّن عليها بس). دخول جوجل بتاع الإدارة بيشوف الكل. */
@@ -71,6 +75,7 @@ function secNoProjects() { return seesAllProjects() ? 'لسه مفيش مشرو�
 // ================= الإدارة الهندسية =================
 function renderDocs() {
   var h = deptCard('heritage', '🏛', DEPT_AR.eng_heritage) + deptCard('arch', '📏', DEPT_AR.eng_arch) + deptCard('techoffice\',\'docs', '🗺', 'متابعة المكتب الفني');
+  if (canProj()) h += deptCard('assign\',\'docs', '👥', 'التعيين على المشروعات');
   if (!useDriveServer()) h += '<div class="card"><h3>👥 مشاركة مع الفريق</h3><div class="muted">اكتب إيميل حد من الفريق، فيشوف كل المشاريع ويعدّل فيها من الآب على حسابه. ' +
     'لازم إيميله يكون متضاف في Google Cloud الأول.</div>' +
     '<div class="row" style="margin-top:8px"><input id="shareEmail" class="grow" type="email" dir="ltr" placeholder="name@example.com">' +
@@ -85,7 +90,7 @@ function renderSector() {
   $('app').innerHTML = deptCard('teams', '📋', 'المشروعات') + '<div class="section-head">أقسام القطاع</div>' +
     SECTIONS.map(function (s) { return deptCard(s.view, s.ic, deptName(s.id)); }).join('') +
     (canLabor() ? '<div class="section-head">متابعة الموقع</div>' + deptCard('labor', '👷', 'العمالة اليومية', 'أسماء العمال الموجودين في كل موقع كل يوم.') : '') +
-    (sectorHead() && !canDept('hr') ? '<div class="section-head">الموظفين</div>' + deptCard('assign', '👥', 'التعيين على المشروعات') : '');
+    (canProj() && !canDept('hr') ? '<div class="section-head">الموظفين</div>' + deptCard('assign', '👥', 'التعيين على المشروعات') : '');
 }
 /** المشروعات: كل واحد بيشوف مشروعاته، والمديرين بيشوفوا الفريق كمان. */
 function renderTeams() {
@@ -99,11 +104,13 @@ function renderTeams() {
       var team = SEC.people.filter(function (u) { return projRole(u, p.id); }), rest = team.filter(function (u) { return projRole(u, p.id) !== 'manager'; });
       var mgr = team.filter(function (u) { return projRole(u, p.id) === 'manager'; });
       h += '<div style="margin-top:8px;font-size:14px"><div><span class="muted">مدير المشروع:</span> ' + secNames(mgr) + '</div>' +
-        (sectorHead() && mgr.length !== 1 ? '<div class="alert warn">' + (mgr.length ? 'المشروع ده عليه أكتر من مدير. اختار واحد بس.' : 'المشروع ده لسه مالوش مدير.') + ' <button class="btn small" onclick="go(\'assign\')">تحديد المدير</button></div>' : '');
+        (mgr.length > 1 && sectorHead() || !mgr.length && canProj() ? '<div class="alert warn">' + (mgr.length ? 'المشروع ده عليه أكتر من مدير. اختار واحد بس.' : 'المشروع ده لسه مالوش مدير.') + ' <button class="btn small" onclick="go(\'assign\')">تحديد المدير</button></div>' : '');
       SECTIONS.map(function (s) { return s.id; }).concat('projects').forEach(function (d) {
-        var ms = rest.filter(function (u) { return d === 'projects' ? !SECTIONS.some(function (s) { return roleIn(u, s.id); }) : roleIn(u, d); });
+        var ms = rest.filter(function (u) { return roleIn(u, d); });
         if (ms.length) h += '<div><span class="muted">' + deptName(d) + ':</span> ' + secNames(ms) + '</div>';
       });
+      var out = rest.filter(function (u) { return !u.departments.some(function (d) { return inSector(d.id); }); }); // متعيّنين من بره القطاع
+      if (out.length) h += '<div><span class="muted">' + deptName('engineering') + ':</span> ' + secNames(out) + '</div>';
       h += '</div>';
     }
     h += (laborRuns(p.id) ? '<button class="btn block" style="margin-top:10px" onclick="openLabor(\'' + p.id + '\')">👷 <span>تسجيل العمالة اليومية</span></button>' : '') + chatBtn(p.id) + '</div>';
@@ -153,14 +160,14 @@ function renderTechOffice() {
 
 // ================= الموارد البشرية ← تعيين الموظفين على المشروعات =================
 function renderAssign() {
-  if (!sectorHead()) { $('app').innerHTML = '<div class="empty">التعيين على المشروعات لمدير القطاع والـ Super Admin بس.</div>'; return; }
+  if (!canProj()) { $('app').innerHTML = '<div class="empty">التعيين على المشروعات لمدير القطاع ومديرين الإدارات بس.</div>'; return; }
   if (!secReady()) return;
   var list = SEC.people.filter(function (u) { return u.can_assign; }), free = list.filter(secNeedsProject);
   var h = free.length ? '<div class="alert warn">موظفين لسه مش متعيّنين على مشروع: <b>' + free.length + '</b></div>' : '';
-  if (!list.length) h += '<div class="empty">لسه مفيش موظفين في قطاع المشروعات.</div>';
+  if (!list.length) h += '<div class="empty">' + (sectorHead() ? 'لسه مفيش موظفين في قطاع المشروعات.' : 'لسه مفيش موظفين في إدارتك.') + '</div>';
   free.concat(list.filter(function (u) { return !secNeedsProject(u); })).forEach(function (u) {
     var open = SEC.open[u.id];
-    h += '<div class="entry"><div class="row"><div class="grow"><b class="nt">' + esc(secName(u)) + '</b>' + titleChip(u.job_title) + '<div class="muted">' + u.departments.filter(function (d) { return inSector(d.id); }).map(function (d) { return '<span>' + deptName(d.id) + '</span>'; }).join('، ') + '</div></div>' +
+    h += '<div class="entry"><div class="row"><div class="grow"><b class="nt">' + esc(secName(u)) + '</b>' + titleChip(u.job_title) + '<div class="muted">' + u.departments.map(function (d) { return '<span>' + deptName(d.id) + (d.role === 'admin' ? ' — ' + adminRole(d.id) : '') + '</span>'; }).join('، ') + '</div></div>' +
       '<button class="btn ghost small" onclick="SEC.open[\'' + u.id + '\']=!SEC.open[\'' + u.id + '\'];secRR()">' + (open ? 'قفل' : 'تعديل المشروعات') + '</button></div><div style="margin-top:4px">' + secProjChips(u) + '</div>';
     if (open) {
       h += '<div class="acc-box">' + (S.projects.length ? '<table>' + S.projects.map(function (p) {
@@ -174,13 +181,15 @@ function renderAssign() {
   });
   $('app').innerHTML = h + secErr();
 }
-function secAssign(pid, uid, role) {
-  var p = S.projects.filter(function (x) { return x.id === pid; })[0];
+function secAssign(pid, uid, role) { projAssign(pid, uid, role, secRR); }
+function projAssign(pid, uid, role, redraw) {
+  var u0 = SEC.people.filter(function (u) { return u.id === uid; })[0], p = S.projects.filter(function (x) { return x.id === pid; })[0] || u0 && u0.projects.filter(function (x) { return x.id === pid; })[0];
   var old = role === 'manager' ? SEC.people.filter(function (u) { return u.id !== uid && projRole(u, pid) === 'manager'; }) : [];
-  if (old.length && !confirm('المشروع ليه مدير واحد بس.\nالمدير الحالي: ' + old.map(secName).join('، ') + '\nهيبقى موظف في المشروع بدل مدير. تكمّل؟')) return secRR();
+  if (old.length && !sectorHead()) { alert('المشروع ليه مدير بالفعل. تبديله عند مدير القطاع أو الـ Super Admin.'); return redraw(); }
+  if (old.length && !confirm('المشروع ليه مدير واحد بس.\nالمدير الحالي: ' + old.map(secName).join('، ') + '\nهيبقى موظف في المشروع بدل مدير. تكمّل؟')) return redraw();
   busy('بحفظ…');
   SB.rpc('set_project_member', { p_project: pid, p_name: p ? p.name : '', target: uid, new_role: role })
     .then(function () { return Promise.all([secLoad(), loadProfile()]); })
-    .then(function () { done(); toast('✔ اتحفظ', 2500); secRR(); })
-    .catch(function (e) { done(); if (/^AUTH:/.test(e.message)) return fail(e); alert(e.message); secRR(); });
+    .then(function () { LB.projects = null; done(); toast('✔ اتحفظ', 2500); redraw(); })
+    .catch(function (e) { done(); if (/^AUTH:/.test(e.message)) return fail(e); alert(e.message); redraw(); });
 }

@@ -17,15 +17,15 @@ function photoShow() { $('photoBox').classList.remove('hide'); document.body.sty
 function photoClose() { PX = null; $('photoBox').classList.add('hide'); $('photoBox').innerHTML = ''; document.body.style.overflow = ''; }
 function photoStep(n) { if (!PX) return; PX.i = (PX.i + n + PX.list.length) % PX.list.length; PX.orig = false; photoDraw(); }
 function photoDraw() {
-  var p = PX.list[PX.i], id = PX.orig && p.o ? p.o : p.f, many = PX.list.length > 1;
+  var p = PX.list[PX.i], id = PX.orig && p.o ? p.o : p.f, many = PX.list.length > 1, ent = PX.entry && entryById(PX.entry), can = !PX.entry || !!ent && canEditEntry(S.project.id, ent);
   $('photoBox').innerHTML = '<div class="pv-head"><b class="grow nt" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(PX.title) + '</b>' + (many ? '<span dir="ltr">' + (PX.i + 1) + ' / ' + PX.list.length + '</span>' : '') +
     '<button class="login-x" style="position:static" onclick="photoClose()" aria-label="إغلاق">✕</button></div>' +
     '<div class="stage"><div id="pxWait">بحمّل الصورة…</div><img id="pxImg" class="hide" alt="الصورة"></div>' +
     (p.ed ? '<div class="muted" style="text-align:center;color:inherit;opacity:.85"><span>اتعدّلت بواسطة</span> <span class="nt">' + esc(p.ed.by || '') + '</span> · <span dir="ltr">' + esc(String(p.ed.at || '').slice(0, 10)) + '</span></div>' : '') +
     '<div class="acts">' + (many ? '<button class="btn ghost" onclick="photoStep(-1)" aria-label="الصورة اللي قبلها">' + ic(I18N.lang === 'en' ? 'left' : 'right') + '</button>' : '') +
     '<button class="btn" onclick="photoSave()">⬇ <span>تنزيل الصورة</span></button>' +
-    '<label class="btn ghost" style="margin:0">⬆ <span>رفع نسخة معدّلة</span><input type="file" accept="image/*" class="hide" onchange="photoReplace(this)"></label>' +
-    (p.o ? '<button class="btn ghost" onclick="PX.orig=!PX.orig;photoDraw()">' + (PX.orig ? 'عرض المعدّلة' : 'عرض الأصل') + '</button><button class="btn ghost" onclick="photoRestore()">↻ <span>رجّع الأصل</span></button>' : '') +
+    (can ? '<label class="btn ghost" style="margin:0">⬆ <span>رفع نسخة معدّلة</span><input type="file" accept="image/*" class="hide" onchange="photoReplace(this)"></label>' : '') +
+    (p.o ? '<button class="btn ghost" onclick="PX.orig=!PX.orig;photoDraw()">' + (PX.orig ? 'عرض المعدّلة' : 'عرض الأصل') + '</button>' + (can ? '<button class="btn ghost" onclick="photoRestore()">↻ <span>رجّع الأصل</span></button>' : '') : '') +
     (many ? '<button class="btn ghost" onclick="photoStep(1)" aria-label="الصورة اللي بعدها">' + ic(I18N.lang === 'en' ? 'right' : 'left') + '</button>' : '') + '</div>';
   var here = PX, k = PX.i, o = PX.orig;
   api('imageUrl', id).then(function (u) {
@@ -40,6 +40,7 @@ function photoSave() {
 }
 function photoReplace(input) {
   var f = input.files[0], px = PX; input.value = ''; if (!f || !px) return;
+  if (px.entry && !entryOpen(px.entry)) return;
   if (!/^image\//.test(f.type)) return alert('اختار ملف صورة');
   if (!confirm(px.entry ? 'ترفع الصورة دي مكان الصورة الحالية؟\nالصورة الأصلية هتفضل محفوظة وتقدر ترجّعها.' : 'ترفع الصورة دي مكان الصورة الحالية؟\nالنسخة القديمة بتفضل في سجل نسخ الدرايف 30 يوم.')) return;
   var ph = px.list[px.i], pid = S.project.id;
@@ -50,6 +51,7 @@ function photoReplace(input) {
 }
 function photoRestore() {
   var px = PX, ph = px.list[px.i];
+  if (!entryOpen(px.entry)) return;
   if (!confirm('ترجّع الصورة الأصلية؟\nالنسخة المعدّلة هتروح سلة مهملات الدرايف.')) return;
   busy('برجّع الأصل…');
   api('restoreEntryPhoto', S.project.id, px.entry, ph.f).then(function (p) { photoDone(p, px, '✔ رجعت الصورة الأصلية'); }).catch(fail);
@@ -66,6 +68,25 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') photoClose(); else if (e.key === 'ArrowLeft') photoStep(I18N.lang === 'en' ? -1 : 1); else if (e.key === 'ArrowRight') photoStep(I18N.lang === 'en' ? 1 : -1);
 });
 
+// ---------- مين يعدّل أو يحذف توثيق متسجّل ----------
+var ENTRY_LOCK = 'التعديل والحذف للي وثّق الشغل في نفس اليوم بس. بعد كده كلّم الإدارة الهندسية.';
+function myUid() { return SB.signedIn() && PROF ? PROF.id || '' : ''; }
+/** أنا اللي وثّقت ده النهارده؟ التوثيق القديم مفيهوش رقم الحساب، فبنقارن بالاسم. */
+function myEntryToday(e) {
+  var me = myUid(); if (!me || !e.created || ymd(new Date(e.created)) !== today()) return false;
+  return e.uid ? e.uid === me : !!e.by && (e.by === PROF.full_name || e.by === PROF.email);
+}
+/** مدير المشروع بيشوف التوثيق وينزّله بس. لو ليه وظيفة بتشوف كل المشروعات (مدير قطاع أو إدارة، أو الإدارة الهندسية) بيوثّق ويعدّل بحكم وظيفته. */
+function canDocument(pid) { return seesAllProjects() || !runsProject(pid); }
+/** اللي بيشوفوا كل المشروعات في أي وقت، واللي وثّق لحد آخر اليوم. الصور اللي لسه بتترفع مالهاش دعوة بالقفل ده. */
+function canEditEntry(pid, e) { return seesAllProjects() || canDocument(pid) && myEntryToday(e); }
+function entryById(id) { return S.project.during.entries.filter(function (x) { return x.id === id; })[0]; }
+/** بعد نص الليل والشاشة لسه مفتوحة: نقول السبب ونشيل الزراير. */
+function entryOpen(id) {
+  var e = entryById(id); if (e && canEditEntry(S.project.id, e)) return true;
+  toast(ENTRY_LOCK, 4500); if ($('workEntries')) drawWorkEntries(); if (PX) photoDraw(); return false;
+}
+
 // ---------- سجل التوثيق: بحث وتعديل ----------
 var LOGF = '';
 /** صور بند واحد: من تبويب المقايسة. */
@@ -78,7 +99,7 @@ function logMatch(e) {
 }
 /** يفتح التوثيق في نفس الفورم علشان يتعدّل. */
 function editWork(id) {
-  var e = S.project.during.entries.filter(function (x) { return x.id === id; })[0]; if (!e) return;
+  var e = entryById(id); if (!e || !entryOpen(id)) return;
   if (W && !W.edit && (W.photos.length || W.note) && !confirm('فيه توثيق جديد لسه ما اتحفظش. تسيبه وتفتح التعديل؟')) return;
   var r = entryRows(S.project, e)[0], sp = r ? (r.kind === 'space' ? r.code : r.space) : null, row = sp && rowByCode(sp);
   W = newWork();

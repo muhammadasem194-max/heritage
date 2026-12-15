@@ -260,7 +260,7 @@ function staffOf(email) { return STAFF.by[String(email || '').toLowerCase()]; }
 /** إدارة الموظف ومشروعاته في سطر واحد. */
 function staffLine(email) {
   var u = staffOf(email); if (!u) return '';
-  var t = (u.job_title ? ['<b>' + esc(u.job_title) + '</b>'] : []).concat(u.departments.map(function (d) { return esc(deptName(d)); })).concat(u.projects.map(function (p) { return '<span class="nt">🏗 ' + esc(p.name) + '</span>'; }));
+  var t = (u.job_title ? ['<b>' + esc(u.job_title) + '</b>'] : []).concat(u.departments.map(function (d) { return esc(deptName(d)); })).concat(u.projects.map(function (p) { return '<span class="nt">🏗 ' + esc(p.name) + '</span>' + (p.role === 'manager' ? ' (<span>مدير المشروع</span>)' : ''); }));
   return t.length ? '<div class="muted">' + t.join(' · ') + '</div>' : '';
 }
 function nameHit(q, name, email) { var k = attNameKey(q); return !k || attNameKey(name).indexOf(k) >= 0 || String(email || '').toLowerCase().indexOf(String(q).trim().toLowerCase()) >= 0; }
@@ -412,13 +412,16 @@ function attLoadMeQuiet() { ATT.call('me').then(function (me) { A.me = me; }).ca
 // ---------- الموظفين ----------
 function attEmps() {
   var ad = A.admin, h = '';
-  if (A.edit && A.edit.kind === 'emp') {
+  if (A.edit && A.edit.kind === 'acc') { // حساب مش في قايمة الحضور (معفي من البصمة مثلًا)
+    h += '<div class="card"><div class="row"><h3 class="grow nt" style="margin:0">' + esc(A.edit.v.name) + '</h3><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div>' + (canTitles() ? '<label style="margin-top:8px;display:block">المسمى الوظيفي</label><div id="ae_title"></div>' : '') + '<div id="empPnl"></div></div>';
+  } else if (A.edit && A.edit.kind === 'emp') {
     var e = A.edit.v;
-    h += '<div class="card"><h3>' + (e.email && A.edit.existing ? 'تعديل موظف' : 'موظف جديد') + '</h3>' +
+    if (A.edit.existing) h += '<div class="card"><div class="row"><div class="grow"><h2 class="nt" style="margin:0">' + esc(e.name) + '</h2><div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div></div><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div>' +
+      (canTitles() ? '<label style="margin-top:8px;display:block">المسمى الوظيفي</label><div id="ae_title"></div>' : '') + '<div id="empPnl"></div></div>';
+    h += '<div class="card"><h3>' + (A.edit.existing ? 'بيانات الحضور والإجازات' : 'موظف جديد') + '</h3>' +
       '<label>الاسم</label><input id="ae_name" value="' + esc(e.name || '') + '">' +
       '<label style="margin-top:8px;display:block">الإيميل</label><input id="ae_email" type="email" dir="ltr" value="' + esc(e.email || '') + '" ' + (A.edit.existing ? 'disabled' : '') + ' placeholder="name@egyrestorer.com">' +
-      (canTitles() && A.edit.existing ? '<label style="margin-top:8px;display:block">المسمى الوظيفي</label><div id="ae_title"></div>' : '') +
-      '<label style="margin-top:8px;display:block">الصلاحية</label><select id="ae_role"><option value="employee">موظف — يسجّل حضوره بس</option><option value="admin"' + (e.role === 'admin' ? ' selected' : '') + '>مدير — يشوف الكل ويعدّل</option></select>' +
+      '<label style="margin-top:8px;display:block">الصلاحية في نظام الحضور</label><select id="ae_role"><option value="employee">موظف — يسجّل حضوره بس</option><option value="admin"' + (e.role === 'admin' ? ' selected' : '') + '>مدير — يشوف الكل ويعدّل</option></select>' +
       '<label style="margin-top:8px;display:block">رصيد الإجازة السنوي (أيام)</label><input id="ae_annual" type="number" inputmode="numeric" value="' + (e.annual === '' || e.annual == null ? '' : e.annual) + '" placeholder="الافتراضي: ' + ad.settings.annualDays + '">' +
       '<div class="muted">سيبه فاضي علشان ياخد الرصيد الافتراضي من الإعدادات.</div>' +
       '<label class="row" style="margin-top:8px"><input id="ae_act" type="checkbox" style="width:auto" ' + (e.active !== false ? 'checked' : '') + '> شغال (لو اتشال، ما يقدرش يسجّل)</label>' +
@@ -433,13 +436,20 @@ function attEmps() {
   h += '<input data-q type="search" placeholder="🔍 ابحث باسم الموظف" aria-label="ابحث باسم الموظف" value="' + esc(A.empQ) + '" oninput="A.empQ=this.value;attEmpList()" style="margin-bottom:10px"><div id="empList"></div>';
   $('attBody').innerHTML = h;
   attEmpList();
-  attTitle();
-  if (!STAFF.list) staffLoad().then(function () { if ($('empList')) { attEmpList(); attTitle(); } });
+  attTitle(); attPnl();
+  if (!STAFF.list) staffLoad().then(function () { if ($('empList')) { attEmpList(); attTitle(); if (!canPanel()) attPnl(); } });
+}
+function attPnl() {
+  var el = $('empPnl'), e = A.edit; if (!el) return;
+  if (!canPanel()) { el.innerHTML = '<div class="acc-box"><b>الوظيفة والمشاريع</b>' + (staffLine(e.v.email) || '<div class="muted">—</div>') + '<div class="muted">يحددهم الـ Super Admin ومدير القطاع.</div></div>'; return; }
+  if ((!canProj() || SEC.people) && (isSuper() ? ACC.users : !canPos() || STAFF.list)) { el.innerHTML = pnlHtml(e.v.email); return; }
+  el.innerHTML = '<div class="muted">بيتحمّل…</div>';
+  Promise.all([isSuper() ? SB.rpc('admin_users') : null, pnlLoad()]).then(function (r) { if (r[0]) ACC.users = r[0]; if ($('empPnl') && A.edit === e) $('empPnl').innerHTML = pnlHtml(e.v.email); }).catch(fail);
 }
 function attTitle() {
   var el = $('ae_title'); if (!el || !STAFF.list) return;
   var u = staffOf(A.edit.v.email);
-  el.innerHTML = u ? titleSelect(u.email, u.job_title) + '<div class="muted">بيتحفظ على طول. المسمى للتعريف بس، والصلاحيات من الأقسام.</div>' : '<div class="muted">المسمى بيتكتب بعد ما الموظف يعمل حساب بإيميل الشركة.</div>';
+  el.innerHTML = u ? titleSelect(u.email, u.job_title) + '<div class="muted">بيتحفظ على طول. المسمى للتعريف بس، ومالوش صلاحيات.</div>' : '<div class="muted">المسمى بيتكتب بعد ما الموظف يعمل حساب بإيميل الشركة.</div>';
 }
 function attEmpList() {
   var all = A.admin.employees, have = {}, h = '';
@@ -458,7 +468,7 @@ function attEmpList() {
     h += '<h3 class="section-head">حسابات مش في قايمة الحضور (' + out.length + ')</h3><div class="muted" style="margin:0 4px 8px">الحساب بيدخل القايمة لوحده أول ما يتفعّل.' +
       (canAccounts() ? ' <a href="#" onclick="go(\'accounts\');return false">فتح الحسابات والصلاحيات</a>' : '') + '</div>';
     out.forEach(function (u) {
-      h += '<div class="list-item" style="cursor:default"><div class="grow"><b class="nt">' + esc(u.full_name || u.email) + '</b><div class="muted" dir="ltr" style="text-align:right">' + esc(u.email) + '</div>' + staffLine(u.email) + '</div>' +
+      h += '<div class="list-item" ' + (canPanel() || canTitles() ? 'onclick="attEditAcc(\'' + esc(u.email) + '\')"' : 'style="cursor:default"') + '><div class="grow"><b class="nt">' + esc(u.full_name || u.email) + '</b><div class="muted" dir="ltr" style="text-align:right">' + esc(u.email) + '</div>' + staffLine(u.email) + '</div>' +
         '<span class="chip ' + (u.status === 'active' ? '' : 'stage-during') + '">' + (u.status === 'active' ? (u.attendance_required === false ? 'معفي من البصمة' : 'هيظهر بعد التحديث') : STATUS_AR[u.status] || u.status) + '</span></div>';
     });
   }
@@ -468,6 +478,7 @@ function attEditEmp(email) {
   var e = A.admin.employees.filter(function (x) { return x.email === email; })[0];
   A.edit = { kind: 'emp', v: Object.assign({}, e), existing: true }; attRR(); window.scrollTo(0, 0);
 }
+function attEditAcc(email) { var u = staffOf(email); A.edit = { kind: 'acc', v: { email: u.email, name: u.full_name || u.email } }; attRR(); window.scrollTo(0, 0); }
 function attSaveEmp() {
   var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim() };
   busy('بحفظ الموظف…');

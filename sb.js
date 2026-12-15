@@ -184,12 +184,14 @@ var SBMock = {
       if (sup) return true; if (!act) return false;
       return t.departments.some(function (td) { return me.departments.some(function (md) { return md.role === 'admin' && deptBosses(td.id).indexOf(md.id) >= 0; }); });
     }
-    function sect(x) { return x.departments.some(function (y) { return inSector(y.id); }); }
+    function sect(x) { return proj(x) || !!x.is_super_admin; } // in_sector في phase6_positions.sql: ينفع يتعيّن على مشروع
     function adm(x, id) { return x.departments.some(function (y) { return y.id === id && y.role === 'admin'; }); }
     var head = sup || act && adm(me, 'projects'), all = sup || act && me.departments.some(function (y) { return isEng(y.id) || inSector(y.id) && y.role === 'admin'; });
     var boss = me.departments.some(function (y) { return onProjects(y.id) && y.role === 'admin'; });
     function proj(x) { return x.departments.some(function (y) { return onProjects(y.id); }); }
-    function canAssign(x) { return sect(x) && head; }
+    function canAssign(x) { // can_assign في phase6_positions.sql
+      return sect(x) && (head || act && !x.is_super_admin && x.departments.some(function (t) { return me.departments.some(function (m) { return m.role === 'admin' && ASSIGN_DEPTS.indexOf(m.id) >= 0 && deptBosses(t.id).indexOf(m.id) >= 0; }); }));
+    }
     d.members = d.members || []; d.notes = d.notes || [];
     function projs(x) { return d.members.filter(function (m) { return m.user === x.id; }).map(function (m) { return { id: m.project, name: m.name, role: m.role }; }); }
     function note(ids, title, body, view) { ids.forEach(function (i) { d.notes.unshift({ id: 'n' + Math.random().toString(36).slice(2), user: i, title: title, body: body || '', view: view, created_at: new Date().toISOString(), read_at: null }); }); }
@@ -219,7 +221,11 @@ var SBMock = {
         if (a.active) { if (t.status !== 'suspended' && t.status !== 'rejected') throw new Error('الحساب ده مش موقوف'); t.status = 'active'; }
         else { if (t.status !== 'active') throw new Error('الحساب ده مش مفعّل'); if (t.is_super_admin && !supers(t.id)) throw new Error('لازم يفضل Super Admin واحد على الأقل'); t.status = 'suspended'; }
       } else if (fn === 'set_membership') {
-        if (!sup) throw new Error('الـ Super Admin بس يقدر يغيّر الأقسام والصلاحيات');
+        if (!sup) {
+          if (!hrHead) throw new Error('الوظيفة يحددها الـ Super Admin أو مدير الموارد البشرية بس');
+          if (t.id === me.id) throw new Error('ما ينفعش تغيّر وظيفتك إنت. كلّم الـ Super Admin.');
+          if (t.is_super_admin) throw new Error('وظيفة الـ Super Admin يغيّرها Super Admin بس');
+        }
         if (a.dept === 'techoffice' && a.new_role === 'admin') throw new Error('المكتب الفني بيتبع مدير الإدارة الهندسية ومدير المشروع، فمالوش مدير قسم لوحده');
         if (a.new_role === 'admin' && /^eng_/.test(a.dept)) throw new Error('القسم ده بيتبع مدير الإدارة الهندسية على طول');
         t.departments = t.departments.filter(function (x) { return x.id !== a.dept; });
@@ -235,7 +241,7 @@ var SBMock = {
         if (!sup && !proj(me)) throw new Error('الصفحة دي لموظفين قطاع المشروعات والإدارة الهندسية بس');
         var mine = projs(me).filter(function (p) { return p.role === 'manager'; }).map(function (p) { return p.id; });
         out = d.users.filter(function (x) {
-          return x.status === 'active' && proj(x) && (x.id === me.id || canAssign(x) || canManage(x) || boss && projs(x).some(function (p) { return p.role === 'manager'; }) || projs(x).some(function (p) { return mine.indexOf(p.id) >= 0; }));
+          return x.status === 'active' && sect(x) && (x.id === me.id || canAssign(x) || canManage(x) || boss && projs(x).some(function (p) { return p.role === 'manager'; }) || projs(x).some(function (p) { return mine.indexOf(p.id) >= 0; }));
         }).map(function (x) {
           return { id: x.id, full_name: x.full_name, email: x.email, job_title: x.job_title || '', can_assign: canAssign(x), departments: x.departments.filter(function (y) { return onProjects(y.id); }),
             projects: projs(x).filter(function (p) { return all || x.id === me.id || mine.indexOf(p.id) >= 0; }) };
@@ -243,13 +249,13 @@ var SBMock = {
       } else if (fn === 'staff_directory') {
         var every = sup || act && adm(me, 'hr'), lead = projs(me).filter(function (p) { return p.role === 'manager'; }).map(function (p) { return p.id; });
         out = d.users.filter(function (x) { return every || x.id === me.id || canManage(x) || projs(x).some(function (p) { return lead.indexOf(p.id) >= 0; }); }).map(function (x) {
-          return { email: x.email, full_name: x.full_name, job_title: x.job_title || '', status: x.status, attendance_required: x.attendance_required, departments: x.departments.map(function (y) { return y.id; }),
-            projects: projs(x).filter(function (p) { return every || all || x.id === me.id || lead.indexOf(p.id) >= 0; }).map(function (p) { return { id: p.id, name: p.name }; }) };
+          return { id: x.id, is_super_admin: !!x.is_super_admin, roles: x.departments, email: x.email, full_name: x.full_name, job_title: x.job_title || '', status: x.status, attendance_required: x.attendance_required, departments: x.departments.map(function (y) { return y.id; }),
+            projects: projs(x).filter(function (p) { return every || all || x.id === me.id || lead.indexOf(p.id) >= 0; }).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }) };
         });
       } else if (fn === 'set_project_member') {
         if (!t || !canAssign(t)) throw new Error('الموظف ده مش من صلاحيتك');
         var old = d.members.filter(function (m) { return m.user === t.id && m.project === a.p_project; })[0];
-        if ((a.new_role === 'manager' || old && old.role === 'manager') && !head) throw new Error('مدير المشروع يحدده مدير القطاع أو الـ Super Admin بس');
+        if (a.new_role === 'manager' && !head && d.members.some(function (m) { return m.project === a.p_project && m.role === 'manager' && m.user !== t.id; })) throw new Error('المشروع ليه مدير بالفعل. تبديله عند مدير القطاع أو الـ Super Admin.');
         d.members = d.members.filter(function (m) { return m !== old; });
         if (a.new_role === 'manager') d.members.forEach(function (m) { if (m.project === a.p_project && m.role === 'manager') { m.role = 'member'; note([m.user], 'اتغيّر مدير المشروع', a.p_name, 'projects'); } });
         if (a.new_role) {

@@ -40,16 +40,29 @@ function laborTaskHtml() {
 }
 function openLabor(pid) { if (!laborLeave()) return; LB = { pid: pid || '', day: today(), data: null, list: [], note: '', dirty: false, tab: 'day', rep: null, month: today().slice(0, 7) }; S.from = S.view === 'hr' || S.view === 'home' || S.view === 'teams' ? S.view : S.from; S.view = 'labor'; render(); }
 function laborLeave() { if (!LB.dirty) return true; if (!confirm('فيه أسماء لسه ما اتحفظتش. تسيبها؟')) return false; LB.dirty = false; return true; }
+/** السيرفر بيرجّع المشروعات اللي اتعيّن عليها حد بس. مدير القطاع والـ Super Admin بنكمّلهم بباقي المشروعات، واللي من غير مدير في الآخر. */
+function laborLoadProjects() {
+  if (!sectorHead()) return SB.rpc('labor_projects').then(function (l) { return l || []; });
+  var miss = function (e) { if (/^AUTH:/.test(e.message)) throw e; toast('قايمة المشروعات ما اتحمّلتش كلها. افتح الصفحة تاني.', 4000); return []; };
+  return Promise.all([SB.rpc('labor_projects'), api('listProjects').catch(miss), secLoad()]).then(function (r) {
+    var out = (r[0] || []).slice(), seen = {};
+    out.forEach(function (p) { seen[p.id] = 1; });
+    r[1].forEach(function (p) { if (!seen[p.id]) out.push({ id: p.id, name: p.name }); });
+    if (!SEC.err) out.forEach(function (p) { p.noMgr = !SEC.people.some(function (u) { return projRole(u, p.id) === 'manager'; }); });
+    return out.sort(function (a, b) { return (a.noMgr ? 1 : 0) - (b.noMgr ? 1 : 0) || String(a.name).localeCompare(String(b.name), 'ar'); });
+  });
+}
 function renderLabor() {
   if (!canLabor()) { $('app').innerHTML = '<div class="empty">تسجيل العمالة لمديرين المشروعات بس.</div>'; return; }
   if (laborViewer() && !LB.projects) {
     $('app').innerHTML = ''; busy();
-    return SB.rpc('labor_projects').then(function (l) { LB.projects = l || []; done(); if (S.view === 'labor') renderLabor(); }).catch(fail);
+    return laborLoadProjects().then(function (l) { LB.projects = l; done(); if (S.view === 'labor') renderLabor(); }).catch(fail);
   }
   var ps = laborViewer() ? LB.projects : myManaged();
   if (!ps.length) { $('app').innerHTML = '<div class="empty">لسه مفيش مشروعات ليها مدير مشروع. حدّد مدير لكل مشروع من «التعيين على المشروعات».</div>'; return; }
   if (!ps.some(function (p) { return p.id === LB.pid; })) LB.pid = (ps.filter(function (p) { return laborRuns(p.id); })[0] || ps[0]).id;
-  var h = '<div class="card"><label style="margin-top:0">المشروع</label><select class="nt" aria-label="المشروع" onchange="if(laborLeave()){LB.pid=this.value;LB.data=null;LB.rep=null}renderLabor()">' + ps.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === LB.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></div>' +
+  var h = '<div class="card"><label style="margin-top:0">المشروع</label><select class="nt" aria-label="المشروع" onchange="if(laborLeave()){LB.pid=this.value;LB.data=null;LB.rep=null}renderLabor()">' + ps.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === LB.pid ? ' selected' : '') + '>' + esc(p.name) + (p.noMgr ? ' — لسه من غير مدير' : '') + '</option>'; }).join('') + '</select>' +
+    (ps.some(function (p) { return p.id === LB.pid && p.noMgr; }) ? '<div class="alert warn"><span>المشروع ده لسه مالوش مدير.</span> <span>مدير المشروع هو اللي بيسجّل العمالة.</span> <button class="btn small" onclick="if(laborLeave())go(\'assign\')">تحديد المدير</button></div>' : '') + '</div>' +
     '<div class="tabs">' + [['day', 'عمالة اليوم'], ['month', 'كشف الشهر']].map(function (t) { return '<button class="' + (LB.tab === t[0] ? 'on' : '') + '" onclick="LB.tab=\'' + t[0] + '\';renderLabor()">' + t[1] + '</button>'; }).join('') + '</div><div id="lbBody"></div>';
   $('app').innerHTML = h;
   if (LB.tab === 'month') laborMonth(); else laborDay();

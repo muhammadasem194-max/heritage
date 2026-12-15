@@ -159,7 +159,7 @@ function renderAccounts() {
   if (!canAccounts()) { $('app').innerHTML = '<div class="empty">الصفحة دي لمديرين الإدارات بس.</div>'; return; }
   if (!ACC.users) {
     $('app').innerHTML = ''; busy('بحمّل الحسابات…');
-    return SB.rpc('admin_users').then(function (u) { ACC.users = u || []; done(); renderAccounts(); }).catch(fail);
+    return Promise.all([SB.rpc('admin_users'), pnlLoad()]).then(function (r) { ACC.users = r[0] || []; done(); if (S.view === 'accounts') renderAccounts(); }).catch(fail);
   }
   var all = ACC.users, mine = isSuper() ? null : adminDepts();
   var list = all.filter(function (u) { return !ACC.dept || u.departments.some(function (d) { return d.id === ACC.dept; }); });
@@ -192,7 +192,7 @@ function accUserCard(u, pending) {
     '<div class="muted" dir="ltr" style="text-align:right">' + esc(u.email) + '</div></div>' +
     (u.is_super_admin ? '<span class="chip on">Super Admin</span>' : '') + '<span class="chip ' + STATUS_CHIP[u.status] + '">' + STATUS_AR[u.status] + '</span></div>' +
     '<div style="margin-top:4px">' + (u.job_title ? '<span class="chip on">' + esc(u.job_title) + '</span>' : '') + u.departments.map(function (d) { return '<span class="chip' + (d.role === 'admin' ? ' sel' : '') + '">' + deptName(d.id) + (d.role === 'admin' ? ' — <span>' + adminRole(d.id) + '</span>' : '') + '</span>'; }).join('') +
-    (!u.attendance_required ? '<span class="chip">معفي من البصمة</span>' : '') + '</div>' +
+    (!u.attendance_required ? '<span class="chip">معفي من البصمة</span>' : '') + (pnlSec(u.id) ? pnlSec(u.id).projects.map(pnlProjChip).join('') : '') + '</div>' +
     '<div class="muted" style="font-size:12px">سجّل ' + String(u.created_at || '').slice(0, 10) + (u.approved_by ? ' · وافق عليه ' + esc(u.approved_by) : '') + '</div>';
   if (pending) {
     h += '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="accDo(\'approve_user\',{target:\'' + u.id + '\',approve:true},\'✔ الحساب اتفعّل\')">✔ موافقة</button>' +
@@ -201,18 +201,14 @@ function accUserCard(u, pending) {
     h += '<div class="row" style="margin-top:8px">' +
       (u.status === 'active' && !me ? '<button class="btn ghost small" onclick="if(confirm(\'توقف حساب ' + esc(u.full_name).replace(/'/g, '') + '؟ مش هيقدر يدخل الآب.\'))accDo(\'set_user_active\',{target:\'' + u.id + '\',active:false},\'اتوقف\')">⏸ إيقاف</button>' : '') +
       (u.status === 'suspended' || u.status === 'rejected' ? '<button class="btn small" onclick="accDo(\'set_user_active\',{target:\'' + u.id + '\',active:true},\'✔ اتفعّل\')">▶ تفعيل</button>' : '') +
-      (isSuper() ? '<button class="btn ghost small" onclick="ACC.open[\'' + u.id + '\']=!ACC.open[\'' + u.id + '\'];accRR()">' + (open ? 'قفل' : '⚙ الأقسام والصلاحيات') + '</button>' : '') + '</div>';
+      (canPanel() ? '<button class="btn ghost small" onclick="ACC.open[\'' + u.id + '\']=!ACC.open[\'' + u.id + '\'];accRR()">' + (open ? 'قفل' : '⚙ الوظيفة والمشاريع') + '</button>' : '') + '</div>';
     if (canTitles()) h += '<label>المسمى الوظيفي</label><div>' + titleSelect(u.email, u.job_title) + '</div>';
-    if (open && isSuper()) h += accSuperBox(u, me);
+    if (open && canPanel()) h += pnlHtml(u.email) + (isSuper() ? accSuperBox(u, me) : '');
   }
   return h + '</div>';
 }
 function accSuperBox(u, me) {
-  var role = {}; u.departments.forEach(function (d) { role[d.id] = d.role; });
-  return '<div class="acc-box"><table>' + SBMock.DEPTS.map(function (d) {
-    return '<tr><td>' + d.name + '</td><td><select onchange="accDo(\'set_membership\',{target:\'' + u.id + '\',dept:\'' + d.id + '\',new_role:this.value||null},\'✔ اتحفظ\')">' +
-      [['', '—'], ['employee', 'موظف']].concat(deptBosses(d.id).indexOf(d.id) < 0 ? [] : [['admin', adminRole(d.id)]]).map(function (o) { return '<option value="' + o[0] + '"' + ((role[d.id] || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td></tr>';
-  }).join('') + '</table><div class="muted">المكتب الفني بيتبع مدير الإدارة الهندسية ومدير المشروع، فمالوش مدير قسم لوحده. مدير المشروع بيتحدد من «التعيين على المشروعات».</div>' +
+  return '<div class="acc-box"><b>صلاحيات خاصة</b>' +
     '<label class="row"><input type="checkbox" style="width:auto"' + (u.attendance_required ? '' : ' checked') + ' onchange="accDo(\'set_attendance_required\',{target:\'' + u.id + '\',val:!this.checked},\'✔ اتحفظ\')"> معفي من البصمة</label>' +
     '<label class="row"><input type="checkbox" style="width:auto"' + (u.is_super_admin ? ' checked' : '') + (me ? ' disabled' : '') + ' onchange="if(!this.checked||confirm(\'تدّي ' + esc(u.full_name).replace(/'/g, '') + ' صلاحية Super Admin؟ هيقدر يتحكم في كل حاجة.\'))accDo(\'set_super_admin\',{target:\'' + u.id + '\',val:this.checked},\'✔ اتحفظ\');else this.checked=false"> Super Admin (كل الصلاحيات)</label></div>';
 }
@@ -220,6 +216,69 @@ function accDo(fn, args, ok) {
   busy('بحفظ…');
   SB.rpc(fn, args).then(function () {
     return Promise.all([SB.rpc('admin_users'), loadProfile()]);
-  }).then(function (r) { ACC.users = r[0] || []; done(); toast(ok, 2500); if (canAccounts()) accRR(); else render(); })
-    .catch(function (e) { done(); if (/^AUTH:/.test(e.message)) return fail(e); alert(e.message); ACC.users = null; renderAccounts(); });
+  }).then(function (r) { ACC.users = r[0] || []; if (!isSuper()) STAFF.list = null; return Promise.all([SEC.people ? secLoad() : null, canPos() && !isSuper() ? staffLoad() : null]); })
+    .then(function () { done(); toast(ok, 2500); if ($('empPnl')) pnlRR(); else if (canAccounts()) accRR(); else render(); })
+    .catch(function (e) { done(); if (/^AUTH:/.test(e.message)) return fail(e); alert(e.message); if ($('empPnl')) return pnlRR(); ACC.users = null; renderAccounts(); });
 }
+
+// ================= الوظيفة والمشاريع: نفس الجزء في «الحسابات» وفي «ملفات الموظفين» =================
+// الوظيفة (user_departments) والمشاريع (project_members) منفصلين على السيرفر: تغيير واحدة ما يلمسش التانية.
+/** الوظيفة يحددها الـ Super Admin ومدير الموارد البشرية، والمشاريع: canProj في sector.js. */
+function canPos() { return SB.signedIn() && canTitles(); }
+function canPanel() { return canPos() || canProj(); }
+/** حساب الموظف ووظايفه. مدير الموارد البشرية بياخدها من دليل الموظفين (كل الشركة)، لأن «الحسابات» بتجيبله إدارته بس. */
+function pnlAcc(email) {
+  if (isSuper() || !canPos()) return pnlFind(ACC.users, 'email', email);
+  var u = staffOf(email); return u && u.id && u.roles ? Object.assign({}, u, { departments: u.roles }) : null;
+}
+function pnlLoad() {
+  var jobs = [];
+  if (canPos() && !isSuper()) jobs.push(staffLoad());
+  if (canProj()) {
+    if (!SEC.people) jobs.push(secLoad());
+    if (!S.projectsLoaded) jobs.push(api('listProjects').then(function (l) { S.projects = l; S.projectsLoaded = true; }, function (e) { if (/^AUTH:/.test(e.message)) throw e; }));
+  }
+  return Promise.all(jobs);
+}
+function pnlFind(l, k, v) { return (l || []).filter(function (x) { return String(x[k]).toLowerCase() === String(v).toLowerCase(); })[0]; }
+function pnlSec(id) { return pnlFind(SEC.people, 'id', id); }
+function pnlProjChip(p) { return '<span class="chip' + (p.role === 'manager' ? ' sel' : '') + '">🏗 <span class="nt">' + esc(p.name) + '</span>' + (p.role === 'manager' ? ' — <span>مدير المشروع</span>' : '') + '</span>'; }
+function pnlHtml(email) {
+  var a = pnlAcc(email), s = pnlFind(SEC.people, 'email', email), u = a || s, h;
+  var no = !canPos() ? 'الوظيفة يحددها الـ Super Admin ومدير الموارد البشرية.' : isSuper() ? '' : a && a.id === PROF.id ? 'ما ينفعش تغيّر وظيفتك إنت. كلّم الـ Super Admin.' : a && a.is_super_admin ? 'وظيفة الـ Super Admin يغيّرها Super Admin بس' : '';
+  if (!u) return '<div class="acc-box muted">' + (SEC.err ? esc(SEC.err) : 'الشخص ده لسه مالوش حساب مفعّل بإيميل الشركة، أو مش تابع لك.') + '</div>';
+  h = '<div class="acc-box"><b>الوظيفة في الإدارة</b><div class="muted">صلاحيات على الإدارة وموظفينها. مالهاش علاقة بالمشاريع.</div>';
+  if (a && !no) {
+    var opts = function (id, cur) { return [['', '—'], ['employee', 'موظف']].concat(deptBosses(id).indexOf(id) < 0 ? [] : [['admin', adminRole(id)]]).map(function (o) { return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join(''); };
+    var rest = SBMock.DEPTS.filter(function (d) { return !a.departments.some(function (x) { return x.id === d.id; }); });
+    h += '<table>' + a.departments.map(function (d) { return '<tr><td>' + esc(deptName(d.id)) + '</td><td><select aria-label="الوظيفة في الإدارة" onchange="pnlDept(\'' + a.email + '\',\'' + d.id + '\',this.value)">' + opts(d.id, d.role) + '</select></td></tr>'; }).join('') + '</table>' +
+      (rest.length ? '<select aria-label="إضافة إدارة أو قسم" onchange="if(this.value)pnlDept(\'' + a.email + '\',this.value,\'employee\')"><option value="">+ إضافة إدارة أو قسم</option>' + rest.map(function (d) { return '<option value="' + d.id + '">' + esc(deptName(d.id)) + '</option>'; }).join('') + '</select>' : '') +
+      (a.departments.some(function (d) { return d.id === 'techoffice' || /^eng_/.test(d.id); }) ? '<div class="muted">المكتب الفني وقسم التراث والقسم المعماري بيتبعوا مدير الإدارة الهندسية، فمالهمش مدير لوحدهم.</div>' : '');
+  } else h += '<div>' + (u.departments.map(function (d) { return '<span class="chip' + (d.role === 'admin' ? ' sel' : '') + '">' + esc(deptName(d.id)) + (d.role === 'admin' ? ' — <span>' + adminRole(d.id) + '</span>' : '') + '</span>'; }).join('') || '—') + '</div><div class="muted">' + no + '</div>';
+  h += '</div><div class="acc-box"><b>المشاريع</b><div class="muted">مدير المشروع بيسجّل العمالة ويوافق على إجازات فريقه في المشروع ده بس. بيشوف التوثيق من غير ما يعدّل فيه.</div>';
+  if (!canProj() || s && !s.can_assign) return h + '<div style="margin:6px 0">' + (((s || a).projects || []).map(pnlProjChip).join('') || 'مش متعيّن على مشروع') + '</div><div class="muted">المشاريع يحددها الـ Super Admin ومدير القطاع ومدير إدارته.</div></div>';
+  if (!s || !s.can_assign) return h + '<div class="alert warn">' + (a && a.status !== 'active' ? 'الحساب لازم يكون مفعّل الأول.' : 'علشان يتعيّن على مشروع، لازم يكون في قطاع المشروعات أو الإدارة الهندسية. ضيفه للإدارة من فوق الأول.') + '</div></div>';
+  var left = (S.projects || []).filter(function (p) { return !projRole(s, p.id); });
+  h += (s.projects.length ? '<table>' + s.projects.map(function (p) {
+    return '<tr><td class="nt">' + esc(p.name) + '</td><td><select aria-label="الدور في المشروع" onchange="pnlProj(\'' + s.id + '\',\'' + esc(p.id) + '\',this.value)">' + [['manager', 'مدير المشروع'], ['member', 'موظف في المشروع'], ['', 'شيله من المشروع']].map(function (o) { return '<option value="' + o[0] + '"' + (p.role === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></td></tr>';
+  }).join('') + '</table>' : '<div style="margin:6px 0">مش متعيّن على مشروع</div>') +
+    (left.length ? '<select class="nt" id="pp_' + s.id + '" aria-label="تعيين على مشروع"><option value="">' + I18N.tr('+ تعيين على مشروع') + '</option>' + left.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('') + '</select>' +
+      '<div class="row" style="margin-top:6px"><select class="grow" id="pr_' + s.id + '" aria-label="الدور في المشروع"><option value="member">موظف في المشروع</option><option value="manager">مدير المشروع</option></select><button class="btn small" onclick="pnlAdd(\'' + s.id + '\')">تعيين</button></div>'
+      : S.projectsLoaded ? '' : '<div class="muted">قايمة المشروعات ما اتحمّلتش. افتح الصفحة تاني.</div>');
+  return h + '</div>';
+}
+/** نعيد رسم الجزء ده بس: ممكن يكون فيه بيانات لسه ما اتحفظتش في كارت الموظف. */
+function pnlRR() {
+  if (S.view === 'accounts') return accRR();
+  var el = $('empPnl'); if (!el || !A.edit) return;
+  el.innerHTML = pnlHtml(A.edit.v.email);
+  STAFF.list = null; staffLoad().then(function () { if ($('empList')) { attEmpList(); if (!isSuper() && $('empPnl') && A.edit) $('empPnl').innerHTML = pnlHtml(A.edit.v.email); } });
+}
+function pnlDept(email, dept, role) {
+  var a = pnlAcc(email), s = pnlFind(SEC.people, 'email', email), ps = (s || a).projects || [];
+  var stays = a.is_super_admin || a.departments.some(function (d) { return d.id !== dept && onProjects(d.id); });
+  if (!role && onProjects(dept) && !stays && ps.length && !confirm('لو شلته من القسم ده مش هيبقى تابع لأي إدارة بتشتغل على المشاريع، وتعيينه هيقف على: ' + ps.map(function (p) { return p.name; }).join('، ') + '.\nتكمّل؟')) return pnlRR();
+  accDo('set_membership', { target: a.id, dept: dept, new_role: role || null }, '✔ اتحفظ');
+}
+function pnlAdd(uid) { var p = $('pp_' + uid).value; if (!p) return toast('اختار المشروع الأول.', 2500); pnlProj(uid, p, $('pr_' + uid).value); }
+function pnlProj(uid, pid, role) { projAssign(pid, uid, role || null, pnlRR); }

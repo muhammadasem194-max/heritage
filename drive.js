@@ -233,7 +233,7 @@ var DriveMock = (function () {
     readText: function (i) { return wait(db.files[i].text); },
     readImageUrl: function (i) { return wait((db.files[i] && db.files[i].text) || 'icon-192.png'); },
     link: function (i) { return wait('icon-192.png?' + i); },
-    me: function () { return wait({ displayName: 'مستخدم تجريبي' }); },
+    me: function () { return wait({ displayName: PROF && PROF.full_name || 'مستخدم تجريبي' }); },
     projects: function () { // نفس syncProjects_ في Code.gs
       if (!SB.signedIn()) return wait(null);
       var self = this, all = function () { return Object.keys(db.files).map(function (k) { return db.files[k]; }).filter(live); };
@@ -549,8 +549,10 @@ var SERVER = (function () {
   }
   function boqOf(p, no) { var b = (p.during && p.during.boq) || []; for (var i = 0; i < b.length; i++) if (!b[i].section && b[i].no === no) return b[i]; return null; }
   function safeName(s) { return String(s).replace(/[\/\\:*?"<>|]+/g, '-').trim(); }
-  var meCache = null;
-  function whoAmI() { return meCache ? Promise.resolve(meCache) : D.me().then(function (u) { return (meCache = u.displayName || u.emailAddress || ''); }, function () { return ''; }); }
+  var meCache = {}; // لكل حساب اسمه: ممكن اتنين يدخلوا ورا بعض من نفس الجهاز
+  function whoAmI() { var k = upWho(); return meCache[k] ? Promise.resolve(meCache[k]) : D.me().then(function (u) { return (meCache[k] = u.displayName || u.emailAddress || ''); }, function () { return ''; }); }
+  /** القفل على آخر نسخة من الدرايف: ممكن اليوم يخلص والشاشة لسه مفتوحة. */
+  function mayEdit(p, e) { if (!canEditEntry(p.id, e)) throw new Error(ENTRY_LOCK); }
   var imgCache = {};
 
   function writeSheet(p) {
@@ -691,6 +693,7 @@ var SERVER = (function () {
       return mutate(id, function (p) {
         var e = (p.during && p.during.entries || []).filter(function (x) { return x.id === entryId; })[0];
         if (!e) throw new Error('التوثيق مش موجود');
+        mayEdit(p, e);
         var ph = e.photos.filter(function (x) { return x.f === fid; })[0];
         if (!ph) throw new Error('الصورة مش موجودة');
         if (e.photos.length === 1) throw new Error('دي آخر صورة في التوثيق — احذف التوثيق كله بدلها.');
@@ -939,6 +942,7 @@ var SERVER = (function () {
       function find(p) {
         var e = (p.during && p.during.entries || []).filter(function (x) { return x.id === entryId; })[0], ph = e && e.photos.filter(function (x) { return x.f === fid; })[0];
         if (!ph) throw new Error('الصورة مش موجودة');
+        mayEdit(p, e);
         return { e: e, ph: ph };
       }
       return Promise.all([whoAmI(), loadProject(id, true)]).then(function (r) {
@@ -960,6 +964,7 @@ var SERVER = (function () {
       return mutate(id, function (p) {
         var e = p.during.entries.filter(function (x) { return x.id === entryId; })[0], ph = e && e.photos.filter(function (x) { return x.f === fid; })[0];
         if (!ph || !ph.o) throw new Error('الصورة مش موجودة');
+        mayEdit(p, e);
         var old = [ph.f, ph.t]; ph.f = ph.o; ph.t = ph.ot || ''; delete ph.o; delete ph.ot; delete ph.ed;
         return pool(old.filter(Boolean), 2, function (z) { return D.patch(z, { trashed: true }).catch(function () { }); }).then(function () { return clientView(p); });
       });
@@ -978,6 +983,7 @@ var SERVER = (function () {
         return mutate(id, function (p) {
           var e = (p.during && p.during.entries || []).filter(function (x) { return x.id === entryId; })[0];
           if (!e) throw new Error('التوثيق مش موجود');
+          mayEdit(p, e);
           var it = boqOf(p, n.boq); if (!it) throw new Error('اختار بند من المقايسة');
           var fs = p.during.folders.boq, from = fs[e.boq], was = e.boq;
           return (was === n.boq ? Promise.resolve() : (fs[n.boq] ? Promise.resolve(fs[n.boq]) : mkFolder(p, safeName(it.no) + ' - ' + safeName(it.title).slice(0, 60), p.during.folders.root)).then(function (to) {
@@ -1010,6 +1016,7 @@ var SERVER = (function () {
             note: entry.note || '', photos: files, by: entry.by || by, created: entry.created || new Date().toISOString()
           };
           ['level', 'place', 'elem', 'elemNote'].forEach(function (k) { if (entry[k]) e[k] = entry[k]; });
+          if (entry.uid || myUid()) e.uid = entry.uid || myUid(); // صاحب التوثيق
           p.during.entries.push(e);
           return { entry: e, project: clientView(p) };
         });
@@ -1032,6 +1039,7 @@ var SERVER = (function () {
       return mutate(id, function (p) {
         var e = p.during.entries.filter(function (x) { return x.id === entryId; })[0];
         if (!e) throw new Error('التوثيق مش موجود');
+        mayEdit(p, e);
         p.during.entries = p.during.entries.filter(function (x) { return x.id !== entryId; });
         var ids = []; e.photos.forEach(function (f) { ids.push(f.f); if (f.t) ids.push(f.t); if (f.o) ids.push(f.o); if (f.ot) ids.push(f.ot); });
         return pool(ids, 4, function (fid) { return D.patch(fid, { trashed: true }).catch(function () { }); }).then(function () { return clientView(p); });
