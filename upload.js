@@ -169,7 +169,7 @@ function upRefresh(row) {
   if (S.tab !== 'site') return;
   [].forEach.call(document.querySelectorAll('[data-ph]'), function (el) {
     var id = el.getAttribute('data-ph'), r = S.project.rows.filter(function (x) { return x.id === id; })[0];
-    if (r && (!row || row === id)) { el.innerHTML = rowPhotosHtml(r); el.closest('.list-item').style.background = rowShot(r) ? '#f3f8f1' : ''; }
+    if (r && (!row || row === id)) { el.innerHTML = rowPhotosHtml(r); el.closest('.list-item').style.background = rowShot(r) ? 'var(--shot)' : ''; }
   });
   if ($('shotCount')) $('shotCount').textContent = shotText();
   if (S.showPhotos) loadImages();
@@ -216,18 +216,16 @@ function upItemOpen(id) {
   busy();
   api('getProject', j.pid).then(function (p) {
     done();
-    UPI = { id: id, items: (p.during && p.during.boq || []).filter(function (b) { return !b.section; }) };
+    UPI = { id: id, list: p.during && p.during.boq || [], p: '', q: '', draw: upItemDraw };
     $('menu').innerHTML = '<div class="login-box"><button class="login-x" onclick="closeMenu()" aria-label="إغلاق">✕</button><h2>اختار بند تاني</h2>' +
       '<div class="muted" style="margin-bottom:10px"><span>البند القديم اتشال من المقايسة. اختار البند الصح والصور هتكمّل رفع عليه.</span> <b class="nt">' + esc(j.label || '') + '</b></div>' +
-      '<input id="upItemQ" placeholder="ابحث برقم البند أو جزء من الوصف…" oninput="upItemDraw()"><div id="upItemList" class="pick" style="margin-top:6px;text-align:start"></div></div>';
+      '<input id="upItemQ" placeholder="ابحث برقم البند أو جزء من الوصف…" oninput="upItemDraw()"><div id="upItemList" style="margin-top:6px;text-align:start"></div></div>';
     $('menu').classList.remove('hide'); upItemDraw();
   }).catch(fail);
 }
 function upItemDraw() {
-  var q = ($('upItemQ').value || '').trim().toLowerCase();
-  $('upItemList').innerHTML = UPI.items.filter(function (b) { return !q || (b.no + ' ' + b.title).toLowerCase().indexOf(q) >= 0; }).slice(0, 40).map(function (b) {
-    return '<div data-no="' + esc(b.no) + '" onclick="upItemPick(this.getAttribute(\'data-no\'))"><span class="code">' + esc(b.no) + '</span> ' + esc(b.title.slice(0, 160)) + '</div>';
-  }).join('') || '<div class="muted">مفيش بند بالبحث ده</div>';
+  UPI.q = $('upItemQ').value || '';
+  $('upItemList').innerHTML = boqPickHtml(UPI.list, UPI, 'UPI', 'upItemPick');
 }
 function upItemPick(no) {
   var j = UPI && upFind(UPI.id); if (!j) return closeMenu();

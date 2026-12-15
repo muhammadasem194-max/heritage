@@ -193,7 +193,10 @@ var SBMock = {
     d.members = d.members || []; d.notes = d.notes || [];
     function projs(x) { return d.members.filter(function (m) { return m.user === x.id; }).map(function (m) { return { id: m.project, name: m.name, role: m.role }; }); }
     function note(ids, title, body, view) { ids.forEach(function (i) { d.notes.unshift({ id: 'n' + Math.random().toString(36).slice(2), user: i, title: title, body: body || '', view: view, created_at: new Date().toISOString(), read_at: null }); }); }
-    d.msgs = d.msgs || []; d.reads = d.reads || {};
+    d.msgs = d.msgs || []; d.reads = d.reads || {}; d.labor = d.labor || [];
+    var hrHead = act && adm(me, 'hr'), runsP = function (x, pid) { return sect(x) && projs(x).some(function (p) { return p.id === pid && p.role === 'manager'; }); };
+    function laborSee(pid) { if (!act || !(runsP(me, pid) || head || hrHead)) throw new Error('العمالة لمدير المشروع ومدير القطاع والموارد البشرية بس'); }
+    function laborRow(pid, day) { return d.labor.filter(function (l) { return l.project === pid && l.day === day; })[0]; }
     function chatMsgs(pid) { return d.msgs.filter(function (m) { return m.project === pid; }); }
     function inProject(pid, x) { return x.status === 'active' && sect(x) && projs(x).some(function (p) { return p.id === pid; }); }
     function find(id) { return d.users.filter(function (u) { return u.id === id; })[0]; }
@@ -202,6 +205,7 @@ var SBMock = {
     try {
       var t = a.target && find(a.target), out = null;
       if (fn === 'my_profile') out = Object.assign(pub(me), { pending_count: d.users.filter(function (u) { return u.status === 'pending' && u.id !== me.id && canManage(u); }).length,
+        labor_due: act ? projs(me).filter(function (p) { return runsP(me, p.id) && !laborRow(p.id, today()); }).map(function (p) { return { id: p.id, name: p.name }; }) : [],
         all_projects: all, projects: sect(me) ? projs(me).map(function (p) { p.unread = chatMsgs(p.id).filter(function (m) { return m.user !== me.id && !m.deleted && m.id > (d.reads[p.id + me.id] || 0); }).length; return p; }) : [], unread: d.notes.filter(function (n) { return n.user === me.id && !n.read_at; }).length });
       else if (fn === 'admin_users') out = d.users.filter(canManage).map(pub).reverse();
       else if (fn === 'approve_user') {
@@ -233,13 +237,13 @@ var SBMock = {
         out = d.users.filter(function (x) {
           return x.status === 'active' && proj(x) && (x.id === me.id || canAssign(x) || canManage(x) || boss && projs(x).some(function (p) { return p.role === 'manager'; }) || projs(x).some(function (p) { return mine.indexOf(p.id) >= 0; }));
         }).map(function (x) {
-          return { id: x.id, full_name: x.full_name, email: x.email, can_assign: canAssign(x), departments: x.departments.filter(function (y) { return onProjects(y.id); }),
+          return { id: x.id, full_name: x.full_name, email: x.email, job_title: x.job_title || '', can_assign: canAssign(x), departments: x.departments.filter(function (y) { return onProjects(y.id); }),
             projects: projs(x).filter(function (p) { return all || x.id === me.id || mine.indexOf(p.id) >= 0; }) };
         });
       } else if (fn === 'staff_directory') {
         var every = sup || act && adm(me, 'hr'), lead = projs(me).filter(function (p) { return p.role === 'manager'; }).map(function (p) { return p.id; });
         out = d.users.filter(function (x) { return every || x.id === me.id || canManage(x) || projs(x).some(function (p) { return lead.indexOf(p.id) >= 0; }); }).map(function (x) {
-          return { email: x.email, full_name: x.full_name, status: x.status, attendance_required: x.attendance_required, departments: x.departments.map(function (y) { return y.id; }),
+          return { email: x.email, full_name: x.full_name, job_title: x.job_title || '', status: x.status, attendance_required: x.attendance_required, departments: x.departments.map(function (y) { return y.id; }),
             projects: projs(x).filter(function (p) { return every || all || x.id === me.id || lead.indexOf(p.id) >= 0; }).map(function (p) { return { id: p.id, name: p.name }; }) };
         });
       } else if (fn === 'set_project_member') {
@@ -247,10 +251,33 @@ var SBMock = {
         var old = d.members.filter(function (m) { return m.user === t.id && m.project === a.p_project; })[0];
         if ((a.new_role === 'manager' || old && old.role === 'manager') && !head) throw new Error('مدير المشروع يحدده مدير القطاع أو الـ Super Admin بس');
         d.members = d.members.filter(function (m) { return m !== old; });
+        if (a.new_role === 'manager') d.members.forEach(function (m) { if (m.project === a.p_project && m.role === 'manager') { m.role = 'member'; note([m.user], 'اتغيّر مدير المشروع', a.p_name, 'projects'); } });
         if (a.new_role) {
           d.members.push({ project: a.p_project, name: a.p_name, user: t.id, role: a.new_role });
           if ((!old || old.role !== a.new_role) && t.id !== me.id) note([t.id], a.new_role === 'manager' ? 'بقيت مدير مشروع' : 'اتعيّنت على مشروع', a.p_name, 'projects');
         }
+      } else if (fn === 'set_job_title') {
+        if (!sup && !hrHead) throw new Error('المسمى الوظيفي يكتبه الـ Super Admin أو مدير الموارد البشرية بس');
+        var jt = d.users.filter(function (u) { return u.email === String(a.p_email).toLowerCase(); })[0]; if (!jt) throw new Error('الحساب مش موجود');
+        if (String(a.p_title || '').length > 60) throw new Error('المسمى طويل');
+        jt.job_title = String(a.p_title || '').trim();
+      } else if (fn === 'labor_projects') {
+        if (!head && !hrHead) throw new Error('not allowed');
+        var sp = {}; d.members.forEach(function (m) { sp[m.project] = m.name; });
+        out = Object.keys(sp).map(function (k) { return { id: k, name: sp[k] }; });
+      } else if (fn === 'labor_day') {
+        laborSee(a.p_project);
+        var lr = laborRow(a.p_project, a.p_day), kn = {};
+        d.labor.filter(function (l) { return l.project === a.p_project; }).sort(function (x, y) { return x.day < y.day ? -1 : 1; }).forEach(function (l) { l.workers.forEach(function (w) { kn[w.n] = w; }); });
+        out = { saved: !!lr, workers: lr ? lr.workers : [], note: lr ? lr.note : '', by: lr ? find(lr.by).full_name : '', at: lr ? lr.at : null, known: Object.keys(kn).map(function (k) { return kn[k]; }) };
+      } else if (fn === 'save_labor') {
+        if (!act || !runsP(me, a.p_project)) throw new Error('تسجيل العمالة لمدير المشروع بس');
+        if (a.p_day > today() || a.p_day < addDays(today(), -7)) throw new Error('التسجيل لآخر 7 أيام بس');
+        d.labor = d.labor.filter(function (l) { return !(l.project === a.p_project && l.day === a.p_day); });
+        d.labor.push({ project: a.p_project, day: a.p_day, workers: a.p_workers, note: a.p_note || '', by: me.id, at: new Date().toISOString() });
+      } else if (fn === 'labor_range') {
+        laborSee(a.p_project);
+        out = d.labor.filter(function (l) { return l.project === a.p_project && l.day >= a.p_from && l.day <= a.p_to; }).sort(function (x, y) { return x.day < y.day ? -1 : 1; }).map(function (l) { return { day: l.day, workers: l.workers, note: l.note, by: find(l.by).full_name }; });
       } else if (fn === 'project_chat' || fn === 'send_project_message') {
         var pid = a.p_project;
         if (!inProject(pid, me)) throw new Error('المحادثة للمتعيّنين على المشروع بس.');

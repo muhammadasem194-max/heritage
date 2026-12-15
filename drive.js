@@ -16,6 +16,32 @@ var CATS = [
 var KIND_NAMES = { space: 'فراغ', zone: 'زون', WL: 'وجه حائط', D: 'باب', W: 'شباك', FL: 'أرضية', CL: 'سقف' };
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 
+/** الملفات على OneDrive: الوصول عن طريق سيرفر الشركة بس، ودخول جوجل القديم ما بيفتحش المشروعات. */
+function filesOnOneDrive() { return (window.HERITAGE_CONFIG || {}).filesStore === 'onedrive'; }
+/** رقم ملف OneDrive؟ (أرقام جوجل شكلها مختلف) */
+function isOneDriveId(id) { return /^01[A-Z2-7]{32}$/.test(id || ''); }
+/** روابط الملفات. OneDrive: الرابط الحقيقي بيتجاب من السيرفر وقت الضغط (openFileLink). */
+function folderLink(id) { return isOneDriveId(id) ? Auth.redirectUri() + '#od=' + id : 'https://drive.google.com/drive/folders/' + id; }
+function sheetLink(id) { return isOneDriveId(id) ? Auth.redirectUri() + '#od=' + id : 'https://docs.google.com/spreadsheets/d/' + id; }
+function fileLink(id) { return isOneDriveId(id) ? Auth.redirectUri() + '#odf=' + id : 'https://drive.google.com/file/d/' + id + '/view'; }
+/** od = صفحته على OneDrive (لصاحب صلاحية على الحساب)، odf = الملف نفسه عن طريق التطبيق. */
+function fileLinkUrl(hash) {
+  var m = /#(odf?)=(01[A-Z2-7]{32})$/.exec(hash || ''); if (!m) return null;
+  return m[1] === 'odf' ? D.readImageUrl(m[2]) : D.link(m[2]);
+}
+document.addEventListener('click', function (ev) {
+  var a = ev.target.closest && ev.target.closest('a[href*="#od"]'), p = a && fileLinkUrl(a.getAttribute('href')); if (!p) return;
+  ev.preventDefault();
+  var w = window.open('', '_blank'); // لازم تتفتح مع الضغطة نفسها، وإلا المتصفح بيمنعها
+  p.then(function (u) { if (w) w.location.href = u; else location.href = u; }, function (e) { if (w) w.close(); fail(e); });
+});
+/** رابط من سجل الإكسل: التطبيق بيتفتح وبيودّي على الفولدر. */
+function openHashLink() {
+  var h = location.hash; if (!/^#odf?=/.test(h) || !useDriveServer()) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  var p = fileLinkUrl(h); if (p) p.then(function (u) { location.href = u; }, fail);
+}
+
 // ================= تسجيل الدخول =================
 var Auth = (function () {
   // hc_token3: اتضافت صلاحية الإيميل (لنظام الحضور)، فالتوكن القديم مايتقبلش ويتطلب دخول جديد
@@ -42,7 +68,7 @@ var Auth = (function () {
     return 'ok';
   }
   /** شغال بدخول جوجل بصلاحية الدرايف؟ حساب الشركة له الأولوية دايمًا: دخول جوجل قديم على نفس الجهاز ما يأثرش عليه. */
-  function hasDrive() { if (typeof SB !== 'undefined' && SB.signedIn()) return false; var t = get(); return !!(t && /auth\/drive(\s|$)/.test(t.scope || '')); }
+  function hasDrive() { if (filesOnOneDrive() || typeof SB !== 'undefined' && SB.signedIn()) return false; var t = get(); return !!(t && /auth\/drive(\s|$)/.test(t.scope || '')); }
   function kind() { return localStorage.getItem(KKEY) || 'full'; }
   function signIn(silent, k) {
     if (k) localStorage.setItem(KKEY, k);
@@ -148,6 +174,7 @@ var DriveReal = (function () {
         return r.blob();
       }).then(function (b) { return URL.createObjectURL(b); });
     },
+    link: function (id) { return Promise.resolve('https://drive.google.com/open?id=' + id); },
     projects: function () { return Promise.resolve(null); }, // ربط المشروعات بمواقع الشركة بيتعمل على السيرفر بس
     me: function () { return req('GET', 'https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)').then(function (r) { return r.user || {}; }); },
     writeMedia: function (id, blob) { return req('PATCH', UP + '/' + id + '?uploadType=media&fields=id', blob, { 'Content-Type': blob.type || 'application/octet-stream' }); },
@@ -205,6 +232,7 @@ var DriveMock = (function () {
     },
     readText: function (i) { return wait(db.files[i].text); },
     readImageUrl: function (i) { return wait((db.files[i] && db.files[i].text) || 'icon-192.png'); },
+    link: function (i) { return wait('icon-192.png?' + i); },
     me: function () { return wait({ displayName: 'مستخدم تجريبي' }); },
     projects: function () { // نفس syncProjects_ في Code.gs
       if (!SB.signedIn()) return wait(null);
@@ -219,7 +247,7 @@ var DriveMock = (function () {
         }, Promise.resolve()).then(function () { AttMock.save(d); return attProjectList(d.sites, kids()); });
       });
     },
-    writeMedia: function (i, blob) { return blobText(blob).then(function (t) { db.files[i].text = t; save(); return { id: i }; }); },
+    writeMedia: function (i, blob) { return (/^image\//.test(blob.type) ? new Promise(function (res) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.readAsDataURL(blob); }) : blobText(blob)).then(function (t) { db.files[i].text = t; save(); return { id: i }; }); },
     patch: function (i, meta, add, remove) {
       var f = db.files[i]; if (!f) return Promise.reject(new Error('mock: file not found ' + i));
       Object.assign(f, meta || {});
@@ -262,6 +290,7 @@ var DriveServer = (function () {
     readText: function (id) { return call('readText', { id: id }); },
     readImageUrl: function (id) { return call('readImage', { id: id }).then(function (r) { return URL.createObjectURL(b64ToBlob(r.b64, r.mime)); }); },
     me: function () { return call('me'); },
+    link: function (id) { return call('link', { id: id }); },
     projects: function () { return call('projects'); },
     writeMedia: function (id, blob) { return toB64(blob).then(function (b64) { return call('writeMedia', { id: id, b64: b64, mime: blob.type || 'application/octet-stream' }); }); },
     patch: function (id, meta, addParent, removeParent) { return call('patch', { id: id, meta: meta || {}, addParent: addParent || '', removeParent: removeParent || '' }); }
@@ -269,7 +298,7 @@ var DriveServer = (function () {
 })();
 
 /** داخل بإيميل الشركة؟ يبقى الدرايف عن طريق السيرفر. */
-function useDriveServer() { return typeof SB !== 'undefined' && SB.signedIn(); }
+function useDriveServer() { return filesOnOneDrive() || typeof SB !== 'undefined' && SB.signedIn(); }
 var D = /[?&]mock=1/.test(location.search) ? DriveMock : (function () {
   var o = {};
   Object.keys(DriveReal).forEach(function (k) {
@@ -304,7 +333,7 @@ var SERVER = (function () {
   var chain = Promise.resolve();
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
-  function folderUrl(id) { return 'https://drive.google.com/drive/folders/' + id; }
+  var folderUrl = folderLink;
   function b64Blob(b64, mime) {
     var bin = atob(b64), arr = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
@@ -389,10 +418,10 @@ var SERVER = (function () {
     var v = clone(p);
     v.name = siteNames[p.id] || p.name;
     v.folderUrl = folderUrl(p.id);
-    v.sheetUrl = p.sheetId ? 'https://docs.google.com/spreadsheets/d/' + p.sheetId : '';
+    v.sheetUrl = p.sheetId ? sheetLink(p.sheetId) : '';
     if (v.during) {
       v.during.folderUrl = folderUrl(p.during.folders.root);
-      v.during.sheetUrl = p.during.sheetId ? 'https://docs.google.com/spreadsheets/d/' + p.during.sheetId : '';
+      v.during.sheetUrl = p.during.sheetId ? sheetLink(p.during.sheetId) : '';
       v.during.boqFolderUrl = {};
       Object.keys(p.during.folders.boq).forEach(function (n) { v.during.boqFolderUrl[n] = folderUrl(p.during.folders.boq[n]); });
     }
@@ -666,7 +695,7 @@ var SERVER = (function () {
         if (!ph) throw new Error('الصورة مش موجودة');
         if (e.photos.length === 1) throw new Error('دي آخر صورة في التوثيق — احذف التوثيق كله بدلها.');
         e.photos = e.photos.filter(function (x) { return x.f !== fid; });
-        return pool([ph.f, ph.t].filter(Boolean), 2, function (x) { return D.patch(x, { trashed: true }).catch(function () { }); })
+        return pool([ph.f, ph.t, ph.o, ph.ot].filter(Boolean), 2, function (x) { return D.patch(x, { trashed: true }).catch(function () { }); })
           .then(function () { return clientView(p); });
       });
     },
@@ -885,18 +914,83 @@ var SERVER = (function () {
           if (pend.length && !force) throw new Error('BOQ_PENDING:' + pend.join('، '));
           p.during.boq = items;
         } else {
-          items.forEach(function (it) {
-            if (it.section) { p.during.boq.push(it); return; }
-            var old = boqOf(p, it.no);
-            if (old) { old.title = it.title; old.unit = it.unit; old.qty = it.qty; }
-            else p.during.boq.push(it);
-          });
+          boqMerge(p.during.boq, items);
         }
         // تحديث اسم فولدرات البنود لو العنوان اتغير
         return pool(Object.keys(p.during.folders.boq), 4, function (no) {
           var it = boqOf(p, no); if (!it) return;
           return ensureName(p, p.during.folders.boq[no], safeName(no) + ' - ' + safeName(it.title).slice(0, 60));
         }).then(function () { return clientView(p); });
+      });
+    },
+
+    /** هيكل المقايسة: مجموعة جديدة، أو اسمها، أو مستواها، أو بند جديد جواها، أو نقل بند. */
+    editBoq: function (id, op) {
+      return mutate(id, function (p) {
+        if (!p.during) throw new Error('المشروع لسه ما اتنقلش لمرحلة أثناء الأعمال');
+        boqStruct(p.during.boq, op);
+        return clientView(p);
+      });
+    },
+
+    /** نسخة معدّلة مكان صورة في التوثيق. الأصل بيفضل على الدرايف ومتسجل في o / ot. */
+    replaceEntryPhoto: function (id, entryId, fid, b64, thumb) {
+      var up = {};
+      function find(p) {
+        var e = (p.during && p.during.entries || []).filter(function (x) { return x.id === entryId; })[0], ph = e && e.photos.filter(function (x) { return x.f === fid; })[0];
+        if (!ph) throw new Error('الصورة مش موجودة');
+        return { e: e, ph: ph };
+      }
+      return Promise.all([whoAmI(), loadProject(id, true)]).then(function (r) {
+        var x = find(r[1].p), base = String(x.ph.name || safeName(x.e.boq) + '_' + x.e.date).replace(/\.\w{3,4}$/, '').replace(/_معدلة_\w+$/, '') + '_معدلة_' + Date.now().toString(36), d = r[1].p.during;
+        return D.uploadFile(base + '.jpg', d.folders.boq[x.e.boq] || d.folders.root, b64Blob(b64, 'image/jpeg')).then(function (f) {
+          up.f = f; return D.uploadFile(base + '_t.jpg', d.folders.thumbs, b64Blob(thumb, 'image/jpeg'));
+        }).then(function (t) {
+          up.t = t;
+          return mutate(id, function (p) {
+            var ph = find(p).ph, old = [];
+            if (ph.o) old = [ph.f, ph.t]; else { ph.o = ph.f; ph.ot = ph.t || ''; }
+            ph.f = up.f; ph.t = up.t; ph.ed = { by: r[0], at: new Date().toISOString() };
+            return pool(old.filter(Boolean), 2, function (z) { return D.patch(z, { trashed: true }).catch(function () { }); }).then(function () { return clientView(p); });
+          });
+        });
+      }).catch(function (e) { [up.f, up.t].filter(Boolean).forEach(function (z) { D.patch(z, { trashed: true }).catch(function () { }); }); throw e; });
+    },
+    restoreEntryPhoto: function (id, entryId, fid) {
+      return mutate(id, function (p) {
+        var e = p.during.entries.filter(function (x) { return x.id === entryId; })[0], ph = e && e.photos.filter(function (x) { return x.f === fid; })[0];
+        if (!ph || !ph.o) throw new Error('الصورة مش موجودة');
+        var old = [ph.f, ph.t]; ph.f = ph.o; ph.t = ph.ot || ''; delete ph.o; delete ph.ot; delete ph.ed;
+        return pool(old.filter(Boolean), 2, function (z) { return D.patch(z, { trashed: true }).catch(function () { }); }).then(function () { return clientView(p); });
+      });
+    },
+    /** صورة عنصر (قبل الأعمال): نفس الملف بمحتوى جديد، والدرايف بيحتفظ بالنسخة القديمة 30 يوم. */
+    replaceRowPhoto: function (id, rowId, fid, b64) {
+      return loadProject(id, true).then(function (e) {
+        var r = e.p.rows.filter(function (x) { return x.id === rowId; })[0];
+        if (!r || (r.photos || []).indexOf(fid) < 0) throw new Error('الصورة مش موجودة');
+        return D.writeMedia(fid, b64Blob(b64, 'image/jpeg')).then(function () { delete imgCache[fid]; return clientView(e.p); });
+      });
+    },
+    /** تعديل بيانات توثيق متسجل. لو البند اتغيّر، الصور بتتنقل لفولدر البند الجديد. */
+    editWorkEntry: function (id, entryId, n) {
+      return whoAmI().then(function (by) {
+        return mutate(id, function (p) {
+          var e = (p.during && p.during.entries || []).filter(function (x) { return x.id === entryId; })[0];
+          if (!e) throw new Error('التوثيق مش موجود');
+          var it = boqOf(p, n.boq); if (!it) throw new Error('اختار بند من المقايسة');
+          var fs = p.during.folders.boq, from = fs[e.boq], was = e.boq;
+          return (was === n.boq ? Promise.resolve() : (fs[n.boq] ? Promise.resolve(fs[n.boq]) : mkFolder(p, safeName(it.no) + ' - ' + safeName(it.title).slice(0, 60), p.during.folders.root)).then(function (to) {
+            fs[n.boq] = to; var mv = [];
+            e.photos.forEach(function (ph) { mv.push(ph.f); if (ph.o) mv.push(ph.o); });
+            return pool(mv, 3, function (f) { return D.patch(f, {}, to, from && from !== to ? from : ''); });
+          })).then(function () {
+            e.boq = it.no; e.date = n.date; e.codes = n.codes || []; e.stage = n.stage; e.percent = n.percent == null || n.percent === '' ? null : +n.percent; e.note = n.note || '';
+            ['level', 'place', 'elem', 'elemNote'].forEach(function (k) { if (n[k]) e[k] = n[k]; else delete e[k]; });
+            e.edited = { by: by, at: new Date().toISOString() };
+            return clientView(p);
+          });
+        });
       });
     },
 
@@ -939,7 +1033,7 @@ var SERVER = (function () {
         var e = p.during.entries.filter(function (x) { return x.id === entryId; })[0];
         if (!e) throw new Error('التوثيق مش موجود');
         p.during.entries = p.during.entries.filter(function (x) { return x.id !== entryId; });
-        var ids = []; e.photos.forEach(function (f) { ids.push(f.f); if (f.t) ids.push(f.t); });
+        var ids = []; e.photos.forEach(function (f) { ids.push(f.f); if (f.t) ids.push(f.t); if (f.o) ids.push(f.o); if (f.ot) ids.push(f.ot); });
         return pool(ids, 4, function (fid) { return D.patch(fid, { trashed: true }).catch(function () { }); }).then(function () { return clientView(p); });
       });
     },

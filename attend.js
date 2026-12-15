@@ -260,7 +260,7 @@ function staffOf(email) { return STAFF.by[String(email || '').toLowerCase()]; }
 /** إدارة الموظف ومشروعاته في سطر واحد. */
 function staffLine(email) {
   var u = staffOf(email); if (!u) return '';
-  var t = u.departments.map(function (d) { return esc(deptName(d)); }).concat(u.projects.map(function (p) { return '<span class="nt">🏗 ' + esc(p.name) + '</span>'; }));
+  var t = (u.job_title ? ['<b>' + esc(u.job_title) + '</b>'] : []).concat(u.departments.map(function (d) { return esc(deptName(d)); })).concat(u.projects.map(function (p) { return '<span class="nt">🏗 ' + esc(p.name) + '</span>'; }));
   return t.length ? '<div class="muted">' + t.join(' · ') + '</div>' : '';
 }
 function nameHit(q, name, email) { var k = attNameKey(q); return !k || attNameKey(name).indexOf(k) >= 0 || String(email || '').toLowerCase().indexOf(String(q).trim().toLowerCase()) >= 0; }
@@ -417,6 +417,7 @@ function attEmps() {
     h += '<div class="card"><h3>' + (e.email && A.edit.existing ? 'تعديل موظف' : 'موظف جديد') + '</h3>' +
       '<label>الاسم</label><input id="ae_name" value="' + esc(e.name || '') + '">' +
       '<label style="margin-top:8px;display:block">الإيميل</label><input id="ae_email" type="email" dir="ltr" value="' + esc(e.email || '') + '" ' + (A.edit.existing ? 'disabled' : '') + ' placeholder="name@egyrestorer.com">' +
+      (canTitles() && A.edit.existing ? '<label style="margin-top:8px;display:block">المسمى الوظيفي</label><div id="ae_title"></div>' : '') +
       '<label style="margin-top:8px;display:block">الصلاحية</label><select id="ae_role"><option value="employee">موظف — يسجّل حضوره بس</option><option value="admin"' + (e.role === 'admin' ? ' selected' : '') + '>مدير — يشوف الكل ويعدّل</option></select>' +
       '<label style="margin-top:8px;display:block">رصيد الإجازة السنوي (أيام)</label><input id="ae_annual" type="number" inputmode="numeric" value="' + (e.annual === '' || e.annual == null ? '' : e.annual) + '" placeholder="الافتراضي: ' + ad.settings.annualDays + '">' +
       '<div class="muted">سيبه فاضي علشان ياخد الرصيد الافتراضي من الإعدادات.</div>' +
@@ -432,7 +433,13 @@ function attEmps() {
   h += '<input data-q type="search" placeholder="🔍 ابحث باسم الموظف" aria-label="ابحث باسم الموظف" value="' + esc(A.empQ) + '" oninput="A.empQ=this.value;attEmpList()" style="margin-bottom:10px"><div id="empList"></div>';
   $('attBody').innerHTML = h;
   attEmpList();
-  if (!STAFF.list) staffLoad().then(function () { if ($('empList')) attEmpList(); });
+  attTitle();
+  if (!STAFF.list) staffLoad().then(function () { if ($('empList')) { attEmpList(); attTitle(); } });
+}
+function attTitle() {
+  var el = $('ae_title'); if (!el || !STAFF.list) return;
+  var u = staffOf(A.edit.v.email);
+  el.innerHTML = u ? titleSelect(u.email, u.job_title) + '<div class="muted">بيتحفظ على طول. المسمى للتعريف بس، والصلاحيات من الأقسام.</div>' : '<div class="muted">المسمى بيتكتب بعد ما الموظف يعمل حساب بإيميل الشركة.</div>';
 }
 function attEmpList() {
   var all = A.admin.employees, have = {}, h = '';

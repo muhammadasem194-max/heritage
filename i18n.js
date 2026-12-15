@@ -21,6 +21,32 @@
   document.documentElement.dir = 'ltr';
 
   var D = {
+    // ===== نسخة 26: الشكل الجديد، وهيكل المقايسة، والصور، والعمالة، والمسميات =====
+    'الوضع الليلي': 'Dark mode', 'الوضع النهاري': 'Light mode', 'حسابي': 'My account', 'التصميم والتوثيق الفني': 'Design & technical documentation', 'المتابعة والتنفيذ': 'Follow-up & execution',
+    'شؤون الموظفين': 'Staff affairs', 'المصروفات والمستحقات': 'Expenses & dues', 'الطلبات والأرصدة': 'Requests & balances', 'المستخدمون والأدوار': 'Users & roles', 'الحسابات': 'Accounts',
+    'سجّل حضورك وانصرافك من موقعك': 'Check in and out from your site', 'فتح الحضور': 'Open attendance', 'لسه ما سجّلتش': 'Not checked in', 'حاضر': 'Checked in', 'انصرفت': 'Checked out', 'التنقل': 'Navigation',
+    'مجموعة': 'group', 'بند متفرع': 'sub-items', 'كل المجموعات': 'All groups', 'فتح كل المجموعات': 'Open all groups', 'قفل الكل': 'Close all', 'البنود المتفرعة': 'Sub-items',
+    '+ مجموعة رئيسية': '+ Main group', 'مجموعة رئيسية': 'Main group', 'مجموعة فرعية': 'Sub-group', 'مجموعة رئيسية جديدة': 'New main group', 'مجموعة فرعية جديدة': 'New sub-group', 'تعديل اسم المجموعة': 'Rename group', 'تعديل الاسم': 'Rename',
+    'خليها مجموعة رئيسية': 'Make it a main group', 'دخّلها جوه المجموعة اللي قبلها': 'Move into the group above', 'المجموعة دي لسه فاضية.': 'This group is still empty.', 'بند جديد': 'New item',
+    'نقل لمجموعة تانية': 'Move to another group', 'نقل البند لمجموعة تانية': 'Move item to another group', 'ابحث برقم البند أو جزء من الوصف': 'Search by item number or description', 'اكتب اسم المجموعة': 'Enter the group name',
+    'مثال: مجموعة بنود الأعمال الاعتيادية': 'e.g. Ordinary works', 'مثال: بنود الفك والإزالة': 'e.g. Dismantling and removal', 'دي المجموعات زي ما هتظهر للمهندس. افتحها واتأكد قبل الاعتماد.': 'These are the groups as the engineer will see them. Open them and check before approving.',
+    'رقم البند موجود قبل كده': 'This item number already exists', 'المقايسة اتغيّرت من جهاز تاني. حدّث الصفحة وجرّب تاني.': 'The BOQ was changed from another device. Refresh and try again.', 'المجموعة فيها بنود. انقلها أو احذفها الأول.': 'The group has items. Move them first.', 'مفيش مجموعة رئيسية قبلها تدخل جواها': 'There is no main group above it',
+    'الصورة': 'Photo', 'فتح الصورة': 'Open photo', 'بحمّل الصورة…': 'Loading photo…', 'تنزيل الصورة': 'Download photo', 'رفع نسخة معدّلة': 'Upload edited version', 'عرض الأصل': 'Show original', 'عرض المعدّلة': 'Show edited', 'رجّع الأصل': 'Restore original', 'اتعدّلت بواسطة': 'Edited by', 'معدّلة': 'Edited',
+    'الصورة اللي قبلها': 'Previous photo', 'الصورة اللي بعدها': 'Next photo', 'الصورة ما اتفتحتش': 'Could not open the photo', 'بنزّل الصورة…': 'Downloading…', 'برفع النسخة المعدّلة…': 'Uploading the edited version…', 'برجّع الأصل…': 'Restoring…',
+    'النسخة المعدّلة اترفعت': 'Edited version uploaded', 'رجعت الصورة الأصلية': 'Original restored', 'اختار ملف صورة': 'Choose an image file',
+    'ترفع الصورة دي مكان الصورة الحالية؟\nالصورة الأصلية هتفضل محفوظة وتقدر ترجّعها.': 'Replace the current photo with this one?\nThe original stays saved and can be restored.', 'ترفع الصورة دي مكان الصورة الحالية؟\nالنسخة القديمة بتفضل في سجل نسخ الدرايف 30 يوم.': 'Replace the current photo with this one?\nDrive keeps the old version for 30 days.',
+    'ترجّع الصورة الأصلية؟\nالنسخة المعدّلة هتروح سلة مهملات الدرايف.': 'Restore the original photo?\nThe edited version goes to the Drive trash.', 'فيه توثيق جديد لسه ما اتحفظش. تسيبه وتفتح التعديل؟': 'There is an unsaved new entry. Leave it and open the edit?',
+    'تعديل توثيق متسجّل': 'Edit a saved entry', 'الصور زي ما هي. عدّل البند أو المكان أو المرحلة أو الملاحظات واحفظ.': 'Photos stay as they are. Edit the item, place, stage or notes, then save.', 'إلغاء التعديل': 'Cancel edit', 'حفظ التعديل': 'Save changes', 'اتحفظ التعديل': 'Changes saved', 'بحفظ التعديل…': 'Saving changes…',
+    'صور البند': 'Photos of item', 'عرض الكل': 'Show all', 'ابحث بالبند أو المكان أو التاريخ أو الاسم': 'Search by item, place, date or name', 'مفيش توثيق بالبحث ده.': 'No entries match.',
+    'العمالة اليومية': 'Daily labor', 'تسجيل العمالة اليومية': 'Record daily labor', 'متابعة الموقع': 'Site follow-up', 'أسماء العمال الموجودين في كل موقع كل يوم.': 'Names of the workers on each site, every day.', 'مهمة النهارده: سجّل العمالة': 'Today\'s task: record labor', 'عمالة اليوم': 'Day sheet', 'كشف الشهر': 'Month sheet',
+    'عمالة النهارده لسه ما اتسجّلتش.': 'Today\'s labor is not recorded yet.', 'اليوم ده ما اتسجّلتش عمالته.': 'Labor was not recorded on this day.', 'اتسجّلت': 'Recorded', 'الموجودين في الموقع': 'On site', 'دوس على اسم العامل اللي حضر:': 'Tap the workers who are present:', 'ضيف الكل': 'Add all', 'اسم العامل': 'Worker name', 'المهنة': 'Trade',
+    'لسه مفيش أسماء.': 'No names yet.', 'حفظ العمالة': 'Save labor', 'مفيش عمالة في اليوم ده': 'No workers on this day', 'اتسجّل إن مفيش عمالة.': 'Recorded: no workers.', 'مفيش أسماء متسجلة.': 'No names recorded.', 'التسجيل والتعديل لآخر 7 أيام بس.': 'You can record and edit the last 7 days only.', 'اتحفظت العمالة': 'Labor saved', 'بحفظ العمالة…': 'Saving labor…', 'بحمّل العمالة…': 'Loading labor…', 'بحمّل الكشف…': 'Loading sheet…',
+    'الاسم ده موجود في القايمة': 'This name is already listed', 'تسجّل إن مفيش عمالة في الموقع اليوم ده؟': 'Record that there were no workers on site this day?', 'فيه أسماء لسه ما اتحفظتش. تسيبها؟': 'Some names are not saved. Leave them?', 'يوم اتسجّل': 'days recorded', 'عامل': 'workers', 'يومية': 'man-days', 'العامل': 'Worker', 'عدد الأيام': 'Days', 'تحميل الكشف (Excel)': 'Download sheet (Excel)', 'مفيش عمالة متسجلة في الشهر ده.': 'No labor recorded this month.',
+    'اليوم اللي قبله': 'Previous day', 'اليوم اللي بعده': 'Next day', 'تسجيل العمالة لمديرين المشروعات بس.': 'Labor recording is for project managers only.', 'لسه مفيش مشروعات ليها مدير مشروع. حدّد مدير لكل مشروع من «التعيين على المشروعات».': 'No project has a manager yet. Set one per project in “Project assignments”.',
+    'المشروع ده عليه أكتر من مدير. اختار واحد بس.': 'This project has more than one manager. Choose one.', 'المشروع ده لسه مالوش مدير.': 'This project has no manager yet.', 'تحديد المدير': 'Set manager', 'المشروع ليه مدير واحد بس.': 'A project has one manager only.', 'المدير الحالي:': 'Current manager:', 'هيبقى موظف في المشروع بدل مدير. تكمّل؟': 'They will become a project member. Continue?', 'اتغيّر مدير المشروع': 'The project manager changed',
+    'المسمى الوظيفي': 'Job title', '— من غير مسمى —': '— No title —', 'من غير مسمى': 'No title', 'مسمى تاني…': 'Other title…', 'مسمى تاني': 'Other title', 'اكتب المسمى الوظيفي:': 'Enter the job title:', 'اتحفظ المسمى الوظيفي': 'Job title saved', 'بيتحفظ على طول. المسمى للتعريف بس، والصلاحيات من الأقسام.': 'Saved right away. The title is a label only; permissions come from departments.', 'المسمى بيتكتب بعد ما الموظف يعمل حساب بإيميل الشركة.': 'The title can be set once they have a company-email account.',
+    'أخصائي ترميم': 'Conservation specialist', 'مشرف ترميم': 'Restoration supervisor', 'مدير قسم الترميم': 'Restoration department manager', 'مهندس مشرف': 'Supervising engineer', 'مدير مشروعات': 'Projects manager', 'مدير قطاع المشروعات': 'Projects sector director', 'مهندس مكتب فني': 'Technical office engineer',
+    'مرمم': 'Conservator', 'فني ترميم': 'Restoration technician', 'نجار': 'Carpenter', 'حداد': 'Blacksmith', 'بنّا': 'Mason', 'مبيّض': 'Plasterer', 'نقاش': 'Painter', 'نحّات': 'Sculptor', 'كهربائي': 'Electrician', 'سباك': 'Plumber',
     // ===== عام =====
     'المرمم المصري': 'Egyrestorer',
     'المرمم المصري — Egyrestorer': 'Egyrestorer',
@@ -598,7 +624,7 @@
     'شغّل إشعارات التليفون': 'Turn on phone notifications', 'علشان يوصلك كل جديد حتى لو التطبيق مقفول.': 'So you get updates even when the app is closed.',
     'تشغيل الإشعارات': 'Turn on notifications', 'بشغّل الإشعارات…': 'Turning on notifications…', 'الإشعارات اشتغلت': 'Notifications are on',
     'الإشعارات شغالة على التليفون ده.': 'Notifications are on for this phone.', 'ابعتلي إشعار تجربة': 'Send me a test notification', 'اتبعت. هيظهر خلال ثواني.': 'Sent. It will appear in a few seconds.',
-    'هيوصلك إشعار على التليفون حتى لو التطبيق مقفول: طلبات الإجازات والرد عليها، والتعيين على مشروع، ورسايل محادثات مشروعاتك، والحسابات الجديدة.': 'You get a phone notification even when the app is closed: leave requests and replies, project assignments, project chat messages and new accounts.',
+    'هيوصلك إشعار على التليفون حتى لو التطبيق مقفول: طلبات الإجازات والرد عليها، والتعيين على مشروع، وتسجيل العمالة اليومي، ورسايل محادثات مشروعاتك، والحسابات الجديدة.': 'You get a phone notification even when the app is closed: leave requests and replies, project assignments, daily labor, project chat messages and new accounts.',
     'الإشعارات مقفولة من إعدادات التليفون. افتح إعدادات التليفون ← الإشعارات، واسمح للتطبيق، وبعدها ارجع هنا.': 'Notifications are blocked in the phone settings. Open phone settings → Notifications, allow the app, then come back.',
     'على الآيفون لازم تثبّت التطبيق الأول: من Safari دوس زرار المشاركة، وبعدها «إضافة إلى الشاشة الرئيسية». افتحه من الأيقونة الجديدة وارجع للصفحة دي.': 'On iPhone you must install the app first: in Safari tap Share, then "Add to Home Screen". Open it from the new icon and return to this page.',
     'المتصفح ده مش بيدعم الإشعارات. افتح التطبيق من Chrome على الأندرويد، أو من Safari على الآيفون.': 'This browser does not support notifications. Open the app in Chrome on Android, or Safari on iPhone.',
@@ -647,7 +673,8 @@
       if (SINGLE_RE && words && words.every(function (w) { return MAP.hasOwnProperty(w); })) {
         out = out.replace(SINGLE_RE, function (m, pre, w) { return pre + MAP[w]; });
       }
-      out = punct(out);
+      // لو لسه فيه عربي (بيانات المستخدم) السهم يفضل زي ما هو، وإلا هيتقلب مع كل مراجعة ويفضل يلف
+      var arrows = AR.test(out.replace(/[؟،؛]/g, '')); out = arrows ? out.replace(/؟/g, '?').replace(/،/g, ',').replace(/؛/g, ';') : punct(out);
     }
     // جمع بسيط: "2 Project" ← "2 Projects"
     out = out.replace(/\b(\d+)(\s+)(Project|project|item|level|day|request|line|Employee|Space|Zone|photo)\b(?!s)/g, function (m, n, sp, w) { return +n === 1 ? m : n + sp + w + 's'; });

@@ -191,7 +191,7 @@ function accUserCard(u, pending) {
   var h = '<div class="entry"><div class="row"><div class="grow"><b>' + esc(u.full_name) + '</b>' + (me ? ' <span class="muted">(إنت)</span>' : '') +
     '<div class="muted" dir="ltr" style="text-align:right">' + esc(u.email) + '</div></div>' +
     (u.is_super_admin ? '<span class="chip on">Super Admin</span>' : '') + '<span class="chip ' + STATUS_CHIP[u.status] + '">' + STATUS_AR[u.status] + '</span></div>' +
-    '<div style="margin-top:4px">' + u.departments.map(function (d) { return '<span class="chip' + (d.role === 'admin' ? ' sel' : '') + '">' + deptName(d.id) + (d.role === 'admin' ? ' — <span>' + adminRole(d.id) + '</span>' : '') + '</span>'; }).join('') +
+    '<div style="margin-top:4px">' + (u.job_title ? '<span class="chip on">' + esc(u.job_title) + '</span>' : '') + u.departments.map(function (d) { return '<span class="chip' + (d.role === 'admin' ? ' sel' : '') + '">' + deptName(d.id) + (d.role === 'admin' ? ' — <span>' + adminRole(d.id) + '</span>' : '') + '</span>'; }).join('') +
     (!u.attendance_required ? '<span class="chip">معفي من البصمة</span>' : '') + '</div>' +
     '<div class="muted" style="font-size:12px">سجّل ' + String(u.created_at || '').slice(0, 10) + (u.approved_by ? ' · وافق عليه ' + esc(u.approved_by) : '') + '</div>';
   if (pending) {
@@ -202,6 +202,7 @@ function accUserCard(u, pending) {
       (u.status === 'active' && !me ? '<button class="btn ghost small" onclick="if(confirm(\'توقف حساب ' + esc(u.full_name).replace(/'/g, '') + '؟ مش هيقدر يدخل الآب.\'))accDo(\'set_user_active\',{target:\'' + u.id + '\',active:false},\'اتوقف\')">⏸ إيقاف</button>' : '') +
       (u.status === 'suspended' || u.status === 'rejected' ? '<button class="btn small" onclick="accDo(\'set_user_active\',{target:\'' + u.id + '\',active:true},\'✔ اتفعّل\')">▶ تفعيل</button>' : '') +
       (isSuper() ? '<button class="btn ghost small" onclick="ACC.open[\'' + u.id + '\']=!ACC.open[\'' + u.id + '\'];accRR()">' + (open ? 'قفل' : '⚙ الأقسام والصلاحيات') + '</button>' : '') + '</div>';
+    if (canTitles()) h += '<label>المسمى الوظيفي</label><div>' + titleSelect(u.email, u.job_title) + '</div>';
     if (open && isSuper()) h += accSuperBox(u, me);
   }
   return h + '</div>';

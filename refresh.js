@@ -6,11 +6,11 @@ var PTR = { y: 0, x: 0, on: false, pull: 0, busy: false, MAX: 110, GO: 70 };
 
 /** فيه كلام أو صور لسه ما اتحفظتش في الشاشة دي؟ التحديث ما يضيّعهاش. */
 function ptrUnsaved() {
-  if (S.view === 'new' || UP.prep || UP.mem && upCount()) return true;
+  if (S.view === 'new' || S.view === 'labor' && LB.dirty || UP.prep || UP.mem && upCount()) return true;
   if (S.view === 'project') {
     var c = S.capture;
     if (c && (c.draft || c.photos && c.photos.length)) return true;
-    if (W && (W.note || W.percent || W.boq || W.photos.length)) return true;
+    if (W && (W.edit || W.note || W.percent || W.boq || W.photos.length)) return true;
   }
   return [].some.call(document.querySelectorAll('#app input:not([data-q]), #app textarea'), function (i) {
     return i.type === 'file' ? i.files.length > 0 : i.type !== 'checkbox' && i.type !== 'radio' && i.value !== i.defaultValue;
@@ -27,7 +27,7 @@ function ptrRefresh() {
     if (S.view !== v || p && (!S.project || S.project.id !== pid)) return; // راح شاشة تانية في النص
     if (p) { S.project = p; return render(); }
     SEC.people = null; SEC.fresh = SB.signedIn(); S.projectsLoaded = false;
-    A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; STAFF.list = null; ACC.users = null; NT.list = null;
+    LB.data = null; LB.rep = null; LB.projects = null; A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; STAFF.list = null; ACC.users = null; NT.list = null;
     if (v === 'list') return loadProjects();
     render();
   }).catch(fail);

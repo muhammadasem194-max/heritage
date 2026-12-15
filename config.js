@@ -5,6 +5,8 @@ window.HERITAGE_CONFIG = {
   // كود الإدارة (4 أرقام) لفتح تبويب «المساقط» — غيّره هنا وارفع الملف تاني.
   // ده قفل بسيط للفريق مش حماية كاملة: أي حد شاطر يقدر يشوف الملف ده.
   adminPin: '5555',
+  // مكان ملفات المشروعات: 'google' أو 'onedrive'. بيتغيّر مرة واحدة يوم التحويل (بعد moveFinish على السيرفر).
+  filesStore: 'google',
   // رابط سيرفر الحضور والانصراف (Apps Script web app — Deploy → Web app URL)
   attendanceUrl: 'https://script.google.com/macros/s/AKfycbyLYxfqafVTd5TUgC8i4bu0LvtF2tZ483T_BuhnSTDEjYHJTLee4vSTnlWJCk3OOWgiPA/exec',
   // دخول إيميلات الشركة (Supabase). المفتاح ده العام (publishable) — مش سري. الصلاحيات الحقيقية في قاعدة البيانات.
