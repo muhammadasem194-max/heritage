@@ -1,0 +1,623 @@
+// عربي / English: بيترجم النصوص اللي على الشاشة بس (مش البيانات ولا أسماء الفولدرات على الدرايف).
+// الكود كله مكتوب بالعربي؛ لو اللغة إنجليزي، الملف ده بيبدّل النص المعروض بالترجمة.
+(function () {
+  var LANG = 'ar';
+  try { LANG = localStorage.getItem('hc_lang') === 'en' ? 'en' : 'ar'; } catch (e) {}
+  var I18N = window.I18N = {
+    lang: LANG,
+    toggle: function () {
+      try { localStorage.setItem('hc_lang', LANG === 'en' ? 'ar' : 'en'); } catch (e) {}
+      location.reload();
+    },
+    tr: function (s) { return s; }
+  };
+  document.addEventListener('DOMContentLoaded', function () {
+    var b = document.getElementById('langBtn');
+    if (b) { b.textContent = LANG === 'en' ? 'ع' : 'EN'; b.title = LANG === 'en' ? 'عربي' : 'English'; }
+  });
+  if (LANG !== 'en') return;
+
+  document.documentElement.lang = 'en';
+  document.documentElement.dir = 'ltr';
+
+  var D = {
+    // ===== عام =====
+    'المرمم المصري': 'Egyrestorer',
+    'المرمم المصري — Egyrestorer': 'Egyrestorer',
+    'المرمم المصري — الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر': 'Egyrestorer — Egypt\'s leading company in heritage restoration and architectural craftsmanship',
+    'خبراء ترميم وصيانة التراث المعماري والحفاظ على المباني الأثرية': 'Experts in restoring and maintaining architectural heritage and conserving historic buildings',
+    'المرمم المصري — رسالة تلقائية من نظام الحضور والإجازات': 'Egyrestorer — automatic message from the attendance and leave system',
+    'رجوع': 'Back', 'دخول': 'Sign in', 'خروج': 'Sign out', 'القايمة': 'Menu', 'جاري التحميل': 'Loading',
+    'الرئيسية': 'Home', 'الإعدادات': 'Settings', 'الإعداد': 'Setup', 'حفظ': 'Save', 'إضافة': 'Add', 'تحديث': 'Refresh',
+    'إخفاء': 'Hide', 'قفل': 'Close', 'شارك': 'Share', 'معاينة': 'Preview', 'جديد': 'New', 'الكل': 'All', 'قريبًا': 'Coming soon',
+    'نعم': 'Yes', 'لا': 'No', 'من': 'from', 'إلى': 'to', 'و': 'and', 'لـ': 'for', 'في': 'in', 'بواسطة': 'by',
+    'حذف': 'Delete', 'تعديل': 'Edit', 'إيقاف': 'Suspend', 'تفعيل': 'Activate', 'رفض': 'Reject', 'موافقة': 'Approve',
+    'اتحفظ': 'Saved', 'اتحذف': 'Deleted', 'اتحذفت': 'Deleted', 'اتاخد': 'used', 'اتوقف': 'Suspended', 'اتفعّل': 'Activated', 'اترفض': 'Rejected',
+    'تسجيل الدخول': 'Sign in', 'تسجيل خروج': 'Sign out', 'تسجيل خروج من الآب': 'Sign out of the app',
+    'تسجّل دخول دلوقتي': 'Sign in now', 'أهلًا': 'Hello', 'الإيميل': 'Email', 'الاسم': 'Name', 'الحالة': 'Status',
+    'التاريخ': 'Date', 'الوقت': 'Time', 'الموقع': 'Site', 'المواقع': 'Sites', 'الجهاز': 'Device', 'النوع': 'Type',
+    'الوصف': 'Description', 'الشرح': 'Description', 'السبب': 'Reason', 'السبب:': 'Reason:', 'الرد': 'Reply', 'ملاحظات': 'Notes',
+    'القيمة': 'Value', 'الرقم': 'No.', 'الكود': 'Code', 'كود': 'Code', 'الأكواد': 'Codes', 'المرجع': 'Ref.', 'الفئة': 'Category',
+    'الشهر': 'Month', 'الأيام': 'Days', 'يوم': 'day', 'يوم.': 'days.', 'الدقائق': 'Minutes', 'د': 'min', 'س': 'h',
+    'النهارده': 'Today', 'آخر تحديث': 'Last updated', 'عرض أكتر': 'Show more', 'أخرى': 'Other', 'عام': 'General',
+    'مدير': 'Manager', 'موظف': 'Employee', 'أدمن': 'Admin', 'مستخدم تجريبي': 'Demo user', 'المالك': 'Owner', 'إنت': 'you',
+    'نشط': 'Active', 'مفعّل': 'Active', 'موقوف': 'Suspended', 'معلّق': 'Pending', 'مستني': 'Pending', 'مستنية': 'Pending',
+    'مستني الموافقة': 'Awaiting approval', 'مستنية الموافقة': 'Awaiting approval', 'مرفوض': 'Rejected', 'مرفوضة': 'Rejected',
+    'ملغية': 'Cancelled', 'اتلغت': 'Cancelled', 'اترفضت': 'Rejected', 'اتوافق عليها': 'Approved',
+    'السبت': 'Saturday', 'الأحد': 'Sunday', 'الاثنين': 'Monday', 'الثلاثاء': 'Tuesday', 'الأربعاء': 'Wednesday', 'الخميس': 'Thursday', 'الجمعة': 'Friday',
+    'حصلت مشكلة': 'Something went wrong', 'حصلت مشكلة:': 'Something went wrong:',
+    'مفيش اتصال بالإنترنت — اتأكد من الشبكة وجرّب تاني': 'No internet connection — check the network and try again',
+    'مفيش اتصال بالنت. جرّب تاني.': 'No internet connection. Try again.',
+    'مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.': 'No internet connection, or the attendance server is not responding. Try again.',
+    'سيرفر الحضور رد برد غريب — جرّب تاني بعد شوية.': 'The attendance server sent an unexpected reply — try again shortly.',
+    'جلسة الدخول انتهت. سجّل دخول تاني.': 'Your session has expired. Please sign in again.',
+    'جلسة الدخول انتهت — سجّل دخول تاني': 'Your session has expired — please sign in again',
+    'انتهت جلسة الدخول — سجّل دخول تاني': 'Your session has expired — please sign in again',
+    'سجّل دخول الأول': 'Please sign in first',
+    'الحساب ده مش موجود': 'This account does not exist',
+    'الحساب ده مش موجود — سجّل دخول تاني': 'This account does not exist — please sign in again',
+    'الدخول مش من تطبيق الشركة': 'This sign-in is not from the company app',
+    'محتاج صلاحية الإيميل — سجّل دخول تاني': 'Email permission is needed — please sign in again',
+    'رد تسجيل الدخول مش مطابق — جرّب تاني': 'Sign-in response did not match — try again',
+    'ما تمش تسجيل الدخول:': 'Sign-in failed:',
+    'سجّل دخول بحساب جوجل بتاعك علشان تكمّل.': 'Sign in with your Google account to continue.',
+    'لسه مفيش Client ID في config.js': 'No Client ID in config.js yet',
+    'دالة غير معروفة:': 'Unknown function:', 'طلب غير معروف:': 'Unknown request:', 'قرار غير معروف': 'Unknown decision',
+    'بحفظ…': 'Saving…', 'بتحقّق…': 'Checking…', 'برفع': 'Uploading', 'سطر': 'line', 'صورة': 'photo', 'صور': 'photos',
+
+    // ===== القايمة والأقسام =====
+    'إدارة المشاريع': 'Project Management', 'إدارة الموارد البشرية': 'Human Resources', 'الموارد البشرية': 'Human Resources',
+    'الإدارة المالية': 'Finance', 'الإدارة الهندسية': 'Engineering', 'الإدارات': 'Departments', 'الإدارة': 'Management',
+    'الحضور والانصراف': 'Attendance', 'الحضور والانصراف — المرمم المصري': 'Attendance — Egyrestorer',
+    'الحضور والانصراف — صور السيلفي': 'Attendance — selfie photos',
+    'الحضور والانصراف، والإجازات.': 'Attendance and leave.',
+    'الإجازات': 'Leave', 'الحسابات': 'Accounts', 'الحسابات والصلاحيات': 'Accounts & Permissions',
+    'الأقسام والصلاحيات': 'Departments & Permissions', 'طلبات التسجيل': 'Sign-up requests',
+    'التوثيق الفوتوغرافي والتكويد للمشاريع.': 'Photo documentation and coding for projects.',
+    'التوثيق الفوتوغرافي قبل بدء الأعمال': 'Photo documentation before works',
+    'التوثيق الفوتوغرافي أثناء الأعمال': 'Photo documentation during works',
+    'التوثيق الفوتوغرافي للأعمال أثناء التنفيذ.': 'Photo documentation of works during execution.',
+    'تسجيل الحضور في المواقع بصورة سيلفي وتحديد الموقع، وتقارير شهرية.': 'Site check-in with a selfie and location, plus monthly reports.',
+    'طلب إجازة، وموافقة الإدارة، والأرصدة.': 'Leave requests, management approval and balances.',
+    'موافقة الحسابات الجديدة، والأقسام، والصلاحيات.': 'Approve new accounts, departments and permissions.',
+    'ملفات الموظفين — قريبًا': 'Employee files — coming soon',
+    'القسم ده لسه بيتجهّز، وهيتضاف قريبًا.': 'This section is still being prepared and will be added soon.',
+    'Heritage Coding — مشاريع التكويد': 'Heritage Coding — coding projects',
+    'الصفحة دي للإدارة بس.': 'This page is for management only.',
+    'الصفحة دي لأدمنز الأقسام بس.': 'This page is for department admins only.',
+    'زيارة الموقع': 'Visit website',
+
+    // ===== الدخول والحسابات =====
+    'تسجيل دخول الإدارة': 'Management sign-in', 'دخول الإدارة بجوجل': 'Management sign-in with Google',
+    'تسجيل دخول الموظفين': 'Employee sign-in', 'دخول الموظفين بجوجل': 'Employee sign-in with Google',
+    'الدخول بإيميل الشركة': 'Sign in with company email', 'عندي حساب — دخول': 'I have an account — sign in',
+    'حساب جديد': 'New account', 'نسيت الباسورد': 'Forgot password', 'باسورد جديد': 'New password', 'رجوع للدخول': 'Back to sign-in',
+    'ادخل بإيميل الشركة (@': 'Sign in with your company email (@', 'اكتب إيميل الشركة (@': 'Enter your company email (@',
+    'لازم إيميل الشركة (@': 'A company email is required (@',
+    'اكتب إيميل الشركة، وهيوصلك لينك تعمل بيه باسورد جديد.': 'Enter your company email and you will receive a link to set a new password.',
+    'ابعت اللينك': 'Send link', 'ابعت اللينك تاني': 'Resend link', 'ببعت اللينك…': 'Sending link…', 'اتبعت تاني': 'Sent again',
+    'اكتب اسمك.': 'Enter your name.', 'اكتب الباسورد.': 'Enter your password.', 'اختار قسمك.': 'Choose your department.',
+    'الإيميل مش مظبوط': 'Invalid email', 'الإيميل أو الباسورد غلط.': 'Wrong email or password.',
+    'الإيميل ده متسجل قبل كده. ادخل بيه، أو استخدم «نسيت الباسورد».': 'This email is already registered. Sign in with it, or use "Forgot password".',
+    'الباسورد ضعيف. لازم 8 حروف على الأقل.': 'Weak password. It must be at least 8 characters.',
+    'الباسورد لازم 8 حروف على الأقل.': 'The password must be at least 8 characters.',
+    'الباسوردين مش زي بعض.': 'The passwords do not match.',
+    'الباسورد الجديد لازم يكون مختلف عن القديم.': 'The new password must be different from the old one.',
+    'اتغيّر الباسورد': 'Password changed', 'إيميلك اتأكد': 'Your email is confirmed', 'حسابك اتفعّل': 'Your account is active',
+    'اتبعت إيميلات كتير في وقت قصير. استنى شوية وجرّب تاني.': 'Too many emails were sent in a short time. Wait a bit and try again.',
+    'محاولات كتير ورا بعض. استنى ربع ساعة وجرّب تاني.': 'Too many attempts. Wait 15 minutes and try again.',
+    'اللينك ده انتهى أو اتستخدم قبل كده. اطلب لينك جديد.': 'This link has expired or was already used. Request a new one.',
+    'اللينك صالح 24 ساعة. لو ما وصلكش، بُص في الـ Spam.': 'The link is valid for 24 hours. If it did not arrive, check Spam.',
+    'لو الإيميل متسجل، هيوصلك لينك تغيير الباسورد.': 'If the email is registered, you will receive a password reset link.',
+    'افتح إيميلك': 'Check your email', 'بعتنالك لينك تأكيد على': 'We sent a confirmation link to',
+    'بعد التأكيد حسابك هيستنى موافقة أدمن قسمك، وهيوصلك إنه اتفعّل لما تدخل.': 'After confirming, your account waits for your department admin\'s approval; you will see it is active when you sign in.',
+    'الحساب بيشتغل بعد ما تأكّد إيميلك وأدمن قسمك يوافق.': 'The account works once you confirm your email and your department admin approves.',
+    'لسه ما أكّدتش إيميلك. افتح لينك التأكيد اللي وصلك على إيميل الشركة.': 'You have not confirmed your email yet. Open the confirmation link sent to your company email.',
+    'لسه ما أكّدتش إيميلك. افتح لينك التأكيد اللي وصلك.': 'You have not confirmed your email yet. Open the confirmation link you received.',
+    'حسابك قيد المراجعة.': 'Your account is under review.', 'حسابك لسه مش مفعّل.': 'Your account is not active yet.',
+    'حسابك مش مفعّل لسه.': 'Your account is not active yet.',
+    'حسابك مش مفعّل لسه — مستني موافقة الإدارة.': 'Your account is not active yet — awaiting management approval.',
+    'حسابك موقوف. كلّم الإدارة.': 'Your account is suspended. Contact management.',
+    'طلب الحساب اترفض. لو ده غلط، كلّم الإدارة.': 'Your account request was rejected. If this is a mistake, contact management.',
+    'اتفعّل؟ تحقّق تاني': 'Activated? Check again',
+    'لازم يوافق عليه الأول. هتقدر تستخدم الآب أول ما يتفعّل.': 'must approve it first. You can use the app once it is activated.',
+    'أدمن قسمك (': 'Your department admin (',
+    'مش معاك إيميل شركة لسه؟': 'No company email yet?',
+    'ما اتسجلش: الإيميل لازم يكون إيميل الشركة، ولازم تختار قسم.': 'Not registered: the email must be a company email and you must choose a department.',
+    'التجريبي: الحساب اتعمل واتأكد — ادخل بيه': 'Demo: the account was created and confirmed — sign in with it',
+    'بعمل الحساب…': 'Creating account…', 'بسجّل دخولك…': 'Signing you in…', 'بحمّل حسابك…': 'Loading your account…',
+    'بحمّل بياناتك…': 'Loading your data…', 'بحمّل بيانات الإدارة…': 'Loading management data…',
+    'بحمّل الحسابات…': 'Loading accounts…', 'بحمّل الأقسام…': 'Loading departments…', 'بحمّل مين عنده صلاحية…': 'Loading who has access…',
+    'القسم أو الأقسام اللي إنت تابع ليها:': 'Your department(s):',
+    'مفيش حسابات.': 'No accounts.', 'مفيش حسابات مستنية موافقة.': 'No accounts awaiting approval.',
+    'في طلبات مستنية الموافقة)': 'requests awaiting approval)',
+    'لسه ما أكّدوش إيميلهم (': 'Have not confirmed their email yet (', 'ما أكّدش الإيميل': 'Email not confirmed',
+    'الحساب ده مش مستني موافقة': 'This account is not awaiting approval', 'الحساب ده مش مفعّل': 'This account is not active',
+    'الحساب ده مش من صلاحيتك': 'This account is outside your permissions', 'الحساب ده مش موقوف': 'This account is not suspended',
+    'الحساب اتفعّل': 'Account activated', 'ترفض حساب': 'Reject the account of', 'توقف حساب': 'Suspend the account of',
+    'Super Admin (كل الصلاحيات)': 'Super Admin (all permissions)', 'تدّي': 'Give',
+    'الـ Super Admin بس': 'Super Admin only',
+    'الـ Super Admin بس يقدر يعفي حد من البصمة': 'Only a Super Admin can exempt someone from check-in',
+    'الـ Super Admin بس يقدر يغيّر الأقسام والصلاحيات': 'Only a Super Admin can change departments and permissions',
+    'الـ Super Admin بس يقدر يغيّر حساب Super Admin': 'Only a Super Admin can change a Super Admin account',
+    'لازم يفضل Super Admin واحد على الأقل': 'There must be at least one Super Admin',
+    'ما ينفعش تشيل صلاحية الإدارة من نفسك.': 'You cannot remove management permission from yourself.',
+    'عنوان قسم': 'Department title', 'كل الأقسام': 'All departments',
+
+    // ===== المشاريع والتوثيق =====
+    'مشروع': 'Project', 'مشروع جديد': 'New project', 'المشروع': 'The project', 'بيانات المشروع': 'Project details',
+    'اسم المشروع / المبنى': 'Project / building name', 'اكتب اسم المشروع': 'Enter the project name',
+    'كود المبنى (بيتكتب في السجل فقط، مش في كود العنصر)': 'Building code (written in the register only, not in the element code)',
+    'كود المبنى لازم يكون حروف إنجليزية وأرقام': 'The building code must be English letters and digits',
+    'إنشاء المشروع والفولدرات': 'Create project and folders', 'بعمل فولدر المشروع على الدرايف…': 'Creating the project folder on Drive…',
+    'بفتح المشروع…': 'Opening project…', 'ملف المشروع مش موجود': 'Project file not found',
+    'لسه مفيش مشاريع. ابدأ بمشروع جديد وارفع المساقط.': 'No projects yet. Start a new project and upload the plans.',
+    'لإنشاء مشروع جديد يُرجى التواصل مع الإدارة لتجهيز هيكل المشروع. يمكنك فقط إضافة المشروع وتحديد الاسم وكود المشروع وعدد الأدوار.': 'To create a new project, contact management to prepare the project structure. You can only add the project and set its name, code and number of levels.',
+    'يُرجى الرجوع للإدارة قبل بداية أي مشروع جديد لتجهيز الأكواد الخاصة به — يُرجى التواصل مع المكتب الفني.': 'Please check with management before starting any new project so its codes can be prepared — contact the technical office.',
+    'حذف المشروع': 'Delete project', 'حذف المشروع «': 'Delete project "', 'حذف المشروع للـ Super Admin بس.': 'Only a Super Admin can delete a project.',
+    'اتحذف المشروع': 'Project deleted', 'بحذف المشروع…': 'Deleting project…',
+    'للتأكيد اكتب اسم المشروع بالظبط:': 'To confirm, type the project name exactly:',
+    'الاسم مش مطابق — ما اتحذفش حاجة.': 'The name does not match — nothing was deleted.',
+    'كله بكل صوره وفولدراته؟': 'with all its photos and folders?',
+    'فولدره ومساقطه هيروحوا سلة مهملات الدرايف (تقدر ترجّعهم خلال 30 يوم).': 'Its folder and plans will go to the Drive trash (you can restore them within 30 days).',
+    'فولدر المشاريع الرئيسي مش بيتحذف.': 'The main projects folder cannot be deleted.',
+    'الملف ده مش جوه فولدر المشاريع.': 'This file is not inside the projects folder.',
+    'فولدر المشاريع لسه ما اتربطش بالسيرفر.': 'The projects folder is not linked to the server yet.',
+    'لسه مفيش فولدر مشاريع.': 'No projects folder yet.',
+    'الدرايف رفض الطلب:': 'Drive rejected the request:', 'الدرايف (': 'Drive (', 'عملية درايف غير معروفة:': 'Unknown Drive operation:',
+    'الدرايف عن طريق السيرفر لحسابات الشركة بس.': 'Drive through the server is for company accounts only.',
+    'فولدر الدرايف': 'Drive folder', 'فولدر الصور': 'Photos folder', 'السجل': 'Log',
+    'مشاركة مع الفريق': 'Share with the team', 'بشارك فولدر المشاريع…': 'Sharing the projects folder…', 'اتشارك مع': 'Shared with',
+    'اكتب إيميل حد من الفريق، فيشوف كل المشاريع ويعدّل فيها من الآب على حسابه.': 'Enter a team member\'s email so they can see and edit all projects from the app with their own account.',
+    'اللي يقدروا يشوفوا المشاريع (': 'People who can see the projects (',
+    'لازم إيميله يكون متضاف في Google Cloud الأول.': 'Their email must be added in Google Cloud first.',
+    'أي إيميل مش في القايمة دي مش هيشوف المشاريع حتى لو متضاف في Google Cloud.': 'Any email not on this list will not see the projects, even if added in Google Cloud.',
+    'مشاركة فولدر المشاريع بتتعمل من حساب جوجل بتاع الإدارة.': 'Sharing the projects folder is done from the management Google account.',
+    'الإدارة وفريق التوثيق:': 'Management and documentation team:',
+    'الإدارة الهندسية للموظفين المسجلين فيها بس. كلّم الإدارة تضيفك للقسم.': 'Engineering is only for employees registered in it. Ask management to add you to the department.',
+    'الإدارة الهندسية لموظفين القسم بس. لو إنت منهم، اطلب من الإدارة تضيفك للقسم من «الحسابات والصلاحيات». أو ادخل بحساب جوجل الإدارة:': 'Engineering is only for department employees. If you are one, ask management to add you from "Accounts & Permissions". Or sign in with the management Google account:',
+    'الإدارة الهندسية محتاجة «تسجيل دخول الإدارة» بحساب جوجل (Google Drive)، أو ادخل بإيميل الشركة لو إنت من موظفين القسم.': 'Engineering needs "Management sign-in" with a Google account (Google Drive), or sign in with your company email if you are a department employee.',
+    'مراحل العمل': 'Work stages', 'مرحلة العمل': 'Work stage', 'قبل التنفيذ': 'Before works', 'أثناء التنفيذ': 'During works',
+    'بعد التنفيذ': 'After works', 'أثناء الأعمال': 'During works', 'قبل الأعمال': 'Before works',
+    'التوثيق أثناء الأعمال': 'documentation during works', 'نقل المشروع لمرحلة أثناء الأعمال': 'Move project to the during-works stage',
+    'فتح التوثيق أثناء الأعمال': 'Open during-works documentation',
+    'بجهّز فولدر التوثيق أثناء الأعمال…': 'Preparing the during-works documentation folder…',
+    'المشروع لسه ما اتنقلش لمرحلة أثناء الأعمال': 'The project has not moved to the during-works stage yet',
+    'مفيش مشاريع في مرحلة أثناء الأعمال لسه.': 'No projects in the during-works stage yet.',
+    'افتح مشروع من «توثيق قبل الأعمال» ودوس «🏗 نقل لمرحلة أثناء الأعمال»، أو اعمل مشروع جديد.': 'Open a project from "Before works" and tap "🏗 Move to during works", or create a new project.',
+    'المشروع ده «أثناء الأعمال» بس — ما يظهرش في قائمة «قبل الأعمال»': 'This project is "during works" only — hide it from the "before works" list',
+    'المشروع مش هيظهر في «قبل الأعمال»': 'The project will not appear in "Before works"',
+    'المشروع هيظهر في القائمتين': 'The project will appear in both lists',
+    'المشروع ده للتوثيق أثناء الأعمال بس. التكويد بتاعه بيتعمل هنا: الصق رد Claude في كارت الاستيراد، وبعدها الفراغات والمسقط هيظهروا في التوثيق.': 'This project is for during-works documentation only. Its coding is done here: paste Claude\'s reply in the import card, then the spaces and plan will appear in documentation.',
+    'التكويد ده نفسه بتاع «قبل الأعمال» — أي فراغ أو عنصر اتكود هناك موجود هنا تلقائي، وأي تعديل هنا بيظهر هناك.': 'This is the same coding as "Before works" — any space or element coded there is here automatically, and any change here shows there.',
+    'مشروع «أثناء الأعمال» برضه بيستخدم نفس التكويد: استورده من «قبل الأعمال» ← المساقط.': 'A "during works" project uses the same coding: import it from "Before works" → Plans.',
+    'التكويد والمسقط': 'Coding & plan',
+    'لازم تختار الفراغ المعماري، والمشروع لسه مفيهوش تكويد.': 'You must choose the architectural space, and the project has no coding yet.',
+    'استورد التكويد من تبويب «📐 التكويد والمسقط» الأول.': 'Import the coding from the "📐 Coding & plan" tab first.',
+    'اختار الفراغ المعماري اللي الصورة فيه': 'Choose the architectural space the photo is in',
+
+    // ===== المساقط والأدوار =====
+    'المساقط': 'Plans', 'مسقط': 'Plan', '00 - المساقط': '00 - Plans', 'تبويب المساقط للإدارة والمكتب الفني.': 'The plans tab is for management and the technical office.',
+    'ارفع المسقط الأفقي للدور ده: PDF أو صورة. ملفات DWG صدّرها PDF من الأوتوكاد الأول.': 'Upload the floor plan for this level: PDF or image. Export DWG files to PDF from AutoCAD first.',
+    'ملفات الأوتوكاد مش بتتقري مباشرة. من AutoCAD اعمل Plot/Export للمسقط PDF وارفعه.': 'AutoCAD files cannot be read directly. In AutoCAD, Plot/Export the plan to PDF and upload it.',
+    'حذف المسقط': 'Delete plan', 'حذف المسقط «': 'Delete plan "', 'اتحذف المسقط': 'Plan deleted', 'بحذف المسقط…': 'Deleting plan…',
+    'الدور': 'Level', 'الأدوار': 'Levels', 'دور': 'level', 'الدور الأرضي': 'Ground floor', 'اسم الدور': 'Level name', 'اسم الدور:': 'Level name:',
+    'رمز الدور بالإنجليزي (مثال FF):': 'Level code in English (e.g. FF):', 'رمز الدور بالإنجليزي:': 'Level code in English:',
+    'رمز الدور بالإنجليزي: GF للأرضي، FF للأول، SF للتاني، B1 للبدروم… حسب نظام المشروع.': 'Level code in English: GF ground, FF first, SF second, B1 basement… per the project system.',
+    'رمز الدور غير صالح': 'Invalid level code', 'رمز الدور غير صالح:': 'Invalid level code:',
+    'رمز الدور لازم حروف إنجليزي وأرقام بس': 'The level code must be English letters and digits only',
+    'رمز الدور لازم يكون حروف إنجليزية كبيرة وأرقام:': 'The level code must be capital English letters and digits:',
+    'ضيف دور الأول.': 'Add a level first.', 'ضيف دور واحد على الأقل': 'Add at least one level',
+    'فيه دور تاني بالرمز ده': 'Another level already uses this code', 'الدور موجود': 'The level exists', 'الدور مش موجود:': 'Level not found:',
+    'اتعدّل الدور': 'Level updated', 'اتحذف الدور': 'Level deleted', 'حذف الدور': 'Delete level',
+    'بعدّل الدور…': 'Updating level…', 'بحذف الدور…': 'Deleting level…',
+    'الدور ده فيه فراغات متكودة، فرمزه مش هينفع يتغير (كل الأكواد مبنية عليه). تقدر تغيّر الاسم بس.': 'This level has coded spaces, so its code cannot change (all codes are built on it). You can change the name only.',
+    'الدور ده فيه فراغات متكودة، فمش هينفع يتحذف. لو التكويد غلط، صلّحه واستورده تاني.': 'This level has coded spaces, so it cannot be deleted. If the coding is wrong, fix it and import it again.',
+    'فيه فراغات متكودة، فمش هينفع يتحذف.': 'It has coded spaces, so it cannot be deleted.',
+    'مش هيتغير لأن الدور فيه فراغات متكودة)': 'will not change because the level has coded spaces)',
+    'ده آخر دور في المشروع — ضيف الدور الصح الأول وبعدين احذف ده.': 'This is the last level in the project — add the correct level first, then delete this one.',
+    'لو الرمز أو الاسم غلط استخدم ✏ تعديل.': 'If the code or name is wrong, use ✏ Edit.',
+    'التعديل ده هيغيّر الكود': 'This change will alter the code',
+    '(الرمز': '(code',
+
+    // ===== التكويد =====
+    'الفراغ': 'Space', 'فراغ': 'Space', 'الزون': 'Zone', 'زون': 'Zone', 'المجاور': 'Adjacent', 'الاتجاه': 'Direction',
+    'الاستخدام': 'Use', 'الخامة': 'Material', 'العنصر مش موجود': 'Element not found', 'سجل العناصر': 'Element register',
+    'باب': 'Door', 'شباك': 'Window', 'سقف': 'Ceiling', 'أرضية': 'Floor', 'وجه حائط': 'Wall face',
+    'D - الأبواب': 'D - Doors', 'W - الشبابيك': 'W - Windows', 'WL - الحوائط': 'WL - Walls', 'CL - الأسقف': 'CL - Ceilings', 'FL - الأرضيات': 'FL - Floors',
+    'ضلف ثابتة': 'Fixed leaves', 'ضلف متحركة': 'Operable leaves', 'عدد الضلف': 'Number of leaves',
+    'الضلف للأبواب والشبابيك بس': 'Leaves apply to doors and windows only',
+    'يفتح داخل': 'Opens into', 'مطلوب تحديد الفراغ الذي يفتح الباب داخله': 'You must set the space the door opens into',
+    'الفراغ اللي الباب بيفتح لجواه مش موجود:': 'The space the door opens into does not exist:',
+    'الفراغ المجاور لازم يختلف عن الفراغ اللي الباب بيفتح لجواه': 'The adjacent space must differ from the space the door opens into',
+    'الفراغ مش موجود في السجل:': 'Space not found in the register:', 'الزون مش موجودة:': 'Zone not found:',
+    'متقسم لزونات — اختار الزون': 'Divided into zones — choose the zone',
+    'مرقّمة — حدد رقم التكوين': 'Numbered — set the configuration number',
+    'حرف الزون لازم يكون حرف إنجليزي واحد كبير': 'The zone letter must be one capital English letter',
+    'رقم الفراغ لازم يبدأ من 1': 'The space number must start from 1',
+    'نوع عنصر غير معروف:': 'Unknown element type:', 'الكود ده مستخدم قبل كده:': 'This code is already used:',
+    'الكود غلط': 'Wrong code', 'الكود مش موجود في التكويد:': 'Code not found in the coding:',
+    'فيه أرضية غير مرقّمة في': 'There is an unnumbered floor in', 'الأرضيات في': 'Floors in',
+    'لو التكوينات متعددة لازم تحوّل الكود القديم لـ FL01 الأول': 'if there are multiple configurations, convert the old code to FL01 first',
+    'محتاج مراجعة وجدول تحويل قبل كده': 'needs review and a conversion table first',
+    'حدد رقم': 'Set the number', 'حدد نوع ال': 'Set the type of the',
+    'الدفعة لمبنى': 'The batch is for building', 'الدفعة لازم يكون فيها rows': 'The batch must contain rows',
+    'الـ id متكرر في الدفعة': 'Duplicate id in the batch', 'ملوش id': 'has no id',
+    'الـ JSON فيه غلط:': 'The JSON has an error:', 'الـ JSON مش سليم:': 'Invalid JSON:', 'مش لاقي JSON في النص اللي لصقته': 'No JSON found in the pasted text',
+    'poly لازم يكون 3 نقط أو أكتر بالشكل [[x,y],[x,y],…]': 'poly must be 3 or more points in the form [[x,y],[x,y],…]',
+    'التحليل بيتعمل في مشروع Claude': 'The analysis is done in the Claude project',
+    'التحليل بيتعمل في مشروع Claude — استورد النتيجة من كارت الاستيراد': 'The analysis is done in the Claude project — import the result from the import card',
+    'الإحداثيات مش مظبوطة': 'The coordinates are not valid',
+
+    // ===== التوثيق والصور =====
+    'توثيق': 'Documentation', 'توثيقات': 'Documentation entries', 'توثيق جديد': 'New documentation',
+    'تفاصيل التوثيق': 'Documentation details', 'سجل التوثيق (': 'Documentation log (', 'لسه مفيش توثيق.': 'No documentation yet.',
+    'التوثيق مش موجود': 'Documentation not found', 'حذف التوثيق ده؟': 'Delete this documentation entry?', 'بحذف التوثيق…': 'Deleting documentation…',
+    'الموقع والتصوير': 'Site & photos', 'صوّر صورة واحدة على الأقل': 'Take at least one photo',
+    'حذف الصورة': 'Delete photo', 'حذف الصورة دي؟': 'Delete this photo?', 'حذف الصورة دي من التوثيق؟': 'Delete this photo from the documentation entry?',
+    'اتحذفت الصورة': 'Photo deleted', 'بحذف الصورة…': 'Deleting photo…', 'الصورة مش موجودة': 'Photo not found',
+    'دي آخر صورة في التوثيق — احذف التوثيق كله بدلها.': 'This is the last photo in the entry — delete the whole entry instead.',
+    'هتروح سلة مهملات الدرايف (تقدر ترجّعها خلال 30 يوم)، وباقي صور العنصر هتتعاد ترقيمها.': 'It will go to the Drive trash (restorable within 30 days), and the element\'s other photos will be renumbered.',
+    'هتروح سلة مهملات الدرايف.': 'It will go to the Drive trash.', 'هيروح سلة مهملات الدرايف.': 'It will go to the Drive trash.',
+    'هيروح سلة مهملات الدرايف (تقدر ترجّعه منها خلال 30 يوم).': 'It will go to the Drive trash (restorable within 30 days).',
+    'صوره هتتنقل لسلة مهملات الدرايف (تقدر ترجّعها من هناك خلال 30 يوم).': 'Its photos will move to the Drive trash (restorable within 30 days).',
+    'الصورة كبيرة جدًا': 'The photo is too large', 'صورة غير معروفة': 'Unknown photo', 'مش قادر أقرا الصورة (': 'Cannot read the photo (',
+    'بجهّز الصور…': 'Preparing photos…', 'صورة على الدرايف…': 'photos to Drive…', 'عدد الصور': 'Photo count',
+    '99 - صور واردة': '99 - Incoming photos', '02 - توثيق أثناء الأعمال': '02 - During-works documentation',
+    'النوع يتحدد من الصور': 'Type is set from the photos',
+    'سجل الأعمال أثناء التنفيذ —': 'Works log during execution —', 'سجل العناصر —': 'Element register —',
+    'اتحفظ التوثيق:': 'Documentation saved:', 'وثّقه:': 'Documented by:',
+    'من تطبيق Egyrestorer Heritage Coding · الصور الأصلية على Google Drive في فولدر «02 - توثيق أثناء الأعمال» مترتبة ببند المقايسة.': 'From the Egyrestorer Heritage Coding app · original photos are on Google Drive in the "02 - During-works documentation" folder, sorted by BOQ item.',
+
+    // ===== المقايسة والتقارير =====
+    'البند': 'Item', 'بند': 'item', 'بند ·': 'item ·', 'بند)': 'items)', 'البيان': 'Description', 'الوحدة': 'Unit', 'الكمية': 'Quantity',
+    'رقم البند': 'Item no.', 'رقم البند · البيان · الوحدة · الكمية': 'Item no. · Description · Unit · Quantity',
+    'المقايسة المعتمدة (': 'Approved BOQ (', 'رفع المقايسة المعتمدة': 'Upload approved BOQ', 'فتح المقايسة': 'Open BOQ',
+    'تحديث المقايسة': 'Update BOQ', 'اعتماد المقايسة': 'Approve BOQ', 'اتحفظت المقايسة:': 'BOQ saved:',
+    'بحفظ المقايسة…': 'Saving BOQ…', 'بحفظ البند…': 'Saving item…', 'اتضاف البند': 'Item added', 'بند يدوي': 'Manual item',
+    'ارفع المقايسة المعتمدة الأول، علشان كل صورة تتنسب لبند منها.': 'Upload the approved BOQ first, so every photo is linked to one of its items.',
+    'استبدال المقايسة الحالية كلها بالجديدة؟': 'Replace the whole current BOQ with the new one?',
+    'استبدال المقايسة كلها': 'Replace the whole BOQ', 'تحديث وإضافة': 'Update and add',
+    'استخدم «تحديث وإضافة» بدل الاستبدال.': 'Use "Update and add" instead of replacing.',
+    'البنود دي عليها توثيق ومش موجودة في المقايسة الجديدة:': 'These items have documentation and are missing from the new BOQ:',
+    'الصق المقايسة الأول': 'Paste the BOQ first', 'اكتب رقم البند والبيان': 'Enter the item number and description',
+    'فيه بند من غير رقم:': 'An item has no number:', 'رقم البند متكرر:': 'Duplicate item number:',
+    'مالقيتش بنود — اتأكد إن أول عمود رقم البند والتاني البيان': 'No items found — make sure the first column is the item number and the second the description',
+    'من Excel: حدد الأعمدة بالترتيب': 'From Excel: select the columns in order', 'وانسخها والصقها هنا. أو ارفع ملف CSV.': 'and copy-paste them here. Or upload a CSV file.',
+    'افتحه في Excel وانسخ الأعمدة (رقم البند، البيان، الوحدة، الكمية) والصقها هنا، أو احفظه CSV UTF-8.': 'Open it in Excel and copy the columns (item no., description, unit, quantity) here, or save it as CSV UTF-8.',
+    'ملف Excel مش بيتقري مباشرة.': 'Excel files cannot be read directly.', 'ملف CSV': 'CSV file', 'مش قادر أقرا الملف': 'Cannot read the file',
+    'اختار بند المقايسة': 'Choose the BOQ item', 'اختار بند من المقايسة': 'Choose an item from the BOQ', 'بند اشتغل عليه': 'items worked on',
+    'نسبة التنفيذ': 'Progress', 'نسبة التنفيذ %': 'Progress %', 'نسبة التنفيذ لازم تكون من 0 لـ 100': 'Progress must be between 0 and 100',
+    'التنفيذ': 'Execution', '· التنفيذ': '· execution', 'ملخص البنود': 'Items summary',
+    'التقارير': 'Reports', 'تقارير المتابعة': 'Progress reports', 'تقرير متابعة': 'Progress report', 'عرض التقرير': 'View report',
+    'اتعمل التقرير': 'Report created', 'بجهّز صور التقرير…': 'Preparing report photos…', 'طباعة / حفظ PDF': 'Print / Save PDF',
+    'على الموبايل: من شاشة الطباعة دوس مشاركة ← حفظ في الملفات، وهيتحفظ PDF.': 'On mobile: from the print screen tap Share → Save to Files, and it will save as a PDF.',
+    'مفيش توثيق في الفترة دي.': 'No documentation in this period.', 'من بدء التوثيق': 'since documentation began',
+    'أسبوعي': 'Weekly', 'شهري': 'Monthly', '· الأسبوع رقم': '· week no.', 'الأسبوع رقم': 'week no.',
+    'الفترة:': 'Period:', 'الفترة دي كلها أيام إجازة أسبوعية.': 'This whole period is weekly days off.',
+    'الفترة طويلة جدًا — قسّمها على كذا طلب': 'The period is too long — split it into several requests',
+    '_مصغرات': '_thumbnails',
+
+    // ===== الحضور =====
+    'حضور': 'Check-in', 'انصراف': 'Check-out', 'تسجيل حضور': 'Check in', 'تسجيل انصراف': 'Check out',
+    'سجل الحضور': 'Attendance log', 'تسجيلي': 'My records', 'تأخير (دقيقة)': 'Late (minutes)', 'حاضر من': 'Present since',
+    'انصرفت': 'You checked out', 'لسه ما سجّلتش حضور النهارده': 'You have not checked in today',
+    'إنت مسجّل حضور بالفعل من': 'You are already checked in since',
+    'مفيش تسجيل حضور مفتوح النهارده — سجّل حضور الأول.': 'No open check-in today — check in first.',
+    'سجّل انصراف الأول.': 'Check out first.',
+    'إنت معفي من البصمة، فمش مطلوب منك تسجّل حضور أو انصراف.': 'You are exempt from check-in, so you do not need to check in or out.',
+    'معفي من البصمة': 'Exempt from check-in',
+    'إنت مدير: لو عايز تسجّل حضورك إنت كمان، ضيف نفسك من تبويب «الموظفين».': 'You are a manager: to record your own attendance too, add yourself from the "Employees" tab.',
+    'صورة السيلفي': 'Selfie', 'لازم صورة سيلفي مع التسجيل.': 'A selfie is required with the check-in.',
+    'إنت برّه نطاق الموقع: أقرب موقع ليك «': 'You are outside the site radius: your nearest site is "',
+    '» على بُعد': '" at a distance of', 'متر، والمسموح': 'm, and the allowed is', 'متر، والمطلوب': 'm, and the required is', 'متر.': 'm.',
+    'دقة تحديد المكان ضعيفة (±': 'Location accuracy is weak (±',
+    'أو أقل). شغّل الـ GPS واطلع في مكان مفتوح وجرّب تاني.': 'or less). Turn on GPS, go somewhere open and try again.',
+    'ما قدرتش أحدد مكانك. شغّل الـ GPS (Location) واطلع في مكان مفتوح وجرّب تاني.': 'Could not get your location. Turn on GPS (Location), go somewhere open and try again.',
+    'ما قدرتش أحدد مكانك. شغّل الـ GPS واطلع في مكان مفتوح وجرّب تاني.': 'Could not get your location. Turn on GPS, go somewhere open and try again.',
+    'ما وصلش مكانك — شغّل تحديد الموقع (GPS) واسمح للآب بيه.': 'Your location did not arrive — turn on location (GPS) and allow the app to use it.',
+    'الآب مش مسموح له يعرف مكانك.': 'The app is not allowed to know your location.',
+    'الموبايل ده مش بيدعم تحديد الموقع.': 'This phone does not support location.',
+    'أندرويد: اسمح للموقع لما Chrome يسأل، أو من إعدادات Chrome ← إعدادات المواقع ← الموقع.': 'Android: allow location when Chrome asks, or from Chrome settings → Site settings → Location.',
+    'آيفون: الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← شغّلها، وبعدين «مواقع Safari» ← «أثناء الاستخدام».': 'iPhone: Settings → Privacy & Security → Location Services → turn on, then "Safari Websites" → "While Using".',
+    'مفيش موقع متحدد ليك — كلّم الإدارة.': 'No site is assigned to you — contact management.',
+    'إيميلك مش متسجل كموظف في نظام الحضور — كلّم الإدارة.': 'Your email is not registered as an employee in the attendance system — contact management.',
+    'إيميلك مش متسجل كموظف في نظام الحضور. ابعت الإيميل ده للإدارة علشان تضيفك.': 'Your email is not registered as an employee in the attendance system. Send this email to management so they can add you.',
+    'الموظف مش متسجل في النظام.': 'The employee is not registered in the system.',
+    'نظام الحضور لسه ما اتربطش بالسيرفر.': 'The attendance system is not linked to the server yet.',
+    'سيرفر الحضور لسه ما اتربطش بحسابات الشركة.': 'The attendance server is not linked to company accounts yet.',
+    'نوع تسجيل غير معروف': 'Unknown record type', 'وقت السيرفر': 'Server time',
+    'الموظفين': 'Employees', 'الموظف': 'Employee', 'مفيش موظفين.': 'No employees.', 'اكتب اسم الموظف': 'Enter the employee name',
+    'موجود — تحدّث بياناته؟': 'exists — update their details?',
+    'كود الموقع': 'Site code', 'اكتب اسم الموقع': 'Enter the site name', 'خط العرض': 'Latitude', 'خط الطول': 'Longitude',
+    'نصف القطر (متر)': 'Radius (m)', 'المسافة (متر)': 'Distance (m)', 'دقة الـ GPS (متر)': 'GPS accuracy (m)',
+    'أقصى خطأ مقبول في الـ GPS بالمتر': 'Maximum accepted GPS error in meters',
+    'نصف قطر النطاق لازم يكون بين 30 و 2000 متر': 'The radius must be between 30 and 2000 m',
+    'ميعاد الحضور': 'Start time', 'ميعاد الانصراف': 'End time', 'مواعيد الحضور والانصراف مش مظبوطة': 'The working hours are not valid',
+    'دقايق سماح قبل ما يتحسب تأخير': 'Grace minutes before lateness counts',
+    'أيام الإجازة (0 الأحد … 5 الجمعة، 6 السبت)': 'Days off (0 Sunday … 5 Friday, 6 Saturday)',
+    'من تاريخ': 'From date', 'الشيت:': 'Sheet:', 'رقم النسخة': 'Version',
+
+    // ===== الإجازات =====
+    'طلب إجازة': 'Leave request', 'طلب': 'request', 'إجازة': 'leave', 'الرصيد': 'Balance', 'متبقي': 'remaining', 'رصيدك المتبقي': 'Your remaining balance',
+    'أرصدة الإجازات': 'Leave balances', 'أرصدة القسم': 'Department balances', 'بتاعتي': 'Mine',
+    'اعتيادية': 'Annual', 'عارضة': 'Casual', 'مرضي': 'Sick', 'مرضية': 'Sick', 'بدون أجر': 'Unpaid',
+    'اختار نوع الإجازة': 'Choose the leave type', 'اختار تاريخ البداية والنهاية': 'Choose the start and end dates',
+    'تاريخ النهاية قبل البداية': 'The end date is before the start date',
+    'تاريخ الطلب': 'Request date', 'تاريخ الرد': 'Reply date', 'رد الإدارة': 'Management reply', 'الرد:': 'Reply:',
+    'المرحلة': 'Stage', 'أقسام الموافقة': 'Approving departments', 'موافقة مدير القسم': 'Department manager approval',
+    'تاريخ موافقة القسم': 'Department approval date', 'موافقة نهائية': 'Final approval',
+    'عند مدير القسم': 'With the department manager', '١) عند مدير القسم': '1) With the department manager', '٢)': '2)',
+    'عند الموارد البشرية': 'With HR', 'بعدها الموارد البشرية': 'then HR', 'مدير القسم وافق': 'Department manager approved',
+    'مدير القسم وافق، والطلب مستني الموافقة النهائية من الموارد البشرية.': 'The department manager approved, and the request awaits final approval from HR.',
+    'كمدير القسم، وبعدها بيروح للموارد البشرية.': 'as department manager, then it goes to HR.',
+    '(الموارد البشرية).': '(HR).',
+    'مستنية ردّك': 'Waiting for your reply', 'مستنية حد تاني': 'Waiting for someone else',
+    'الطلب مستني موافقتك': 'The request awaits your approval', 'الطلب ده مش مستني ردّك.': 'This request is not waiting for your reply.',
+    'الطلب ده اتّرد عليه خلاص.': 'This request has already been answered.',
+    'الطلب ده اتّرد عليه خلاص — كلّم الإدارة لو محتاج تلغيه.': 'This request has already been answered — contact management if you need to cancel it.',
+    'الطلب مش موجود': 'Request not found', 'اتوافق على الإجازة': 'Leave approved',
+    'اتوافق على إجازتك': 'Your leave was approved', 'اترفض طلب إجازتك': 'Your leave request was rejected',
+    'اتلغت الموافقة على إجازتك': 'The approval of your leave was cancelled',
+    'إلغاء الموافقة': 'Cancel approval', 'إلغاء الموافقة على الإجازة دي — السبب (اختياري):': 'Cancel approval of this leave — reason (optional):',
+    'سبب الرفض (اختياري):': 'Rejection reason (optional):',
+    'طلب إجازة جديد من': 'New leave request from', 'طلب إجازة مستني الموارد البشرية:': 'Leave request awaiting HR:',
+    'تسجيل إجازة لموظف': 'Record leave for an employee', 'الرصيد مش كفاية: المتبقي': 'Insufficient balance: remaining',
+    'العارضة ليها حد أقصى': 'Casual leave has a maximum',
+    'أقصى عارضة في السنة (من ضمن الرصيد)': 'Maximum casual days per year (within the balance)',
+    'رصيد الإجازة السنوي': 'Annual leave balance', 'رصيد الإجازة السنوي الافتراضي (أيام)': 'Default annual leave balance (days)',
+    'رصيد الإجازات لازم يكون رقم': 'The leave balance must be a number',
+    'أيام في السنة، واتاخد منها': 'days per year, of which used',
+    'تغيير رصيد موظف: الحضور والانصراف ← الموظفين ← اضغط على اسمه.': 'Change an employee\'s balance: Attendance → Employees → tap their name.',
+    'فيه طلب إجازة تاني في نفس الفترة (': 'There is another leave request in the same period (',
+    'ما ينفعش تطلب إجازة لتاريخ فات عليه أكتر من 30 يوم — كلّم الإدارة.': 'You cannot request leave for a date more than 30 days ago — contact management.',
+    'أي يوم في الأسبوع (الأسبوع من السبت للجمعة)': 'Any day of the week (week runs Saturday to Friday)',
+    'فتح الأبلكيشن ← الإجازات': 'Open the app → Leave',
+    'الإيميلات المتاحة النهارده:': 'Emails available today:',
+    'أدمن': 'Admin', '— أدمن': '— admin', 'بند المقايسة المعتمدة': 'Approved BOQ item', 'يوم حضور': 'days present', 'من 6': 'of 6',
+
+    // ===== دفعة 2 =====
+    'إنت مدير: الطلبات والأرصدة في التبويبات اللي فوق.': 'You are a manager: requests and balances are in the tabs above.',
+    'منهم': 'of them', 'افتحه من الموبايل ده.': 'Open it from this phone.', 'تأخير': 'Late', 'التأخير (دقيقة)': 'Lateness (min)',
+    '2) الفراغ المعماري': '2) Architectural space', '— والعنصر جواه (اختياري)': '— and the element inside it (optional)',
+    '3) مرحلة العمل في الصورة': '3) Work stage in the photo',
+    '31.2001, 29.9187  أو  رابط Google Maps': '31.2001, 29.9187  or  a Google Maps link',
+    'اكتب كل سطر كده: الاسم، الإيميل': 'Write each line like this: name, email',
+    'اكتب كود الإدارة (4 أرقام):': 'Enter the management PIN (4 digits):',
+    'التكويد والصور الحالية هيفضلوا زي ما هما، وهيتعمل فولدر للتوثيق وسجل أعمال.': 'The current coding and photos will stay as they are, and a documentation folder and works log will be created.',
+    'من AutoCAD اعمل Plot للمسقط بصيغة PDF وارفعه هنا.': 'From AutoCAD, Plot the plan as PDF and upload it here.',
+    'اتطلب': 'requested', 'الثقة:': 'Confidence:', 'السماح': 'grace', 'محسوب لحد': 'counted until', 'وافق عليه': 'approved by',
+    '، والطلب': ', and the request', 'مش هيقدر يدخل الآب.': 'will not be able to use the app.',
+    'يناير': 'January', 'فبراير': 'February', 'مارس': 'March', 'أبريل': 'April', 'مايو': 'May', 'يونيو': 'June',
+    'يوليو': 'July', 'أغسطس': 'August', 'سبتمبر': 'September', 'أكتوبر': 'October', 'نوفمبر': 'November', 'ديسمبر': 'December',
+    'أقصى خطأ مقبول في الـ GPS (متر)': 'Maximum accepted GPS error (m)', 'أقصى عارضة في السنة': 'Maximum casual days per year',
+    'أنا فين؟': 'Where am I?', 'أوجه الحوائط بالترتيب (مع عقارب الساعة من الشمال)': 'Wall faces in order (clockwise from north)',
+    'أيام إجازة': 'Leave days', 'أيام الإجازة': 'Days off', 'أيام العمل': 'Working days', 'أيام تأخير': 'Late days',
+    'إجازات': 'Leave', 'إجازاتي': 'My leave', 'إجمالي التأخير': 'Total lateness', 'إضافة موظفين كتير مرة واحدة': 'Add many employees at once',
+    'إغلاق': 'Close', 'إلغاء': 'Cancel', 'إلغاء الطلب': 'Cancel request', 'إيميل جوجل (Gmail)': 'Google email (Gmail)',
+    'إيميلك مش متسجل كموظف، فمفيش رصيد إجازات ليك.': 'Your email is not registered as an employee, so you have no leave balance.',
+    'ابحث برقم البند أو جزء من الوصف…': 'Search by item no. or part of the description…',
+    'ابعت الطلب': 'Send request', 'اتجاه الفتح:': 'Opening direction:', 'اتحدد مكانك بدقة ±': 'Your location was found with accuracy ±',
+    'اتحفظ كعنصر معلّق': 'Saved as a pending element', 'اتعمل': 'Created',
+    'اتنسخ السجل — الصقه في Claude علشان يكمل عليه': 'Register copied — paste it into Claude to continue from it',
+    'اختار الفراغ': 'Choose the space', 'اختار فترة فيها أيام عمل.': 'Choose a period that has working days.',
+    'اختار موقع واحد على الأقل، أو «كل المواقع».': 'Choose at least one site, or "All sites".',
+    'اختياري': 'optional', 'استورد التكويد من تبويب «📐 التكويد والمسقط».': 'Import the coding from the "📐 Coding & plan" tab.',
+    'استيراد': 'Import', 'اسم الموقع': 'Site name', 'اشتغل في إجازة': 'Worked on a day off',
+    'اعتماد وإنشاء فولدرات الفراغات': 'Approve and create space folders', 'اقتراح التكويد — راجعه قبل الاعتماد': 'Suggested coding — review it before approving',
+    'اقتراح الذكاء الاصطناعي:': 'AI suggestion:', 'اكتب أرقام صحيحة': 'Enter valid numbers',
+    'اكتب الباسورد تاني': 'Enter the password again', 'اكتبه تاني': 'Enter it again', 'الأرصدة': 'Balances',
+    'الإجازة اللي بتسجّلها الإدارة بتتسجل «موافقة» على طول.': 'Leave recorded by management is saved as "approved" right away.',
+    'الإحداثيات': 'Coordinates', 'الاسم بالكامل': 'Full name',
+    'الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من تبويب «الموظفين».': 'Annual and casual leave come from the same balance. Sick and unpaid leave do not. You can give an employee a different balance from the "Employees" tab.',
+    'الافتراضي:': 'Default:', 'الانصراف': 'Check-out', 'الباب بيفتح لجوه أنهي فراغ؟ (الباب بيتنسب له)': 'Which space does the door open into? (the door belongs to it)',
+    'الباسورد': 'Password', 'الباسورد الجديد (8 حروف على الأقل)': 'New password (at least 8 characters)',
+    'التالي: بيانات العنصر': 'Next: element details',
+    'التسجيل بيتم من الآب بصورة سيلفي وتحديد الموقع، والوقت من سيرفر جوجل مش من الموبايل.': 'Check-in is done from the app with a selfie and location, and the time comes from Google\'s server, not the phone.',
+    'التفاصيل': 'Details', 'التفاصيل اليومية': 'Daily details', 'التقط / اختار صور': 'Take / choose photos',
+    'التكويد بيتعمل في «قبل الأعمال» أو من تبويب «📐 التكويد والمسقط».': 'Coding is done in "Before works" or from the "📐 Coding & plan" tab.',
+    'التكويد نفسه بيتعمل في مشروع Claude، وبعدين تلصق النتيجة في كارت الاستيراد اللي فوق.': 'The coding itself is done in the Claude project, then you paste the result in the import card above.',
+    'التكويد والمساقط للإدارة والمكتب الفني.': 'Coding and plans are for management and the technical office.',
+    'الحضور': 'Check-in',
+    'الحوائط: اكتب الاتجاهات بالترتيب مفصولة بفاصلة (شمال، شرق، جنوب، غرب). للفراغ المقسّم اكتب حرف الزون قبل الاتجاه: A:شمال، A:شرق، B:شمال…': 'Walls: write the directions in order separated by commas (north, east, south, west). For a divided space write the zone letter before the direction: A:north, A:east, B:north…',
+    'الذكاء الاصطناعي بيتعرف على العنصر ويقارنه بدليل الأنواع…': 'AI is identifying the element and comparing it to the type guide…',
+    'الذكاء الاصطناعي بيقرا المسقط ويرقّم الفراغات… ممكن ياخد دقيقة أو اتنين': 'AI is reading the plan and numbering the spaces… this may take a minute or two',
+    'الرصيد السنوي': 'Annual balance', 'الرصيد السنوي الافتراضي (أيام)': 'Default annual balance (days)', 'الساعات': 'Hours',
+    'السبب (اختياري)': 'Reason (optional)', 'السطور دي مش مفهومة:': 'These lines could not be understood:', 'الشمال:': 'North:',
+    'الشهر ده': 'This month', 'الصق رد Claude (دفعة JSON) والآب يعمل الأكواد وفولدر لكل عنصر.': 'Paste Claude\'s reply (JSON batch) and the app creates the codes and a folder for each element.',
+    'الصق رد Claude الأول': 'Paste Claude\'s reply first', 'الصلاحية': 'Permission', 'الضلف:': 'Leaves:',
+    'الطلب بيروح لمدير قسمك الأول، وبعده للموارد البشرية للموافقة النهائية. الإجازة ما بتتحسبش غير بعد الموافقة النهائية.': 'The request goes to your department manager first, then to HR for final approval. The leave only counts after final approval.',
+    'الطلب بيعدّي على مدير القسم الأول، وبعدها الموافقة النهائية من الموارد البشرية.': 'The request goes through the department manager first, then final approval from HR.',
+    'الطلبات': 'Requests', 'العارضة: اتاخد': 'Casual: used', 'العنصر': 'Element',
+    'العنصر المعماري (اختياري — لو مختارتش هيتسجل على الفراغ كله):': 'Architectural element (optional — if you do not choose, it is recorded on the whole space):',
+    'العنصر موجود — الصور هتتضاف عليه': 'The element exists — the photos will be added to it',
+    'الفترة دي ما فيهاش أيام عمل، أو التاريخ غلط.': 'This period has no working days, or the date is wrong.',
+    'الفراغ المجاور (الناحية التانية)': 'Adjacent space (other side)', 'الفراغ ده متقسم لزونات — اختار الزون الأول.': 'This space is divided into zones — choose the zone first.',
+    'الفراغات المعتمدة (': 'Approved spaces (',
+    'الفراغات دي لسه ملهاش رسم على المسقط. اطلب من مشروع Claude يضيف poly لكل فراغ واستورد تاني، وساعتها المهندس هيدوس على الفراغ من المسقط.': 'These spaces have no drawing on the plan yet. Ask the Claude project to add poly for each space and import again; then the engineer can tap the space on the plan.',
+    'المدخل:': 'Entrance:', 'المسافة المسموح للموظف يسجّل منها حوالين النقطة. 100 – 200 متر مناسب لأغلب المواقع.': 'The distance around the point within which an employee can check in. 100–200 m suits most sites.',
+    'المسقط المرسوم من ملف التكويد': 'Plan drawn from the coding file', 'المشروع ده لسه في مرحلة قبل الأعمال.': 'This project is still in the before-works stage.',
+    'المقايسة': 'BOQ', 'الملخص': 'Summary', 'المواعيد': 'Hours', 'المواعيد:': 'Hours:', 'المواقع اللي يسجّل فيها': 'Sites they can check in at',
+    'الموقع شغال': 'Site active', 'النطاق': 'Radius', 'النوع (دليل الأنواع)': 'Type (type guide)', 'اليوم': 'Day',
+    'انسخ الإحداثيات من Google Maps (اضغط مطوّل على المكان)، أو الصق الرابط، أو قف في الموقع ودوس «مكاني الحالي».': 'Copy the coordinates from Google Maps (long-press the place), paste the link, or stand at the site and tap "My location".',
+    'انسخ الإيميلات دي:': 'Copy these emails:', 'انصراف بدري': 'Left early', 'انصراف بدري (دقيقة)': 'Left early (min)', 'انصرف': 'Checked out', 'انصرفوا': 'Checked out',
+    'باسورد (8 حروف على الأقل)': 'Password (at least 8 characters)', 'ببعت الطلب…': 'Sending request…', 'بجهّز الصورة…': 'Preparing photo…',
+    'بحث بالكود أو الوصف…': 'Search by code or description…', 'بحدد مكانك…': 'Finding your location…', 'بحدد مكانك… (ممكن ياخد لحد 15 ثانية)': 'Finding your location… (may take up to 15 seconds)',
+    'بحسب التقرير…': 'Calculating the report…', 'بحفظ الأكواد وبعمل فولدر لكل عنصر على الدرايف… ممكن ياخد دقيقة': 'Saving the codes and creating a folder for each element on Drive… may take a minute',
+    'بحفظ العنصر وبنقل الصور لفولدره على الدرايف…': 'Saving the element and moving the photos to its Drive folder…',
+    'بحمّل الإجازات…': 'Loading leave…', 'بحمّل حضور اليوم…': 'Loading today\'s attendance…', 'براجع الأكواد على القواعد…': 'Checking the codes against the rules…',
+    'برفع الصور…': 'Uploading photos…', 'برفع المسقط على الدرايف…': 'Uploading the plan to Drive…', 'بسجّل الإجازة…': 'Recording leave…',
+    'بسجّل الانصراف…': 'Checking out…', 'بسجّل الحضور…': 'Checking in…', 'بضيف': 'Adding', 'بعمل فولدرات الفراغات والعناصر على الدرايف…': 'Creating space and element folders on Drive…',
+    'بعيد': 'Far', 'بلغي الطلب…': 'Cancelling request…', 'بند في المقايسة ·': 'items in the BOQ ·',
+    'تسجيل': 'Record', 'تعديل موقع': 'Edit site', 'تغيير': 'Change', 'تفاصيل الإجازات': 'Leave details', 'تفاصيل يومية لكل موظف': 'Daily details per employee',
+    'تقرير الحضور الشهري': 'Monthly attendance report', 'تقرير الحضور والانصراف —': 'Attendance report —', 'تكويد يدوي من غير صور': 'Manual coding without photos',
+    'تلغي طلب الإجازة ده؟': 'Cancel this leave request?', 'تم رفع المسقط': 'Plan uploaded', 'ثابتة': 'Fixed', 'جوه النطاق': 'Inside the radius',
+    'حسم': 'Deduction', 'حضر': 'Present', 'خريطة': 'Map', 'خصائص تمييز النوع الجديد': 'Distinguishing features of the new type',
+    'خطأ — صححهم في Claude والصق تاني': 'errors — fix them in Claude and paste again', 'دقايق السماح قبل ما يتحسب تأخير': 'Grace minutes before lateness counts',
+    'دقة الـ GPS دلوقتي: ±': 'Current GPS accuracy: ±', 'دقيقة': 'min', 'دقيقة · الإجازة:': 'min · leave:',
+    'دوس على الفراغ اللي إنت فيه في المسقط:': 'Tap the space you are in on the plan:',
+    'دوس على الفراغ اللي إنت فيه في المسقط، أو اختاره من تحت:': 'Tap the space you are in on the plan, or choose it below:',
+    'رصيد الإجازة السنوي (أيام)': 'Annual leave balance (days)', 'رصيدك': 'Your balance', 'رصيده المتبقي بعد الطلب ده:': 'Remaining balance after this request:',
+    'رفع مسقط': 'Upload plan', 'رقم': 'No.', 'رقم تكوين الأرضية (سيبه فاضي لو تكوين واحد بس)': 'Floor configuration number (leave empty if only one)',
+    'زونات': 'zones', 'ساعات': 'hours', 'سجل الأعمال': 'Works log', 'سجّل': 'Record', 'سنة': 'Year',
+    'سيبه فاضي علشان ياخد الرصيد الافتراضي من الإعدادات.': 'Leave empty to use the default balance from settings.',
+    'شغال (لو اتشال، ما يقدرش يسجّل)': 'Active (if unticked, they cannot check in)', 'شمال، شرق، جنوب، غرب': 'north, east, south, west',
+    'صلاحية Super Admin؟ هيقدر يتحكم في كل حاجة.': 'Super Admin permission? They will control everything.',
+    'صوّر الشغل': 'Photograph the work', 'ضعيفة': 'Weak', 'ضلف': 'leaves', 'ضلفة واحدة': 'Single leaf', 'ضلفتين': 'Double leaf',
+    'طلباتك': 'Your requests', 'عالية': 'High', 'على Google Cloud، وإلا جوجل مش هيخلّيه يدخل الآب.': 'on Google Cloud, otherwise Google will not let them into the app.',
+    'على WL': 'on WL', 'عناصر الفراغ — اتصوّر': 'Space elements — photographed', 'عنصر': 'element', 'عنصر ·': 'elements ·', 'عنصر وفولدراتهم ✔': 'elements and their folders ✔',
+    'غاب': 'Absent', 'غياب': 'Absence', 'غير واضح': 'Unclear', 'فتح التكويد': 'Open coding', 'فتح شيت الحضور على جوجل ↗': 'Open the attendance sheet on Google ↗',
+    'فراغ لسه ملوش رسم': 'spaces have no drawing yet', 'فولدر التوثيق': 'Documentation folder', 'في الموقع دلوقتي': 'On site now',
+    'كاميرا': 'Camera', 'كذا موظف': 'Several employees', 'كل إيميل هنا لازم يتضاف كمان في': 'Every email here must also be added in',
+    'كل المواقع': 'All sites', 'كل موظف في سطر: الاسم، وبعدين فاصلة، وبعدين الإيميل. كلهم هيتسجلوا «موظف» في كل المواقع، وتقدر تعدّل أي حد بعدين.': 'One employee per line: name, then a comma, then the email. All will be registered as "employee" at all sites, and you can edit anyone later.',
+    'كلّم الإدارة.': 'Contact management.', 'كود جديد وفولدراتهم': 'new codes and their folders', 'لحد': 'until', 'لسه': 'not yet',
+    'لسه مفيش فراغات معتمدة في الدور ده.': 'No approved spaces on this level yet.', 'لسه مفيش مواقع.': 'No sites yet.', 'لسه مفيش موظفين.': 'No employees yet.',
+    'لو دقة الموبايل أسوأ من كده التسجيل يترفض. 100 مناسب؛ ارفعه لو المواقع مقفولة والإشارة ضعيفة.': 'If the phone\'s accuracy is worse than this, check-in is rejected. 100 is suitable; raise it for indoor sites with weak signal.',
+    'لو لقيت في الموقع عنصر Claude ما كوّدوش: صوّره (من 1 لـ 4 صور) واختار بياناته، والآب يحسب الكود.': 'If you find an element on site that Claude did not code: photograph it (1 to 4 photos) and choose its details, and the app computes the code.',
+    'م': 'm', 'ما اتبعتش:': 'Not sent:', 'ما اتسجّلش:': 'Not recorded:', 'ما اتضافوش:': 'Not added:', 'ما حضروش': 'Did not attend', 'ما سجّلش انصراف': 'No check-out',
+    'متأخرين': 'Late', 'متحركة': 'Operable', 'متقسم لزونات — اكتب حرف الزون قبل كل اتجاه': 'Divided into zones — write the zone letter before each direction',
+    'متوسطة': 'Medium', 'مثال: إزالة البياض المتهالك حتى الوصول لطبقة الحجر': 'e.g. removing deteriorated plaster down to the stone layer',
+    'مثال: الخليفة — القاهرة': 'e.g. El Khalifa — Cairo', 'مثال: قصر الأمير طاز': 'e.g. Prince Taz Palace',
+    'مثلًا 15: اللي يسجّل 08:14 مش متأخر، واللي يسجّل 08:20 متأخر 20 دقيقة.': 'e.g. 15: checking in at 08:14 is not late, checking in at 08:20 is 20 minutes late.',
+    'مثلًا: المركز الثقافي الروسي — الإسكندرية': 'e.g. Russian Cultural Center — Alexandria', 'مدير — يشوف الكل ويعدّل': 'Manager — sees everyone and edits',
+    'مسار الحركة:': 'Circulation path:', 'مسح': 'Clear', 'مش قادر أقرا الإحداثيات. اكتبها كده: 31.2001, 29.9187': 'Cannot read the coordinates. Write them like this: 31.2001, 29.9187',
+    'معلّق (اكتب السبب لو الإسناد مش محسوم — العنصر هيتحفظ من غير كود)': 'Pending (write the reason if the assignment is unresolved — the element is saved without a code)',
+    'معلّق — بدون كود': 'Pending — no code', 'مفيش': 'None', 'مفيش.': 'None.', 'مفيش بند بالبحث ده': 'No item matches this search',
+    'مفيش تكويد معتمد في المشروع لسه، والفراغ لازم يتحدد مع كل توثيق.': 'The project has no approved coding yet, and a space must be set with every documentation entry.',
+    'مفيش طلبات جديدة.': 'No new requests.', 'مفيش طلبات لسه.': 'No requests yet.',
+    'مفيش عناصر متكودة في الفراغ ده. استورد التكويد من مشروع Claude في تبويب المساقط.': 'No coded elements in this space. Import the coding from the Claude project in the plans tab.',
+    'مفيش فراغات معتمدة في الدور ده. روح لتبويب المساقط وحلّل المسقط الأول.': 'No approved spaces on this level. Go to the plans tab and analyse the plan first.',
+    'مفيش مواقع متحددة ليك — كلّم الإدارة.': 'No sites are assigned to you — contact management.',
+    'مفيش موظفين لسه — ضيفهم من تبويب «الموظفين».': 'No employees yet — add them from the "Employees" tab.',
+    'ملاحظات (اختياري)': 'Notes (optional)', 'ملاحظة': 'Note', 'ملفات الأوتوكاد مش بتتقري مباشرة.': 'AutoCAD files cannot be read directly.',
+    'من المسقط:': 'From the plan:', 'من المعرض': 'From gallery', 'مواعيد العمل': 'Working hours', 'موظف — يسجّل حضوره بس': 'Employee — records own attendance only',
+    'موقع جديد': 'New site', 'نسبة تنفيذ البند %': 'Item progress %', 'نصف قطر النطاق (متر)': 'Radius (m)', 'نوع الإجازة': 'Leave type',
+    'نوع العنصر': 'Element type', 'نوع جديد': 'New type',
+    'هيتفتح الكاميرا الأمامية علشان صورة سيلفي، وبعدين الآب هيحدد مكانك. لازم تكون جوه الموقع وتكون شغّلت الـ GPS.': 'The front camera will open for a selfie, then the app will find your location. You must be inside the site with GPS on.',
+    'والمشروع ده': 'and this project', 'وجه الحائط': 'Wall face', 'وجه جديد WL': 'New face WL',
+    'يوم تأخير': 'late days', 'يوم عمل (من غير أيام الإجازة الأسبوعية)': 'working days (excluding weekly days off)', 'يوم غياب': 'absent days',
+    'حضر': 'Present', '— حضر': '— present', 'خارج المبنى / غير معروف': 'Outside the building / unknown',
+    'اتحفظت الإعدادات': 'Settings saved', 'اترفعت على الدرايف:': 'Uploaded to Drive:', 'اتسجلت الإجازة': 'Leave recorded', 'اتسجّل': 'Recorded',
+    'اتضاف': 'Added', 'اتكوّد:': 'Coded:', 'اتنسخت — الصقها في Test users': 'Copied — paste them in Test users',
+    'اعتماد وإنشاء الفولدرات على الدرايف': 'Approve and create the folders on Drive', 'اعتماد وحفظ على الدرايف': 'Approve and save to Drive',
+    'الطلب اتبعت للإدارة': 'Request sent to management', 'الطلب اتلغى': 'Request cancelled',
+    'المشروع بقى في مرحلة أثناء الأعمال — ارفع المقايسة المعتمدة': 'The project is now in the during-works stage — upload the approved BOQ',
+    'حفظ التوثيق على الدرايف': 'Save documentation to Drive', 'عنصر مش موجود في التكويد': 'Element not in the coding',
+    'نسخ السجل الحالي لـ Claude': 'Copy the current register for Claude', 'نسخ كل الإيميلات (': 'Copy all emails (',
+    'مكاني الحالي': 'My location', 'مواقعك': 'Your sites', 'فتح التكويد (قبل الأعمال)': 'Open coding (before works)',
+    'استيراد التكويد من مشروع Claude': 'Import coding from the Claude project', 'التوثيق': 'Documentation',
+    'طباعة / PDF': 'Print / PDF'
+  };
+
+  var AR = /[؀-ۿ]/;
+  var EDGE_L = /^[^؀-ۿA-Za-z0-9]+/, EDGE_R = /[^؀-ۿA-Za-z0-9]+$/;
+  function core(s) { return s.replace(EDGE_L, '').replace(EDGE_R, ''); }
+  function punct(s) {
+    return s.replace(/؟/g, '?').replace(/،/g, ',').replace(/؛/g, ';').replace(/[→←]/g, function (c) { return c === '→' ? '←' : '→'; });
+  }
+  var MAP = {}, MULTI = [], SINGLE = [];
+  Object.keys(D).forEach(function (k) {
+    var c = core(k); if (!c || MAP[c]) return;
+    var v = D[k];
+    // لو المفتاح فيه رموز على الأطراف، الرموز الأصلية بترجع من النص نفسه، فناخد قلب الترجمة بس
+    MAP[c] = k === c ? v : (v.replace(EDGE_L, '').replace(EDGE_R, '') || v);
+    if (/\s/.test(c)) MULTI.push(c); else SINGLE.push(c);
+  });
+  MULTI.sort(function (a, b) { return b.length - a.length; });
+  function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  var SINGLE_RE = SINGLE.length ? new RegExp('(^|[^\\u0600-\\u06FF])(' + SINGLE.sort(function (a, b) { return b.length - a.length; }).map(esc).join('|') + ')(?=$|[^\\u0600-\\u06FF])', 'g') : null;
+
+  var cache = {};
+  function tr(s) {
+    if (!s || !AR.test(s)) return s;
+    if (cache.hasOwnProperty(s)) return cache[s];
+    var out, c = core(s);
+    if (MAP[c]) {
+      var i = s.indexOf(c);
+      out = punct(s.slice(0, i)) + MAP[c] + punct(s.slice(i + c.length));
+    } else {
+      out = s;
+      for (var j = 0; j < MULTI.length; j++) {
+        if (out.indexOf(MULTI[j]) >= 0) out = out.split(MULTI[j]).join(MAP[MULTI[j]]);
+      }
+      // الكلمات المفردة بتتترجم بس لو كل الكلام العربي الباقي معروف (علشان ما نلخبطش أسماء وبيانات المستخدم)
+      var words = out.match(/[؀-ۿ]+/g);
+      if (SINGLE_RE && words && words.every(function (w) { return MAP.hasOwnProperty(w); })) {
+        out = out.replace(SINGLE_RE, function (m, pre, w) { return pre + MAP[w]; });
+      }
+      out = punct(out);
+    }
+    // جمع بسيط: "2 Project" ← "2 Projects"
+    out = out.replace(/\b(\d+)(\s+)(Project|project|item|level|day|request|line|Employee|Space|Zone|photo)\b(?!s)/g, function (m, n, sp, w) { return +n === 1 ? m : n + sp + w + 's'; });
+    out = out.replace(/\b1(\s+)(items|photos|days|zones|hours|elements|leaves|spaces)\b/g, function (m, sp, w) { return '1' + sp + w.slice(0, -1); });
+    cache[s] = out;
+    return out;
+  }
+  I18N.tr = tr;
+
+  var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CODE: 1, PRE: 1 };
+  function skip(el) {
+    for (var e = el; e && e.nodeType === 1; e = e.parentNode) {
+      if (SKIP[e.tagName] || e.isContentEditable || (e.classList && e.classList.contains('nt'))) return true;
+    }
+    return false;
+  }
+  var ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
+  var FLIPPED = new WeakSet();
+  function doEl(el) {
+    for (var i = 0; i < ATTRS.length; i++) {
+      var v = el.getAttribute && el.getAttribute(ATTRS[i]);
+      if (v && AR.test(v)) { var tv = tr(v); if (tv !== v) el.setAttribute(ATTRS[i], tv); }
+    }
+    if (el.tagName === 'INPUT' && (el.type === 'button' || el.type === 'submit') && AR.test(el.value)) { var tb = tr(el.value); if (tb !== el.value) el.value = tb; }
+  }
+  // بنغيّر النص بس لو اتغيّر فعلًا، وإلا الـ observer هيفضل يلف على نفسه
+  function setText(n) { var t = tr(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; }
+  function walk(root) {
+    if (root.nodeType === 3) {
+      if (AR.test(root.nodeValue) && !skip(root.parentNode)) setText(root);
+      return;
+    }
+    if (root.nodeType !== 1) return;
+    if (root.classList && root.classList.contains('nt')) return;
+    if (!skip(root.parentNode)) doEl(root);
+    if (skip(root)) return;
+    var all = root.querySelectorAll('[placeholder],[title],[aria-label],[alt],input[type=button],input[type=submit]');
+    // الـ placeholder بتاع textarea بيتترجم، بس النص اللي جواها لأ
+    for (var i = 0; i < all.length; i++) if (!all[i].classList.contains('nt') && !skip(all[i].parentNode)) doEl(all[i]);
+    var tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, list = [];
+    while ((n = tw.nextNode())) {
+      if (AR.test(n.nodeValue)) list.push(n);
+      // سهم الكروت يبص يمين في الإنجليزي (مرة واحدة لكل نص، وإلا هيفضل يتقلب)
+      else if (!FLIPPED.has(n) && /^\s*[←→]\s*$/.test(n.nodeValue)) { FLIPPED.add(n); n.nodeValue = punct(n.nodeValue); }
+    }
+    for (var k = 0; k < list.length; k++) if (!skip(list[k].parentNode)) setText(list[k]);
+  }
+
+  // رسايل alert / confirm / prompt
+  var A = window.alert, C = window.confirm, P = window.prompt;
+  window.alert = function (m) { return A.call(window, tr(String(m))); };
+  window.confirm = function (m) { return C.call(window, tr(String(m))); };
+  window.prompt = function (m, d) { return P.call(window, tr(String(m)), d); };
+
+  // التواريخ بالإنجليزي
+  function fixLoc(fn) {
+    return function (loc, o) { if (typeof loc === 'string' && /^ar/i.test(loc)) loc = 'en-GB'; return fn.call(this, loc, o); };
+  }
+  Date.prototype.toLocaleDateString = fixLoc(Date.prototype.toLocaleDateString);
+  Date.prototype.toLocaleTimeString = fixLoc(Date.prototype.toLocaleTimeString);
+  Date.prototype.toLocaleString = fixLoc(Date.prototype.toLocaleString);
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.title = tr(document.title);
+    walk(document.body);
+    new MutationObserver(function (muts) {
+      for (var i = 0; i < muts.length; i++) {
+        var m = muts[i];
+        if (m.type === 'characterData') { walk(m.target); continue; }
+        if (m.type === 'attributes') { if (!skip(m.target.parentNode)) doEl(m.target); continue; }
+        for (var j = 0; j < m.addedNodes.length; j++) walk(m.addedNodes[j]);
+      }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  });
+})();

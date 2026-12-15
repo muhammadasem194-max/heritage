@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
+<script src="i18n.js?v=17"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -62,7 +63,7 @@
   .thumbs img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
   .code-preview { text-align: center; background: #2b2420; color: #f6e3c8; border-radius: 12px; padding: 14px; font-size: 22px; margin: 12px 0; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: top; }
+  th, td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
   th { color: var(--muted); font-weight: 600; background: #faf5ec; position: sticky; top: 0; }
   .table-wrap { overflow: auto; max-height: 65vh; border: 1px solid var(--line); border-radius: 12px; }
   .sp-table input { padding: 6px 8px; font-size: 13px; }
@@ -84,7 +85,7 @@
   .hero-btn { background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.45); backdrop-filter: blur(4px); }
   .btn.big { padding: 14px; font-size: 16px; margin-bottom: 12px; }
   .phase-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-  .phase { text-align: right; border: 1px solid var(--line); background: var(--card); border-radius: 16px; padding: 14px; cursor: pointer; font: inherit; color: var(--ink); display: flex; flex-direction: column; gap: 4px; }
+  .phase { text-align: start; border: 1px solid var(--line); background: var(--card); border-radius: 16px; padding: 14px; cursor: pointer; font: inherit; color: var(--ink); display: flex; flex-direction: column; gap: 4px; }
   .phase:hover { border-color: var(--accent-2); }
   .phase .ph-ic { font-size: 26px; }
   .phase b { font-size: 15px; }
@@ -124,21 +125,21 @@
   .att-btn { font-size: 18px; padding: 18px; margin-bottom: 8px; }
   .att-btn.out { background: var(--ok); }
   .att-selfie { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; background: #efe6d6; border: 1px solid var(--line); }
-  .section-card { display: flex; align-items: center; gap: 12px; text-align: right; width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 16px; padding: 16px; cursor: pointer; font: inherit; color: var(--ink); margin-bottom: 12px; }
+  .section-card { display: flex; align-items: center; gap: 12px; text-align: start; width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 16px; padding: 16px; cursor: pointer; font: inherit; color: var(--ink); margin-bottom: 12px; }
   .section-card .ph-ic { font-size: 30px; }
   .section-card b { font-size: 16px; }
   .section-card.soon { border-style: dashed; background: transparent; cursor: default; }
   .dept-ic { width: 46px; height: 46px; flex: none; border-radius: 13px; background: #f3e9dc; display: flex; align-items: center; justify-content: center; font-size: 24px; }
   .soon .dept-ic { background: #efe6d6; color: #b4a898; }
-  .att-short { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; border-radius: 16px; padding: 18px 18px; margin-bottom: 6px; background: var(--accent); color: #fff; font: inherit; font-size: 18px; cursor: pointer; text-align: right; box-shadow: 0 3px 10px rgba(138,75,42,.25); }
+  .att-short { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; border-radius: 16px; padding: 18px 18px; margin-bottom: 6px; background: var(--accent); color: #fff; font: inherit; font-size: 18px; cursor: pointer; text-align: start; box-shadow: 0 3px 10px rgba(138,75,42,.25); }
   .att-short span:first-child { font-size: 26px; }
   #menu { position: fixed; inset: 0; z-index: 20; background: rgba(43,36,32,.35); }
-  .menu-box { position: absolute; top: calc(56px + env(safe-area-inset-top)); right: 10px; width: 270px; max-width: calc(100vw - 20px); background: var(--card); border-radius: 16px; padding: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
-  .menu-it { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; font: inherit; color: var(--ink); text-align: right; padding: 11px 12px; border-radius: 10px; cursor: pointer; }
+  .menu-box { position: absolute; top: calc(56px + env(safe-area-inset-top)); inset-inline-start: 10px; width: 270px; max-width: calc(100vw - 20px); background: var(--card); border-radius: 16px; padding: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+  .menu-it { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; font: inherit; color: var(--ink); text-align: start; padding: 11px 12px; border-radius: 10px; cursor: pointer; }
   .menu-it span { font-size: 18px; width: 24px; text-align: center; }
   .menu-it:hover { background: #faf5ec; }
   .menu-it.on { background: #f3e9dc; color: var(--accent); font-weight: 600; }
-  .menu-it.sub { padding-right: 34px; font-size: 14px; }
+  .menu-it.sub { padding-inline-start: 34px; font-size: 14px; }
   #acctBtn { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
   #acctBtn.in { background: transparent; border: 1px solid rgba(255,255,255,.35); }
   .acct-ic { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,.25); align-items: center; justify-content: center; font-size: 13px; }
@@ -158,7 +159,7 @@
   .login-sep { margin: 16px 0 8px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
   .dept-picks { display: flex; flex-wrap: wrap; justify-content: center; }
   .chip.tog { cursor: pointer; padding: 6px 11px; font-size: 13px; border: 1px solid transparent; }
-  .acc-status { border-right: 4px solid var(--accent); }
+  .acc-status { border-inline-start: 4px solid var(--accent); }
   .acc-box { margin-top: 8px; padding: 10px; background: #faf5ec; border-radius: 10px; }
   .acc-box table { width: 100%; margin-bottom: 6px; }
   .acc-box td { padding: 3px 0; }
@@ -173,7 +174,7 @@
   .rep-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
   .rep-stats div { background: #faf5ec; border-radius: 10px; padding: 8px; text-align: center; }
   .rep-stats b { display: block; font-size: 20px; color: var(--accent); }
-  .rep-entry { border-right: 3px solid var(--accent-2); padding: 4px 10px; margin: 8px 0; break-inside: avoid; }
+  .rep-entry { border-inline-start: 3px solid var(--accent-2); padding: 4px 10px; margin: 8px 0; break-inside: avoid; }
   .rep-photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
   .rep-photos img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 6px; background: #efe6d6; }
   .rep table { font-size: 12px; }
@@ -187,6 +188,8 @@
     .rep h2 { break-after: avoid; }
     .rep-photos { grid-template-columns: repeat(4, 1fr); }
   }
+  html[dir=ltr] [style*="text-align:right"] { text-align: left !important; }
+  #langBtn { padding: 6px 9px; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -194,6 +197,7 @@
   <button id="menuBtn" onclick="toggleMenu()" aria-label="القايمة">☰</button>
   <button id="backBtn" class="hide" onclick="goBack()">→ رجوع</button>
   <h1 id="title">المرمم المصري</h1>
+  <button id="langBtn" class="nt" onclick="I18N.toggle()">EN</button>
   <button id="acctBtn" onclick="acct()">👤 دخول</button>
 </header>
 <div id="menu" class="hide" onclick="if(event.target===this)closeMenu()"></div>
@@ -202,13 +206,13 @@
 <div id="toast"></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=16"></script>
-<script src="coding.js?v=16"></script>
-<script src="drive.js?v=16"></script>
-<script src="attend-core.js?v=16"></script>
-<script src="attend.js?v=16"></script>
-<script src="sb.js?v=16"></script>
-<script src="accounts.js?v=16"></script>
+<script src="config.js?v=17"></script>
+<script src="coding.js?v=17"></script>
+<script src="drive.js?v=17"></script>
+<script src="attend-core.js?v=17"></script>
+<script src="attend.js?v=17"></script>
+<script src="sb.js?v=17"></script>
+<script src="accounts.js?v=17"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
