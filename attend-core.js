@@ -66,6 +66,37 @@ function attLeaveBalance(emp, leaves, settings, year) {
   b.remaining = b.annual - b.used - b.pending;
   return b;
 }
+var ANNUAL_AHEAD = 3; // الاعتيادية تتطلب قبلها بكام يوم
+/** أول يوم عمل ينفع تبدأ فيه إجازة اعتيادية لو اتطلبت النهارده. */
+function attAnnualFirst(today, settings) {
+  var d = attDateAdd(today, ANNUAL_AHEAD);
+  for (var i = 0; i < 60 && !attWorkDays(d, d, settings).length; i++) d = attDateAdd(d, 1);
+  return d;
+}
+/** شروط طلب الموظف (مش اللي الإدارة بتسجّله). بيرجّع رسالة الرفض أو ''. */
+function attLeaveRule(l, today, settings, hasReport) {
+  if (l.type === 'annual' && l.from < attDateAdd(today, ANNUAL_AHEAD)) {
+    var d = attAnnualFirst(today, settings);
+    return 'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح: ' + ATT_DOW[attDow(d)] + ' ' + (+d.slice(8)) + '/' + (+d.slice(5, 7));
+  }
+  if (l.type === 'sick' && !hasReport) return 'الإجازة المرضية لازم معاها تقرير طبي (صورة أو PDF). لو مش لاقي مكان ترفعه، اقفل التطبيق وافتحه تاني علشان يتحدّث.';
+  return '';
+}
+/** ملف التقرير الطبي اللي اتبعت: {b64, mime, ext}. النوع من أول الملف نفسه مش من اسمه. */
+function attReportFile(r) {
+  if (!r || !r.b64) return null;
+  var b = String(r.b64).replace(/^data:[^,]*,/, ''), pdf = /^JVBER/.test(b);
+  if (!pdf && !/^\/9j\//.test(b)) throw new Error('التقرير الطبي لازم يكون صورة أو ملف PDF.');
+  if (b.length > 7000000) throw new Error('ملف التقرير كبير. أقصى حجم 5 ميجا.');
+  return { b64: b, mime: pdf ? 'application/pdf' : 'image/jpeg', ext: pdf ? '.pdf' : '.jpg' };
+}
+/** الطلب زي ما بيوصل للتطبيق: فيه تقرير ولا لأ، من غير كود الملف. */
+function attPublicLeave(l) {
+  var o = {};
+  Object.keys(l).forEach(function (k) { if (k !== 'report') o[k] = l[k]; });
+  o.hasReport = !!l.report;
+  return o;
+}
 /** يتحقق من طلب إجازة ويرجّع الإجازة الجاهزة للحفظ، أو يرمي Error. */
 function attCheckLeave(o) {
   var l = o.leave || {}, emp = o.emp, st = attSettings(o.settings);
@@ -77,6 +108,8 @@ function attCheckLeave(o) {
   if (!o.byAdmin && l.from < attDateAdd(o.now.date, -30)) throw new Error('ما ينفعش تطلب إجازة لتاريخ فات عليه أكتر من 30 يوم — كلّم الإدارة.');
   var days = attWorkDays(l.from, l.to, st).length;
   if (!days) throw new Error('الفترة دي كلها إجازات أسبوعية أو رسمية.');
+  var rule = o.byAdmin ? '' : attLeaveRule(l, o.now.date, st, o.hasReport);
+  if (rule) throw new Error(rule);
   var clash = (o.leaves || []).filter(function (x) {
     return x.email === emp.email && (x.status === 'pending' || x.status === 'approved') && x.from <= l.to && x.to >= l.from;
   })[0];
@@ -404,7 +437,7 @@ function attHandle(store, email, action, p, now, extra) {
   function myLeaves() {
     var y = now.date.slice(0, 4);
     return leaves().filter(function (l) { return l.email === email && (String(l.from).slice(0, 4) >= String(+y - 1)); })
-      .sort(function (a, b) { return a.from < b.from ? 1 : -1; });
+      .sort(function (a, b) { return a.from < b.from ? 1 : -1; }).map(attPublicLeave);
   }
 
   if (action === 'me') {
@@ -430,7 +463,7 @@ function attHandle(store, email, action, p, now, extra) {
       var who = {}; mineL0.forEach(function (l) { who[l.email] = 1; });
       return {
         year: yr0, now: now, deptOnly: true,
-        leaves: mineL0.map(function (l) { l.canAct = canAct(l); return l; })
+        leaves: mineL0.map(function (l) { l.canAct = canAct(l); return attPublicLeave(l); })
           .sort(function (a, b) { return (a.canAct ? 0 : 1) - (b.canAct ? 0 : 1) || (a.requested < b.requested ? 1 : -1); }),
         balances: emps.filter(function (e) { return who[e.email]; }).map(function (e) { var b = attLeaveBalance(e, leaves(), settings, yr0); b.email = e.email; b.name = e.name; return b; })
       };
@@ -457,17 +490,19 @@ function attHandle(store, email, action, p, now, extra) {
       if (L.stage === 'pm') attNotify(pms, 'طلب إجازة مستني مدير المشروع: ' + L.name, leaveText(L) + '\nمدير القسم وافق، والطلب مستني موافقتك كمدير المشروع، وبعدها بيروح للموارد البشرية.');
       else attNotify(attHrList(nx), 'طلب إجازة مستني الموارد البشرية: ' + L.name, leaveText(L) + '\n' +
         (L.deptBy && L.pmBy && L.deptBy !== L.pmBy ? 'مدير القسم ومدير المشروع وافقوا' : L.deptBy ? 'مدير القسم وافق' : 'مدير المشروع وافق') + '، والطلب مستني الموافقة النهائية من الموارد البشرية.');
-      return L;
+      return attPublicLeave(L);
     }
     L.status = p.decision; L.reply = String(p.reply || '').slice(0, 300); L.by = email; L.decided = stamp;
     store.saveLeave(L);
     attNotify([L.email], (p.decision === 'approved' ? 'اتوافق على إجازتك' : (undo ? 'اتلغت الموافقة على إجازتك' : 'اترفض طلب إجازتك')),
       LEAVE_TYPES[L.type] + ' ' + L.days + ' يوم (من ' + L.from + ' لـ ' + L.to + '): ' + (p.decision === 'approved' ? 'موافقة نهائية ✔' : 'مرفوضة') + (L.reply ? '\nالرد: ' + L.reply : ''));
-    return L;
+    return attPublicLeave(L);
   }
 
   if (action === 'leaveRequest') {
-    var nl = attCheckLeave({ emp: emp, leave: p.leave, settings: settings, leaves: leaves(), now: now });
+    var rf = p.leave && p.leave.type === 'sick' ? attReportFile(p.report) : null;
+    var checkL = function () { return attCheckLeave({ emp: emp, leave: p.leave, settings: settings, leaves: leaves(), now: now, hasReport: !!rf }); };
+    var nl = checkL();
     // مدير القسم ← مدير المشروع ← الموارد البشرية. أي مرحلة مالهاش مدير (أو مديرها هو صاحب الطلب) بتتعدّى.
     var rDepts = (extra.depts || []).filter(function (d) { return d !== 'hr' && deptAdmin.indexOf(d) < 0; });
     var bosses = rDepts.map(function (d) { return d === 'techoffice' || ENG_DEPTS.indexOf(d) >= 0 ? 'engineering' : d; });
@@ -483,11 +518,21 @@ function attHandle(store, email, action, p, now, extra) {
     var pAp = ap.pm.filter(notMine);
     nl.depts = dAp.length ? rDepts.join(',') : '';
     nl.stage = dAp.length ? 'dept' : pAp.length ? 'pm' : 'hr';
-    store.saveLeave(nl);
+    // رفع التقرير بطيء فبيتم برّه القفل. جواه بنقرا الطلبات ونراجع تاني، ولو الطلب ما كملش الملف يتشال
+    if (rf) nl.report = store.saveReport(rf.b64, rf.mime, nl.from + '_' + (emp.name || email).replace(/[\\\/:*?"<>|]/g, '') + '_تقرير طبي' + rf.ext);
+    try { attLocked(store, function () { allLeaves = null; checkL(); store.saveLeave(nl); }); }
+    catch (e) { if (nl.report && store.dropSelfie) try { store.dropSelfie(nl.report); } catch (x) { } throw e; }
     attNotify(nl.stage === 'dept' ? dAp : nl.stage === 'pm' ? pAp : attHrList(ap), 'طلب إجازة جديد من ' + nl.name,
       leaveText(nl) + (nl.note ? '\nالسبب: ' + nl.note : '') + '\n\nالطلب مستني موافقتك' +
       (nl.stage === 'dept' ? ' كمدير القسم، وبعدها بيكمّل باقي الموافقات.' : nl.stage === 'pm' ? ' كمدير المشروع، وبعدها بيروح للموارد البشرية.' : ' (الموارد البشرية).'));
-    return nl;
+    return attPublicLeave(nl);
+  }
+  // التقرير الطبي: لصاحبه وللموارد البشرية بس
+  if (action === 'leaveReport') {
+    var rl = leaves().filter(function (l) { return l.id === p.id; })[0];
+    if (!rl || rl.email !== email && !isAdmin) throw new Error('التقرير الطبي بيفتحه صاحبه والموارد البشرية بس.');
+    if (!rl.report) throw new Error('الطلب ده مفيهوش تقرير طبي.');
+    return store.report(rl.report);
   }
   if (action === 'leaveCancel') {
     var mineL = leaves().filter(function (l) { return l.id === p.id && l.email === email; })[0];
@@ -495,7 +540,7 @@ function attHandle(store, email, action, p, now, extra) {
     if (mineL.status !== 'pending') throw new Error('الطلب ده اتّرد عليه خلاص — كلّم الإدارة لو محتاج تلغيه.');
     mineL.status = 'cancelled'; mineL.decided = now.date + ' ' + now.time;
     store.saveLeave(mineL);
-    return mineL;
+    return attPublicLeave(mineL);
   }
 
   if (action === 'punch') {
@@ -559,7 +604,7 @@ function attHandle(store, email, action, p, now, extra) {
     return {
       year: yr, now: now,
       leaves: leaves().filter(function (l) { return l.status === 'pending' || String(l.from).slice(0, 4) === yr; })
-        .map(function (l) { l.canAct = canAct(l); return l; })
+        .map(function (l) { l.canAct = canAct(l); return attPublicLeave(l); })
         .sort(function (a, b) { return (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || (a.requested < b.requested ? 1 : -1); }),
       balances: emps.filter(function (e) { return e.active !== false; }).map(function (e) { var b = attLeaveBalance(e, leaves(), settings, yr); b.email = e.email; b.name = e.name; return b; })
     };

@@ -718,7 +718,16 @@
     'الإشعارات شغالة': 'Notifications are working', 'هيوصلك هنا كل جديد يخصك.': 'Everything new for you will arrive here.', 'أهلًا بيك في تطبيق المرمم المصري.': 'Welcome to the Egyrestorer app.',
     'اتعيّنت على مشروع': 'You were assigned to a project', 'بقيت مدير مشروع': 'You are now a project manager', 'حساب جديد مستني الموافقة': 'New account awaiting approval',
     'طلب إجازة جديد من': 'New leave request from', 'طلب إجازة مستني مدير المشروع:': 'Leave request awaiting the project manager:', 'طلب إجازة مستني الموارد البشرية:': 'Leave request awaiting HR:',
-    'اتوافق على إجازتك': 'Your leave was approved', 'اترفض طلب إجازتك': 'Your leave request was rejected'
+    'اتوافق على إجازتك': 'Your leave was approved', 'اترفض طلب إجازتك': 'Your leave request was rejected',
+    // ===== شروط الإجازات والتقرير الطبي =====
+    'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح:': 'Annual leave must be requested at least 3 days ahead. First available day:',
+    'الإجازة المرضية لازم معاها تقرير طبي (صورة أو PDF). لو مش لاقي مكان ترفعه، اقفل التطبيق وافتحه تاني علشان يتحدّث.': 'Sick leave needs a medical report (photo or PDF). If you cannot see where to attach it, close the app and open it again to update.',
+    'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.': 'You must attach the medical report. You can send the request up to 30 days after the leave started.',
+    'التقرير الطبي (مطلوب)': 'Medical report (required)', 'اختار صورة أو PDF': 'Choose a photo or PDF', 'التقرير بتفتحه إنت والموارد البشرية بس.': 'Only you and HR can open the report.',
+    'فتح التقرير الطبي': 'Open medical report', 'التقرير الطبي مرفق': 'Medical report attached', 'بجهّز التقرير…': 'Preparing the report…', 'بفتح التقرير…': 'Opening the report…',
+    'التقرير نزل على جهازك': 'The report was downloaded', 'اختار صورة أو ملف PDF.': 'Choose a photo or a PDF file.', 'ملف التقرير كبير. أقصى حجم 5 ميجا.': 'The report file is too large. Maximum 5 MB.',
+    'مش قادر أقرا الملف.': 'The file could not be read.', 'التقرير الطبي لازم يكون صورة أو ملف PDF.': 'The medical report must be a photo or a PDF file.', 'تقرير طبي': 'Medical report',
+    'التقرير الطبي بيفتحه صاحبه والموارد البشرية بس.': 'Only its owner and HR can open the medical report.', 'الطلب ده مفيهوش تقرير طبي.': 'This request has no medical report.'
   };
 
   var AR = /[؀-ۿ]/;

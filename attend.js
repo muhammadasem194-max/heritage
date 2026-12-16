@@ -547,7 +547,7 @@ function attSaveSettings() {
 }
 
 // ================= الإجازات =================
-var LV = { tab: 'mine', form: false, add: false, data: null, year: '', q: '', dept: '', proj: '' };
+var LV = { report: null, auto: false, tab: 'mine', form: false, add: false, data: null, year: '', q: '', dept: '', proj: '' };
 var LEAVE_CHIP = { pending: 'stage-during', approved: 'stage-after', rejected: '', cancelled: '' };
 function openLeaves() { S.view = 'leaves'; LV.tab = S.from === 'hr' ? 'req' : 'mine'; LV.form = false; LV.add = false; LV.data = null; LV.q = LV.dept = LV.proj = ''; render(); }
 function lvTab(t) { LV.tab = t; LV.form = false; LV.add = false; renderLeaves(); }
@@ -603,13 +603,16 @@ function lvTypeOptions(sel) {
   return Object.keys(LEAVE_TYPES).map(function (k) { return '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + LEAVE_TYPES[k] + '</option>'; }).join('');
 }
 function lvFormHtml(forAdmin) {
-  var today = A.me.now.date;
+  var today = A.me.now.date, day = forAdmin ? today : attAnnualFirst(today, A.me.settings); // أول اختيار «اعتيادية»
+  LV.report = null; LV.auto = true;
   return '<div class="card"><h3>' + (forAdmin ? 'تسجيل إجازة لموظف' : 'طلب إجازة') + '</h3>' +
     (forAdmin ? '<label>الموظف</label><select id="lv_emp">' + LV.data.balances.map(function (b) { return '<option value="' + esc(b.email) + '">' + esc(b.name) + '</option>'; }).join('') + '</select>' : '') +
-    '<label>نوع الإجازة</label><select id="lv_type">' + lvTypeOptions('annual') + '</select>' +
-    '<div class="row"><div class="grow"><label>من</label><input id="lv_from" type="date" value="' + today + '" onchange="if($(\'lv_to\').value<this.value)$(\'lv_to\').value=this.value;lvCount()"></div>' +
-    '<div class="grow"><label>لحد</label><input id="lv_to" type="date" value="' + today + '" onchange="lvCount()"></div></div>' +
+    '<label>نوع الإجازة</label><select id="lv_type"' + (forAdmin ? '' : ' onchange="lvType()"') + '>' + lvTypeOptions('annual') + '</select><div id="lv_rule" class="muted" style="margin-top:4px"></div>' +
+    '<div class="row"><div class="grow"><label>من</label><input id="lv_from" type="date" value="' + day + '" onchange="LV.auto=false;if($(\'lv_to\').value<this.value)$(\'lv_to\').value=this.value;lvCount()"></div>' +
+    '<div class="grow"><label>لحد</label><input id="lv_to" type="date" value="' + day + '" onchange="lvCount()"></div></div>' +
     '<div id="lv_count" class="muted" style="margin-top:4px"></div>' +
+    (forAdmin ? '' : '<div id="lv_rep" class="hide"><label>التقرير الطبي (مطلوب)</label><label class="btn ghost block" style="margin:0">⬆ <span>اختار صورة أو PDF</span><input type="file" accept="image/*,application/pdf" class="hide" onchange="lvPick(this)"></label>' +
+      '<div id="lv_repName" style="margin-top:6px"></div><div class="muted">التقرير بتفتحه إنت والموارد البشرية بس.</div></div>') +
     '<label>' + (forAdmin ? 'ملاحظة' : 'السبب (اختياري)') + '</label><textarea id="lv_note" rows="2"></textarea>' +
     (forAdmin ? '<div class="muted">الإجازة اللي بتسجّلها الإدارة بتتسجل «موافقة» على طول.</div>' : '<div class="muted">الطلب بيروح لمدير قسمك، وبعده لمدير مشروعك لو متعيّن على مشروع، وبعدهم للموارد البشرية للموافقة النهائية. الإجازة ما بتتحسبش غير بعد الموافقة النهائية.</div>') +
     '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="lvSubmit(' + (forAdmin ? 'true' : 'false') + ')">' + (forAdmin ? 'تسجيل' : 'ابعت الطلب') + '</button>' +
@@ -619,14 +622,60 @@ function lvCount() {
   var n = lvDays($('lv_from').value, $('lv_to').value), el = $('lv_count');
   if (el) el.innerHTML = n ? '<b>' + n + '</b> يوم عمل (من غير أيام الإجازة الأسبوعية)' : '<span style="color:var(--err)">الفترة دي ما فيهاش أيام عمل، أو التاريخ غلط.</span>';
 }
+/** نوع الإجازة اتغيّر: الشرط بتاعه، ومكان التقرير للمرضية بس، وتاريخ مناسب لو الموظف لسه ما اختارش. */
+function lvType() {
+  var t = $('lv_type').value, f = $('lv_from'), to = $('lv_to'), today = A.me.now.date, first = attAnnualFirst(today, A.me.settings);
+  if (t === 'annual' && f.value < first) { f.value = first; LV.auto = true; if (to.value < first) to.value = first; }
+  else if (t !== 'annual' && LV.auto) { f.value = to.value = today; }
+  f.min = t === 'annual' ? attDateAdd(today, ANNUAL_AHEAD) : attDateAdd(today, -30);
+  $('lv_rep').classList.toggle('hide', t !== 'sick');
+  $('lv_rule').textContent = t === 'annual' ? 'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح: ' + fmtDayAr(first)
+    : t === 'sick' ? 'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.' : '';
+  lvCount();
+}
+function lvPick(input) {
+  var f = input.files[0], el = $('lv_repName'), no = function (m) { done(); input.value = ''; alert(m); };
+  LV.report = null; el.innerHTML = '';
+  if (!f) return;
+  var pdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+  if (!pdf && !/^image\//.test(f.type)) return no('اختار صورة أو ملف PDF.');
+  if (pdf && f.size > 5 * 1024 * 1024) return no('ملف التقرير كبير. أقصى حجم 5 ميجا.');
+  busy('بجهّز التقرير…');
+  (pdf ? new Promise(function (ok, bad) {
+    var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1]); }; r.onerror = function () { bad(new Error('مش قادر أقرا الملف.')); }; r.readAsDataURL(f);
+  }) : compressImage(f, 2000, 0.8).then(function (i) { return i.data; })).then(function (b64) {
+    LV.report = { b64: b64 }; done(); el.innerHTML = '✔ <b class="nt">' + esc(f.name) + '</b>';
+  }).catch(function (e) { no(e.message); });
+}
+/** التقرير الطبي في كارت الطلب: زرار لصاحبه وللموارد البشرية، وسطر بس للمديرين. */
+function lvRepHtml(l) {
+  if (!l.hasReport) return '';
+  return A.me.role === 'admin' || l.email === A.me.email ? '<button class="btn ghost small" style="margin-top:6px" onclick="lvReport(\'' + esc(l.id) + '\',\'' + l.from + '\')">📄 <span>فتح التقرير الطبي</span></button>'
+    : '<div class="muted">التقرير الطبي مرفق ✔</div>';
+}
+function lvReport(id, from) {
+  busy('بفتح التقرير…');
+  ATT.call('leaveReport', { id: id }).then(function (r) {
+    done();
+    var bin = atob(r.b64), a = new Uint8Array(bin.length), name = 'تقرير طبي ' + from;
+    for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    var b = new Blob([a], { type: r.mime });
+    if (r.mime === 'application/pdf') { saveFile(b, name + '.pdf'); return toast('✔ التقرير نزل على جهازك', 3000); }
+    var u = URL.createObjectURL(b);
+    PX = { up: true, i: 0, title: name, list: [{ name: name + '.jpg', get: function () { return Promise.resolve(u); } }] };
+    photoShow();
+  }).catch(fail);
+}
 function lvSubmit(forAdmin) {
   var l = { type: $('lv_type').value, from: $('lv_from').value, to: $('lv_to').value, note: $('lv_note').value };
   if (!lvDays(l.from, l.to)) return alert('اختار فترة فيها أيام عمل.');
+  var rule = forAdmin ? '' : attLeaveRule(l, A.me.now.date, A.me.settings, !!LV.report);
+  if (rule) return alert(rule);
   busy(forAdmin ? 'بسجّل الإجازة…' : 'ببعت الطلب…');
-  var call = forAdmin ? ATT.call('leaveAdd', { email: $('lv_emp').value, leave: l }) : ATT.call('leaveRequest', { leave: l });
+  var call = forAdmin ? ATT.call('leaveAdd', { email: $('lv_emp').value, leave: l }) : ATT.call('leaveRequest', { leave: l, report: l.type === 'sick' ? LV.report : undefined });
   call.then(function () {
     done(); toast(forAdmin ? '✔ اتسجلت الإجازة' : '✔ الطلب اتبعت للإدارة', 4000);
-    LV.form = false; LV.add = false; LV.data = null; A.day = null; A.rep = null; A.me = null;
+    LV.form = false; LV.add = false; LV.report = null; LV.data = null; A.day = null; A.rep = null; A.me = null;
     renderLeaves();
   }).catch(function (e) { done(); if (/^AUTH:/.test(e.message)) return fail(e); alert('ما اتبعتش:\n' + e.message); });
 }
@@ -645,10 +694,10 @@ function lvMine() {
     return '<div class="entry"><div class="row"><span class="chip ' + LEAVE_CHIP[l.status] + '">' + LEAVE_STATUS[l.status] + '</span><b class="grow">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</b>' +
       (l.status === 'pending' ? '<button class="btn ghost small" onclick="lvCancel(\'' + esc(l.id) + '\')">إلغاء الطلب</button>' : '') + '</div>' +
       '<div class="muted">' + fmtRange(l) + (l.note ? ' · ' + esc(l.note) : '') + '</div>' + lvStageHtml(l) +
-      (l.reply ? '<div class="muted">رد الإدارة: ' + esc(l.reply) + '</div>' : '') + '</div>';
+      (l.reply ? '<div class="muted">رد الإدارة: ' + esc(l.reply) + '</div>' : '') + lvRepHtml(l) + '</div>';
   }).join('') : '<div class="muted">مفيش طلبات لسه.</div>') + '</div>';
   $('lvBody').innerHTML = h;
-  if (LV.form) lvCount();
+  if (LV.form) lvType();
 }
 function lvCancel(id) {
   if (!confirm('تلغي طلب الإجازة ده؟')) return;
@@ -678,7 +727,7 @@ function lvReqList() {
     var b = bal[l.email], final = l.stage !== 'dept' && l.stage !== 'pm';
     h += '<div class="entry"><div class="row"><b class="grow">' + esc(l.name) + '</b><span class="chip">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
       staffLine(l.email) + '<div class="muted">' + fmtRange(l) + ' · اتطلب ' + esc(l.requested) + '</div>' + (l.note ? '<div>' + esc(l.note) + '</div>' : '') +
-      lvStageHtml(l) +
+      lvStageHtml(l) + lvRepHtml(l) +
       (b && (l.type === 'annual' || l.type === 'casual') ? '<div class="muted">رصيده المتبقي بعد الطلب ده: ' + b.remaining + ' يوم</div>' : '') +
       '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="lvDecide(\'' + esc(l.id) + '\',\'approved\')">✔ ' + (final ? 'موافقة نهائية' : l.stage === 'pm' ? 'موافقة مدير المشروع' : 'موافقة مدير القسم') + '</button>' +
       '<button class="btn ghost grow" onclick="lvDecide(\'' + esc(l.id) + '\',\'rejected\')">✕ رفض</button></div></div>';
@@ -687,14 +736,14 @@ function lvReqList() {
     h += '<h3 class="section-head">مستنية حد تاني (' + waiting.length + ')</h3>';
     waiting.forEach(function (l) {
       h += '<div class="entry"><div class="row"><b class="grow">' + esc(l.name) + '</b><span class="chip">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
-        staffLine(l.email) + '<div class="muted">' + fmtRange(l) + '</div>' + lvStageHtml(l) + '</div>';
+        staffLine(l.email) + '<div class="muted">' + fmtRange(l) + '</div>' + lvStageHtml(l) + lvRepHtml(l) + '</div>';
     });
   }
   h += '<h3 class="section-head">السجل</h3>';
   if (!rest.length) h += '<div class="muted" style="margin:0 4px">مفيش.</div>';
   rest.forEach(function (l) {
     h += '<div class="entry"><div class="row"><span class="chip ' + LEAVE_CHIP[l.status] + '">' + LEAVE_STATUS[l.status] + '</span><b class="grow">' + esc(l.name) + '</b><span>' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
-      staffLine(l.email) + '<div class="muted">' + fmtRange(l) + (l.reply ? ' · ' + esc(l.reply) : '') + '</div>' +
+      staffLine(l.email) + '<div class="muted">' + fmtRange(l) + (l.reply ? ' · ' + esc(l.reply) : '') + '</div>' + lvRepHtml(l) +
       (l.status === 'approved' && hr ? '<button class="btn ghost small" style="margin-top:6px" onclick="lvDecide(\'' + esc(l.id) + '\',\'rejected\',true)">إلغاء الموافقة</button>' : '') + '</div>';
   });
   return h;
@@ -763,6 +812,8 @@ var AttMock = {
       saveLeave: function (l) { var i = d.leaves.map(function (x) { return x.id; }).indexOf(l.id); if (i >= 0) d.leaves[i] = l; else d.leaves.push(l); },
       saveSelfie: function (b64) { var id = 'mock' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); d.photos[id] = b64.length < 120000 ? b64 : ''; return id; },
       photo: function (id) { return d.photos[id] || ''; },
+      saveReport: function (b64) { var id = 'rep' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); d.photos[id] = b64.length < 900000 ? b64 : ''; return id; },
+      report: function (id) { var b = d.photos[id]; if (!b) throw new Error('الملف ده كبير على نسخة التجربة، فما اتحفظش.'); return { b64: b, mime: /^JVBER/.test(b) ? 'application/pdf' : 'image/jpeg' }; },
       sheetUrl: function () { return 'https://docs.google.com/spreadsheets/'; }
     };
     var as = new URLSearchParams(location.search).get('as') || 'owner@example.com', extra = null;
