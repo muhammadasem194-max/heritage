@@ -120,7 +120,8 @@ function attCheckLeave(o) {
     if (l.type === 'casual' && b.casualUsed + days > b.casualMax) throw new Error('العارضة ليها حد أقصى ' + b.casualMax + ' أيام في السنة، واتاخد منها ' + b.casualUsed + '.');
   }
   return {
-    id: l.id || ('L' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase()),
+    // الرقم بيتعمل هنا دايمًا، وأي رقم جاي مع الطلب بيتساب
+    id: 'L' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase(),
     email: emp.email, name: emp.name, type: l.type, from: l.from, to: l.to, days: days,
     note: String(l.note || '').slice(0, 300), status: o.byAdmin ? 'approved' : 'pending',
     requested: o.now.date + ' ' + o.now.time, by: o.byAdmin ? o.byEmail : '', decided: o.byAdmin ? o.now.date + ' ' + o.now.time : '', reply: String(l.reply || '').slice(0, 300)

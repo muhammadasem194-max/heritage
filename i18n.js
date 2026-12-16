@@ -437,7 +437,7 @@
     'نسبة التنفيذ': 'Progress', 'نسبة التنفيذ %': 'Progress %', 'نسبة التنفيذ لازم تكون من 0 لـ 100': 'Progress must be between 0 and 100',
     'التنفيذ': 'Execution', '· التنفيذ': '· execution', 'ملخص البنود': 'Items summary',
     'التقارير': 'Reports', 'تقارير المتابعة': 'Progress reports', 'تقرير متابعة': 'Progress report', 'عرض التقرير': 'View report',
-    'اتعمل التقرير': 'Report created', 'بجهّز صور التقرير…': 'Preparing report photos…', 'طباعة / حفظ PDF': 'Print / Save PDF',
+    'اتعمل التقرير': 'Report created', 'بجهّز صور التقرير…': 'Preparing report photos…', 'فيه صور ما اتحمّلتش': 'Some photos did not load', 'عدد الصور الناقصة:': 'Missing photos:', 'اتأكد من النت وجرّب تاني، أو اطبع والصور دي فاضية.': 'Check the connection and try again, or print with these photos blank.', 'اطبع كده': 'Print anyway', 'طباعة / حفظ PDF': 'Print / Save PDF',
     'على الموبايل: الزرار بينزّل ملف PDF على طول.': 'On mobile: the button downloads a PDF file directly.',
     'بجهّز ملف الـ PDF…': 'Preparing the PDF file…', 'ملف الـ PDF نزل في التنزيلات': 'The PDF is in your downloads', 'ملف الـ PDF جاهز': 'The PDF is ready', 'حفظ أو مشاركة': 'Save or share',
     'دوس «حفظ أو مشاركة» علشان تحفظه في الملفات أو تبعته.': 'Tap "Save or share" to keep it in Files or send it.', 'اعرض التقرير الأول.': 'Open the report first.',

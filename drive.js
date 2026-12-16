@@ -324,6 +324,37 @@ function entryElem(p, e) {
   return l.join(' ، ');
 }
 
+// ================= فحص project.json =================
+/**
+ * أي عضو في المشروع يقدر يكتب الملف ده، وقيمه بتتحط جوه الصفحة. الأكواد والأرقام والمراحل بتتنضّف من علامات HTML هنا،
+ * مرة لما الملف يتقري ومرة قبل ما يتعرض. النصوص الحرة (أسماء وملاحظات) بتفضل زي ما هي لأن العرض بيعدّيها على esc.
+ */
+var PJ_IDS = {}, PJ_NUMS = { percent: 1, leaves_moving: 1, leaves_fixed: 1 };
+['id', 'kind', 'code', 'level', 'space', 'zone', 'type', 'serial', 'number', 'opens_into', 'adjacent', 'wall_number', 'elem', 'date', 'created', 'started', 'uid',
+  'fileId', 'refFileId', 'sheetId', 'f', 't', 'o', 'ot'].forEach(function (k) { PJ_IDS[k] = 1; });
+function pjId_(v) { return typeof v === 'number' || typeof v === 'boolean' || v == null ? v : String(v).replace(/[<>"'`&\\\u0000-\u001f\u2028\u2029]/g, ''); }
+function pjUrl_(v) { return typeof v === 'string' && /^https?:\/\/[^\s<>"'`\\]+$/.test(v) ? v : ''; }
+function cleanProject_(p, id) {
+  function list(v) { return Array.isArray(v) ? v : []; }
+  function ids(o) { Object.keys(o || {}).forEach(function (k) { if (k === 'names') return; if (o[k] && typeof o[k] === 'object') ids(o[k]); else o[k] = pjId_(o[k]); }); }
+  function walk(o) {
+    Object.keys(o).forEach(function (k) {
+      var v = o[k];
+      if (k === 'folders') ids(v);
+      else if (k === 'photoMeta') return;
+      else if (k === 'photos' || k === 'codes' || k === 'entries') o[k] = list(v).filter(function (x) { return x != null; }).map(function (x) { if (k !== 'codes' && typeof x === 'object' && !Array.isArray(x)) { walk(x); return x; } return pjId_(x); });
+      else if (k === 'stage') o[k] = ['before', 'during', 'after'].indexOf(v) >= 0 ? v : 'during';
+      else if (k === 'folderUrl' || k === 'sheetUrl') o[k] = pjUrl_(v);
+      else if (PJ_NUMS[k]) o[k] = v == null || v === '' || !isFinite(+v) ? null : +v;
+      else if (PJ_IDS[k] === 1) o[k] = pjId_(v);
+      else if (v && typeof v === 'object') walk(v);
+    });
+  }
+  p.rows = list(p.rows); p.levels = list(p.levels);
+  walk(p);
+  if (id) p.id = id; // رقم المشروع هو فولدره، مش اللي مكتوب جوه الملف
+  return p;
+}
 // ================= المنطق (نفس Code.gs) =================
 var SERVER = (function () {
   var cache = {};          // id -> { p, jsonId }
@@ -378,7 +409,8 @@ var SERVER = (function () {
       if (!jid) throw new Error('ملف المشروع مش موجود');
       return D.readText(jid).then(function (t) {
         var p = typeof t === 'string' ? JSON.parse(t) : t;
-        p.rows = p.rows || []; p.rows.forEach(polyOf_); p.types = p.types || { W: [], D: [] };
+        cleanProject_(p, id);
+        p.rows.forEach(polyOf_); p.types = p.types || { W: [], D: [] };
         p.folders.names = p.folders.names || {}; p.photoMeta = p.photoMeta || {};
         return (cache[id] = { p: p, jsonId: jid });
       });
@@ -415,7 +447,7 @@ var SERVER = (function () {
   }
 
   function clientView(p) {
-    var v = clone(p);
+    var v = cleanProject_(clone(p));
     v.name = siteNames[p.id] || p.name;
     v.folderUrl = folderUrl(p.id);
     v.sheetUrl = p.sheetId ? sheetLink(p.sheetId) : '';
@@ -1054,7 +1086,8 @@ var SERVER = (function () {
     },
 
     /** رابط محلي لصورة (المصغرات في السجل والتقارير). */
-    imageUrl: function (fid) {
+    imageUrl: function (fid, fresh) {
+      if (fresh) delete imgCache[fid];
       if (!imgCache[fid]) imgCache[fid] = D.readImageUrl(fid).catch(function (e) { delete imgCache[fid]; throw e; });
       return imgCache[fid];
     },

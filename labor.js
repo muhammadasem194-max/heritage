@@ -52,7 +52,7 @@ function laborProjects() { return laborViewer() ? LB.projects || [] : myLabor();
 function laborTaskHtml() {
   var l = PROF && PROF.status === 'active' && PROF.labor_due || [];
   return l.map(function (p) {
-    return '<button class="task" onclick="openLabor(\'' + esc(p.id) + '\')"><span class="dept-ic">' + ic('helmet') + '</span><span class="grow"><b>مهمة النهارده: سجّل العمالة</b><span class="nt">' + esc(p.name) + '</span></span><span>←</span></button>';
+    return '<button class="task" onclick="openLabor(\'' + jsArg(p.id) + '\')"><span class="dept-ic">' + ic('helmet') + '</span><span class="grow"><b>مهمة النهارده: سجّل العمالة</b><span class="nt">' + esc(p.name) + '</span></span><span>←</span></button>';
   }).join('');
 }
 function openLabor(pid) { if (!laborLeave()) return; LB = laborNew(pid); S.from = HR_VIEWS[S.view] ? 'hr' : S.view === 'hr' || S.view === 'home' || S.view === 'teams' ? S.view : S.from; S.view = 'labor'; render(); }

@@ -229,7 +229,7 @@ function attToday() {
   attLoadPhotos();
 }
 function attDayRow(e) {
-  var h = '<div class="entry" onclick="A.open[\'' + e.email + '\']=!A.open[\'' + e.email + '\'];attRR()" style="cursor:pointer;margin:8px 0 0"><div class="row">' +
+  var h = '<div class="entry" onclick="A.open[\'' + jsArg(e.email) + '\']=!A.open[\'' + jsArg(e.email) + '\'];attRR()" style="cursor:pointer;margin:8px 0 0"><div class="row">' +
     '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? 'إجازة ' + LEAVE_TYPES[e.leave] : 'لسه') + '</span>' +
     '<b class="grow">' + esc(e.name) + '</b>' + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
     (e.late || e.mins ? '<div class="muted">' + [e.late ? '<span style="color:var(--err)">تأخير ' + minsAr(e.late) + '</span>' : '', e.mins ? minsAr(e.mins) : ''].filter(Boolean).join(' · ') + '</div>' : '');
@@ -468,7 +468,7 @@ function attEmpList() {
   h += '<h3 class="section-head">الموظفين (' + l.length + ')</h3>';
   if (!l.length) h += '<div class="empty">' + (all.length ? 'مفيش موظف بالبحث ده.' : 'لسه مفيش موظفين.') + '</div>';
   l.forEach(function (e) {
-    h += '<div class="list-item" onclick="attEditEmp(\'' + esc(e.email) + '\')"' + (e.active === false ? ' style="opacity:.55"' : '') + '><div class="grow"><b>' + esc(e.name) + '</b>' +
+    h += '<div class="list-item" onclick="attEditEmp(\'' + jsArg(e.email) + '\')"' + (e.active === false ? ' style="opacity:.55"' : '') + '><div class="grow"><b>' + esc(e.name) + '</b>' +
       '<div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div>' + staffLine(e.email) + '</div>' +
       (e.hours ? '<span class="chip">' + e.hours + ' ساعات</span>' : '') + (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + '</div>';
   });
@@ -478,7 +478,7 @@ function attEmpList() {
     h += '<h3 class="section-head">حسابات مش في قايمة الحضور (' + out.length + ')</h3><div class="muted" style="margin:0 4px 8px">الحساب بيدخل القايمة لوحده أول ما يتفعّل.' +
       (canAccounts() ? ' <a href="#" onclick="go(\'accounts\');return false">فتح الحسابات والصلاحيات</a>' : '') + '</div>';
     out.forEach(function (u) {
-      h += '<div class="list-item" ' + (canPanel() || canTitles() ? 'onclick="attEditAcc(\'' + esc(u.email) + '\')"' : 'style="cursor:default"') + '><div class="grow"><b class="nt">' + esc(u.full_name || u.email) + '</b><div class="muted" dir="ltr" style="text-align:right">' + esc(u.email) + '</div>' + staffLine(u.email) + '</div>' +
+      h += '<div class="list-item" ' + (canPanel() || canTitles() ? 'onclick="attEditAcc(\'' + jsArg(u.email) + '\')"' : 'style="cursor:default"') + '><div class="grow"><b class="nt">' + esc(u.full_name || u.email) + '</b><div class="muted" dir="ltr" style="text-align:right">' + esc(u.email) + '</div>' + staffLine(u.email) + '</div>' +
         '<span class="chip ' + (u.status === 'active' ? '' : 'stage-during') + '">' + (u.status === 'active' ? (u.attendance_required === false ? 'معفي من البصمة' : 'هيظهر بعد التحديث') : STATUS_AR[u.status] || u.status) + '</span></div>';
     });
   }
@@ -650,7 +650,7 @@ function lvPick(input) {
 /** التقرير الطبي في كارت الطلب: زرار لصاحبه وللموارد البشرية، وسطر بس للمديرين. */
 function lvRepHtml(l) {
   if (!l.hasReport) return '';
-  return A.me.role === 'admin' || l.email === A.me.email ? '<button class="btn ghost small" style="margin-top:6px" onclick="lvReport(\'' + esc(l.id) + '\',\'' + l.from + '\')">📄 <span>فتح التقرير الطبي</span></button>'
+  return A.me.role === 'admin' || l.email === A.me.email ? '<button class="btn ghost small" style="margin-top:6px" onclick="lvReport(\'' + jsArg(l.id) + '\',\'' + jsArg(l.from) + '\')">📄 <span>فتح التقرير الطبي</span></button>'
     : '<div class="muted">التقرير الطبي مرفق ✔</div>';
 }
 function lvReport(id, from) {
@@ -692,7 +692,7 @@ function lvMine() {
   h += LV.form ? lvFormHtml(false) : '<button class="btn block big" onclick="LV.form=true;lvRR();lvCount()">+ طلب إجازة</button>';
   h += '<div class="card"><h3>طلباتك</h3>' + (me.leaves.length ? me.leaves.map(function (l) {
     return '<div class="entry"><div class="row"><span class="chip ' + LEAVE_CHIP[l.status] + '">' + LEAVE_STATUS[l.status] + '</span><b class="grow">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</b>' +
-      (l.status === 'pending' ? '<button class="btn ghost small" onclick="lvCancel(\'' + esc(l.id) + '\')">إلغاء الطلب</button>' : '') + '</div>' +
+      (l.status === 'pending' ? '<button class="btn ghost small" onclick="lvCancel(\'' + jsArg(l.id) + '\')">إلغاء الطلب</button>' : '') + '</div>' +
       '<div class="muted">' + fmtRange(l) + (l.note ? ' · ' + esc(l.note) : '') + '</div>' + lvStageHtml(l) +
       (l.reply ? '<div class="muted">رد الإدارة: ' + esc(l.reply) + '</div>' : '') + lvRepHtml(l) + '</div>';
   }).join('') : '<div class="muted">مفيش طلبات لسه.</div>') + '</div>';
@@ -729,8 +729,8 @@ function lvReqList() {
       staffLine(l.email) + '<div class="muted">' + fmtRange(l) + ' · اتطلب ' + esc(l.requested) + '</div>' + (l.note ? '<div>' + esc(l.note) + '</div>' : '') +
       lvStageHtml(l) + lvRepHtml(l) +
       (b && (l.type === 'annual' || l.type === 'casual') ? '<div class="muted">رصيده المتبقي بعد الطلب ده: ' + b.remaining + ' يوم</div>' : '') +
-      '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="lvDecide(\'' + esc(l.id) + '\',\'approved\')">✔ ' + (final ? 'موافقة نهائية' : l.stage === 'pm' ? 'موافقة مدير المشروع' : 'موافقة مدير القسم') + '</button>' +
-      '<button class="btn ghost grow" onclick="lvDecide(\'' + esc(l.id) + '\',\'rejected\')">✕ رفض</button></div></div>';
+      '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="lvDecide(\'' + jsArg(l.id) + '\',\'approved\')">✔ ' + (final ? 'موافقة نهائية' : l.stage === 'pm' ? 'موافقة مدير المشروع' : 'موافقة مدير القسم') + '</button>' +
+      '<button class="btn ghost grow" onclick="lvDecide(\'' + jsArg(l.id) + '\',\'rejected\')">✕ رفض</button></div></div>';
   });
   if (waiting.length) {
     h += '<h3 class="section-head">مستنية حد تاني (' + waiting.length + ')</h3>';
@@ -744,7 +744,7 @@ function lvReqList() {
   rest.forEach(function (l) {
     h += '<div class="entry"><div class="row"><span class="chip ' + LEAVE_CHIP[l.status] + '">' + LEAVE_STATUS[l.status] + '</span><b class="grow">' + esc(l.name) + '</b><span>' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
       staffLine(l.email) + '<div class="muted">' + fmtRange(l) + (l.reply ? ' · ' + esc(l.reply) : '') + '</div>' + lvRepHtml(l) +
-      (l.status === 'approved' && hr ? '<button class="btn ghost small" style="margin-top:6px" onclick="lvDecide(\'' + esc(l.id) + '\',\'rejected\',true)">إلغاء الموافقة</button>' : '') + '</div>';
+      (l.status === 'approved' && hr ? '<button class="btn ghost small" style="margin-top:6px" onclick="lvDecide(\'' + jsArg(l.id) + '\',\'rejected\',true)">إلغاء الموافقة</button>' : '') + '</div>';
   });
   return h;
 }

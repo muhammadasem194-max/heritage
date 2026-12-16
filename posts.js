@@ -34,7 +34,7 @@ function postsHomeHtml() {
   var l = PO.data ? PO.data.posts.filter(function (p) { return p.show; }) : [];
   if (!l.length) return '';
   l.sort(function (a, b) { return (b.important ? 1 : 0) - (a.important ? 1 : 0); });
-  return '<section class="posts" aria-label="منشورات الشركة">' + l.slice(0, 3).map(function (p) { return postCard(p, '<div class="row post-acts"><button class="btn small" onclick="postRead(\'' + esc(p.id) + '\')">✔ قريته</button></div>'); }).join('') +
+  return '<section class="posts" aria-label="منشورات الشركة">' + l.slice(0, 3).map(function (p) { return postCard(p, '<div class="row post-acts"><button class="btn small" onclick="postRead(\'' + jsArg(p.id) + '\')">✔ قريته</button></div>'); }).join('') +
     (l.length > 3 ? '<button class="btn ghost block" onclick="go(\'posts\')">كل المنشورات الجديدة (' + l.length + ')</button>' : '') + '</section>';
 }
 function postRead(id) {

@@ -175,7 +175,7 @@ function boqDone(g, st) {
 function boqItemHtml(n, st, d, dep, edit, path) {
   var it = n.it, s = st[it.no], url = d && d.boqFolderUrl && d.boqFolderUrl[it.no], o = !n.kids.length || BQ.open[n.key] || path;
   var h = '<div class="bq-i" style="padding-inline-start:' + (13 + dep * 16) + 'px">' +
-    (n.kids.length && !path ? '<button class="round" style="width:34px;height:34px" aria-label="البنود المتفرعة" aria-expanded="' + !!o + '" onclick="boqToggle(\'' + esc(n.key).replace(/\\|'/g, '') + '\')">' + ic(o ? 'down' : I18N.lang === 'en' ? 'right' : 'left') + '</button>' : '') +
+    (n.kids.length && !path ? '<button class="round" style="width:34px;height:34px" aria-label="البنود المتفرعة" aria-expanded="' + !!o + '" onclick="boqToggle(\'' + jsArg(n.key) + '\')">' + ic(o ? 'down' : I18N.lang === 'en' ? 'right' : 'left') + '</button>' : '') +
     '<span class="code">' + esc(it.no) + '</span><div class="t"><div class="clip" onclick="this.classList.toggle(\'open\')">' + esc(it.title) + '</div>' +
     (path && n.path ? '<div class="muted nt">' + esc(n.path) + '</div>' : '') +
     '<div class="muted">' + [it.unit ? '<bdi>' + esc(it.unit) + '</bdi>' : '', it.qty ? '<span>الكمية</span> <bdi>' + esc(it.qty) + '</bdi>' : '', n.kids.length ? (boqLeaves(n) - 1) + ' بند متفرع' : ''].filter(Boolean).join(' · ') + '</div>' +

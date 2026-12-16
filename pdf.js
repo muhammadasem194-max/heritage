@@ -26,7 +26,7 @@ function pdfSave(html, title, sheets) {
       b.remove(); done(); var f = pdfFile(l, title);
       if (!navigator.standalone) { saveFile(f, name); toast('✔ ملف الـ PDF نزل في التنزيلات', 4000); return f; }
       // الآيفون بيفتح شاشة الحفظ من ضغطة جديدة بس
-      return askBox({ icon: 'doc', title: 'ملف الـ PDF جاهز', text: 'دوس «حفظ أو مشاركة» علشان تحفظه في الملفات أو تبعته.', ok: 'حفظ أو مشاركة', cancel: 'إلغاء' }).then(function (y) { if (y) saveFile(f, name); return f; });
+      return askBox({ icon: 'file', title: 'ملف الـ PDF جاهز', text: 'دوس «حفظ أو مشاركة» علشان تحفظه في الملفات أو تبعته.', ok: 'حفظ أو مشاركة', cancel: 'إلغاء' }).then(function (y) { if (y) saveFile(f, name); return f; });
     }).catch(function (e) { b.remove(); fail(e); });
 }
 

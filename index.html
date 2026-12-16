@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
 <script>try { if (localStorage.getItem('hc_night')) document.documentElement.classList.add('night'); } catch (e) { }</script>
-<script src="i18n.js?v=34"></script>
-<script src="icons.js?v=34"></script>
+<script src="i18n.js?v=35"></script>
+<script src="icons.js?v=35"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -428,30 +428,30 @@
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=34"></script>
-<script src="coding.js?v=34"></script>
-<script src="drive.js?v=34"></script>
-<script src="attend-core.js?v=34"></script>
-<script src="attend.js?v=34"></script>
-<script src="sb.js?v=34"></script>
-<script src="accounts.js?v=34"></script>
-<script src="sector.js?v=34"></script>
-<script src="push.js?v=34"></script>
-<script src="chat.js?v=34"></script>
-<script src="refresh.js?v=34"></script>
-<script src="upload.js?v=34"></script>
-<script src="xlsx.js?v=34"></script>
-<script src="pdf.js?v=34"></script>
-<script src="plan.js?v=34"></script>
-<script src="boq.js?v=34"></script>
-<script src="photos.js?v=34"></script>
-<script src="labor.js?v=34"></script>
-<script src="safety.js?v=34"></script>
-<script src="posts.js?v=34"></script>
-<script src="sheets.js?v=34"></script>
-<script src="payroll.js?v=34"></script>
-<script src="projrep.js?v=34"></script>
-<script src="ui.js?v=34"></script>
+<script src="config.js?v=35"></script>
+<script src="coding.js?v=35"></script>
+<script src="drive.js?v=35"></script>
+<script src="attend-core.js?v=35"></script>
+<script src="attend.js?v=35"></script>
+<script src="sb.js?v=35"></script>
+<script src="accounts.js?v=35"></script>
+<script src="sector.js?v=35"></script>
+<script src="push.js?v=35"></script>
+<script src="chat.js?v=35"></script>
+<script src="refresh.js?v=35"></script>
+<script src="upload.js?v=35"></script>
+<script src="xlsx.js?v=35"></script>
+<script src="pdf.js?v=35"></script>
+<script src="plan.js?v=35"></script>
+<script src="boq.js?v=35"></script>
+<script src="photos.js?v=35"></script>
+<script src="labor.js?v=35"></script>
+<script src="safety.js?v=35"></script>
+<script src="posts.js?v=35"></script>
+<script src="sheets.js?v=35"></script>
+<script src="payroll.js?v=35"></script>
+<script src="projrep.js?v=35"></script>
+<script src="ui.js?v=35"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -465,6 +465,8 @@ var MODE_AR = { before: 'التوثيق الفوتوغرافي قبل بدء ا�
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+/** قيمة جوه نص جافاسكربت في onclick/onchange. esc لوحدها مش كفاية هناك: المتصفح بيرجّع &#39; لعلامة ' قبل ما يشغّل الكود. */
+function jsArg(s) { return String(s == null ? '' : s).replace(/[^\w\-.@ \u0600-\u06FF]/g, function (c) { return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); }); }
 function pad(n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; }
 function busy(text) { $('overlayText').textContent = text || 'جاري التحميل…'; $('overlay').style.display = 'flex'; }
 function done() { $('overlay').style.display = 'none'; }
@@ -802,7 +804,7 @@ function renderPlans() {
   if (lv.plans.length) {
     h += lv.plans.map(function (pl) {
       return '<div class="row"><span class="chip">📄</span><a class="grow" target="_blank" href="' + fileLink(pl.fileId) + '">' + esc(pl.name) + '</a>' +
-        (docsManager() ? '<button class="btn ghost small" title="حذف المسقط" onclick="deletePlanAsk(\'' + pl.fileId + '\',\'' + esc(pl.name).replace(/'/g, '') + '\')">🗑</button>' : '') + '</div>';
+        (docsManager() ? '<button class="btn ghost small" title="حذف المسقط" onclick="deletePlanAsk(\'' + pl.fileId + '\',\'' + jsArg(pl.name) + '\')">🗑</button>' : '') + '</div>';
     }).join('');
   } else {
     h += '<div class="muted">ارفع المسقط الأفقي للدور ده: PDF أو صورة. ملفات DWG صدّرها PDF من الأوتوكاد الأول.</div>';
@@ -1587,7 +1589,7 @@ function loadImages() {
   function next() {
     if (k >= imgs.length) return Promise.resolve();
     var img = imgs[k++];
-    return api('imageUrl', img.getAttribute('data-fid')).then(function (u) { img.src = u; }, function () { img.alt = '⚠'; img.setAttribute('data-failed', '1'); }).then(next);
+    return api('imageUrl', img.getAttribute('data-fid'), img.hasAttribute('data-fresh')).then(function (u) { img.src = u; }, function () { img.alt = '⚠'; img.setAttribute('data-failed', '1'); }).then(next);
   }
   return Promise.all([next(), next(), next(), next()]);
 }
@@ -1771,13 +1773,28 @@ function worksHtml(r) {
     ' من تطبيق Egyrestorer Heritage Coding · الصور الأصلية على Google Drive في فولدر «02 - توثيق أثناء الأعمال» مترتبة ببند المقايسة.</div></div>';
   return h;
 }
+/** بيستنى كل الصور مهما كان عددها، ويعيد اللي فشل مرتين. لو صورة ما وصلتش بيسأل قبل ما يطبع ناقص. */
+var PRINT_STALL = 60000; // من غير ولا صورة جديدة
 function printReport() {
-  busy('بجهّز صور التقرير…');
-  var t0 = Date.now();
+  var title = 'تقرير متابعة الأعمال ' + S.project.name + ' ' + today(), box = $('report'), tries = 0, last = -1, t0 = Date.now();
+  function all() { return Array.prototype.slice.call(box.querySelectorAll('img[data-fid]')); }
+  function ok(i) { return !!i.getAttribute('src') && i.complete && i.naturalWidth > 0; }
+  function bad(i) { return !!i.getAttribute('data-failed') || !!i.getAttribute('src') && i.complete && !i.naturalWidth; }
+  function reload(l) { l.forEach(function (i) { ['data-loading', 'data-failed', 'src'].forEach(function (k) { i.removeAttribute(k); }); i.alt = ''; i.setAttribute('data-fresh', '1'); }); last = -1; t0 = Date.now(); loadImages(); }
+  function go() { done(); setTimeout(function () { printPage(title); }, 150); }
   (function wait() {
-    var pending = Array.prototype.slice.call(document.querySelectorAll('#report img[data-fid]')).filter(function (i) { return !i.getAttribute('src') && !i.getAttribute('data-failed'); });
-    if (pending.length && Date.now() - t0 < 20000) return setTimeout(wait, 300);
-    done(); setTimeout(function () { printPage('تقرير متابعة الأعمال ' + S.project.name + ' ' + today()); }, 150);
+    if (!box.isConnected) return done(); // خرج من التقرير
+    var l = all(), n = l.filter(ok).length, left = l.filter(function (i) { return !ok(i); }), failed = left.filter(bad);
+    if (!left.length) return go();
+    if (n !== last) { last = n; t0 = Date.now(); }
+    busy('بجهّز صور التقرير… ' + n + ' / ' + l.length);
+    if (left.length > failed.length && Date.now() - t0 < PRINT_STALL) return setTimeout(wait, 300);
+    if (left.length === failed.length && tries < 2) { tries++; reload(failed); return setTimeout(wait, 300); }
+    done();
+    askBox({ icon: 'image', title: 'فيه صور ما اتحمّلتش', text: 'عدد الصور الناقصة: ' + left.length + ' من ' + l.length + '. اتأكد من النت وجرّب تاني، أو اطبع والصور دي فاضية.', warn: true, ok: 'جرّب تاني', cancel: 'اطبع كده' }).then(function (again) {
+      if (!again) return go();
+      tries = 0; reload(left); wait();
+    });
   })();
 }
 

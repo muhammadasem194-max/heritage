@@ -187,13 +187,13 @@ function accUserCard(u, pending) {
     '<div class="muted" style="font-size:12px">سجّل ' + String(u.created_at || '').slice(0, 10) + (u.approved_by ? ' · وافق عليه ' + esc(u.approved_by) : '') + '</div>';
   if (pending) {
     h += '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="accDo(\'approve_user\',{target:\'' + u.id + '\',approve:true},\'✔ الحساب اتفعّل\')">✔ موافقة</button>' +
-      '<button class="btn ghost grow" onclick="if(confirm(\'ترفض حساب ' + esc(u.full_name).replace(/'/g, '') + '؟\'))accDo(\'approve_user\',{target:\'' + u.id + '\',approve:false},\'اترفض\')">✕ رفض</button></div>';
+      '<button class="btn ghost grow" onclick="if(confirm(\'ترفض حساب ' + jsArg(u.full_name) + '؟\'))accDo(\'approve_user\',{target:\'' + u.id + '\',approve:false},\'اترفض\')">✕ رفض</button></div>';
     h += accDelBtn(u);
   } else if (u.status === 'unverified') h += accDelBtn(u);
   else {
     if (u.status === 'rejected') h += accDelBtn(u);
     h += '<div class="row" style="margin-top:8px">' +
-      (u.status === 'active' && !me ? '<button class="btn ghost small" onclick="if(confirm(\'توقف حساب ' + esc(u.full_name).replace(/'/g, '') + '؟ مش هيقدر يدخل الآب.\'))accDo(\'set_user_active\',{target:\'' + u.id + '\',active:false},\'اتوقف\')">⏸ إيقاف</button>' : '') +
+      (u.status === 'active' && !me ? '<button class="btn ghost small" onclick="if(confirm(\'توقف حساب ' + jsArg(u.full_name) + '؟ مش هيقدر يدخل الآب.\'))accDo(\'set_user_active\',{target:\'' + u.id + '\',active:false},\'اتوقف\')">⏸ إيقاف</button>' : '') +
       (u.status === 'suspended' || u.status === 'rejected' ? '<button class="btn small" onclick="accDo(\'set_user_active\',{target:\'' + u.id + '\',active:true},\'✔ اتفعّل\')">▶ تفعيل</button>' : '') +
       (canPanel() ? '<button class="btn ghost small" onclick="ACC.open[\'' + u.id + '\']=!ACC.open[\'' + u.id + '\'];accRR()">' + (open ? 'قفل' : '⚙ الوظيفة والمشاريع') + '</button>' : '') + '</div>';
 
@@ -211,7 +211,7 @@ function accDel(id) {
 function accSuperBox(u, me) {
   return '<div class="acc-box"><b>صلاحيات خاصة</b>' +
     '<label class="row"><input type="checkbox" style="width:auto"' + (u.attendance_required ? '' : ' checked') + ' onchange="accDo(\'set_attendance_required\',{target:\'' + u.id + '\',val:!this.checked},\'✔ اتحفظ\')"> معفي من البصمة</label>' +
-    '<label class="row"><input type="checkbox" style="width:auto"' + (u.is_super_admin ? ' checked' : '') + (me ? ' disabled' : '') + ' onchange="if(!this.checked||confirm(\'تدّي ' + esc(u.full_name).replace(/'/g, '') + ' صلاحية Super Admin؟ هيقدر يتحكم في كل حاجة.\'))accDo(\'set_super_admin\',{target:\'' + u.id + '\',val:this.checked},\'✔ اتحفظ\');else this.checked=false"> Super Admin (كل الصلاحيات)</label></div>';
+    '<label class="row"><input type="checkbox" style="width:auto"' + (u.is_super_admin ? ' checked' : '') + (me ? ' disabled' : '') + ' onchange="if(!this.checked||confirm(\'تدّي ' + jsArg(u.full_name) + ' صلاحية Super Admin؟ هيقدر يتحكم في كل حاجة.\'))accDo(\'set_super_admin\',{target:\'' + u.id + '\',val:this.checked},\'✔ اتحفظ\');else this.checked=false"> Super Admin (كل الصلاحيات)</label></div>';
 }
 function accDo(fn, args, ok) {
   busy('بحفظ…');
@@ -265,15 +265,15 @@ function pnlHtml(email) {
   h += u.departments.map(function (d) {
     var up = deptParent(d.id), boss = deptBosses(d.id).indexOf(d.id) >= 0;
     return '<div class="emp-row"><div class="grow"><b>' + esc(deptName(d.id)) + '</b>' + (up ? '<small>' + esc(deptName(up)) + '</small>' : '') + '</div>' +
-      (a && !no ? '<select aria-label="صفته في الإدارة" onchange="pnlDept(\'' + a.email + '\',\'' + d.id + '\',this.value)">' + [['employee', 'موظف']].concat(boss ? [['admin', adminRole(d.id)]] : [], [['', 'شيله من الإدارة']]).map(function (o) { return opt(o, d.role); }).join('') + '</select>'
+      (a && !no ? '<select aria-label="صفته في الإدارة" onchange="pnlDept(\'' + jsArg(a.email) + '\',\'' + d.id + '\',this.value)">' + [['employee', 'موظف']].concat(boss ? [['admin', adminRole(d.id)]] : [], [['', 'شيله من الإدارة']]).map(function (o) { return opt(o, d.role); }).join('') + '</select>'
         : '<span class="chip' + (d.role === 'admin' ? ' sel' : '') + '">' + (d.role === 'admin' ? adminRole(d.id) : 'موظف') + '</span>') + '</div>';
   }).join('');
-  if (a && !no) h += '<select aria-label="إضافة إدارة أو قسم" onchange="if(this.value)pnlDept(\'' + a.email + '\',this.value,\'employee\')"><option value="">' + (a.departments.length ? '+ إدارة أو قسم تاني' : 'اختار الإدارة أو القسم') + '</option>' +
+  if (a && !no) h += '<select aria-label="إضافة إدارة أو قسم" onchange="if(this.value)pnlDept(\'' + jsArg(a.email) + '\',this.value,\'employee\')"><option value="">' + (a.departments.length ? '+ إدارة أو قسم تاني' : 'اختار الإدارة أو القسم') + '</option>' +
     deptOptions(function (id) { return !a.departments.some(function (x) { return x.id === id; }); }) + '</select>';
   else h += (u.departments.length ? '' : '<div>—</div>') + '<div class="muted">' + no + '</div>';
   if (st && st.emp_code !== undefined) h += '<div class="emp-two"><div><label>تاريخ التعيين</label><input type="date" id="pi_d_' + st.id + '" aria-label="تاريخ التعيين" value="' + esc(st.hire_date || '') + '"></div>' +
     '<div><label>كود الموظف</label><input id="pi_c_' + st.id + '" aria-label="كود الموظف" dir="ltr" maxlength="30" autocomplete="off" value="' + esc(st.emp_code || '') + '"></div></div>' +
-    '<button class="btn small block" style="margin-top:8px" onclick="pnlInfo(\'' + st.id + '\',\'' + esc(st.email) + '\')">حفظ التاريخ والكود</button>';
+    '<button class="btn small block" style="margin-top:8px" onclick="pnlInfo(\'' + st.id + '\',\'' + jsArg(st.email) + '\')">حفظ التاريخ والكود</button>';
   h += '</div><div class="acc-box emp"><h3>المشروع التابع ليه</h3>';
   var mine = (s || a).projects || [];
   if (!canProj() || s && !s.can_assign) return h + (mine.map(function (p) { return '<div class="emp-row"><b class="grow nt">' + esc(p.name) + '</b><span class="chip' + (p.role === 'manager' ? ' sel' : '') + '">' + (p.role === 'manager' ? 'مدير المشروع' : 'موظف في المشروع') + '</span></div>'; }).join('') || '<div>مش متعيّن على مشروع</div>') +
@@ -281,7 +281,7 @@ function pnlHtml(email) {
   if (!s) return h + '<div class="alert warn">' + (a && a.status !== 'active' ? 'الحساب لازم يكون مفعّل الأول.' : 'علشان يتعيّن على مشروع، لازم يكون في قطاع المشروعات أو الإدارة الهندسية. ضيفه للإدارة من فوق الأول.') + '</div></div>';
   var left = (S.projects || []).filter(function (p) { return !projRole(s, p.id); });
   h += s.projects.map(function (p) {
-    return '<div class="emp-row"><b class="grow nt">' + esc(p.name) + '</b><select aria-label="دوره في المشروع" onchange="pnlProj(\'' + s.id + '\',\'' + esc(p.id) + '\',this.value)">' + [['manager', 'مدير المشروع'], ['member', 'موظف في المشروع'], ['', 'شيله من المشروع']].map(function (o) { return opt(o, p.role); }).join('') + '</select></div>';
+    return '<div class="emp-row"><b class="grow nt">' + esc(p.name) + '</b><select aria-label="دوره في المشروع" onchange="pnlProj(\'' + s.id + '\',\'' + jsArg(p.id) + '\',this.value)">' + [['manager', 'مدير المشروع'], ['member', 'موظف في المشروع'], ['', 'شيله من المشروع']].map(function (o) { return opt(o, p.role); }).join('') + '</select></div>';
   }).join('') || '<div>مش متعيّن على مشروع</div>';
   if (left.length) h += '<div class="emp-add"><label>اسم المشروع</label><select class="nt" id="pp_' + s.id + '" aria-label="اسم المشروع"><option value="">' + I18N.tr(s.projects.length ? '+ مشروع تاني' : 'اختار المشروع') + '</option>' + left.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('') + '</select>' +
     '<label>دوره في المشروع</label><div class="row"><select class="grow" id="pr_' + s.id + '" aria-label="دوره في المشروع"><option value="member">موظف في المشروع</option><option value="manager">مدير المشروع</option></select><button class="btn small" onclick="pnlAdd(\'' + s.id + '\')">تعيين</button></div></div>';
