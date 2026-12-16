@@ -6,7 +6,7 @@ var PTR = { y: 0, x: 0, on: false, pull: 0, busy: false, MAX: 110, GO: 70 };
 
 /** فيه كلام أو صور لسه ما اتحفظتش في الشاشة دي؟ التحديث ما يضيّعهاش. */
 function ptrUnsaved() {
-  if (S.view === 'new' || S.view === 'labor' && LB.dirty || UP.prep || UP.mem && upCount()) return true;
+  if (S.view === 'new' || S.view === 'labor' && LB.dirty || S.view === 'posts' && PO.form || UP.prep || UP.mem && upCount()) return true;
   if (S.view === 'project') {
     var c = S.capture;
     if (c && (c.draft || c.photos && c.photos.length)) return true;
@@ -27,7 +27,7 @@ function ptrRefresh() {
     if (S.view !== v || p && (!S.project || S.project.id !== pid)) return; // راح شاشة تانية في النص
     if (p) { S.project = p; return render(); }
     SEC.people = null; SEC.fresh = SB.signedIn(); S.projectsLoaded = false;
-    LB.data = null; LB.rep = null; LB.projects = null; A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; STAFF.list = null; ACC.users = null; NT.list = null;
+    LB.data = null; LB.rep = null; LB.projects = null; A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; STAFF.list = null; ACC.users = null; NT.list = null; PO.data = null; PO.names = null;
     if (v === 'list') return loadProjects();
     render();
   }).catch(fail);

@@ -1,6 +1,6 @@
 // Service worker: يخزّن ملفات الآب علشان يفتح بسرعة. البيانات نفسها دايمًا من الدرايف.
-var CACHE = 'heritage-v30';
-var FILES = ['./', 'index.html', 'i18n.js', 'icons.js', 'ui.js', 'boq.js', 'photos.js', 'labor.js', 'coding.js', 'drive.js', 'config.js', 'attend-core.js', 'attend.js', 'sb.js', 'accounts.js', 'sector.js', 'push.js', 'chat.js', 'refresh.js', 'upload.js', 'xlsx.js', 'plan.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'hero1.jpg', 'logo.svg', 'logo-dark.svg'];
+var CACHE = 'heritage-v31';
+var FILES = ['./', 'index.html', 'i18n.js', 'icons.js', 'ui.js', 'boq.js', 'photos.js', 'labor.js', 'posts.js', 'coding.js', 'drive.js', 'config.js', 'attend-core.js', 'attend.js', 'sb.js', 'accounts.js', 'sector.js', 'push.js', 'chat.js', 'refresh.js', 'upload.js', 'xlsx.js', 'plan.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'hero1.jpg', 'logo.svg', 'logo-dark.svg'];
 
 self.addEventListener('install', function (e) {
   // cache:'reload' = هات من السيرفر مش من كاش المتصفح، علشان كل الملفات تبقى من نفس النسخة

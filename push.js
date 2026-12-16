@@ -74,7 +74,7 @@ function renderNotif() {
   }
   var st = {
     on: '<div class="alert ok">✔ الإشعارات شغالة على التليفون ده.</div><div class="row"><button class="btn ghost small" onclick="notifTest()">ابعتلي إشعار تجربة</button><button class="btn ghost small" onclick="notifOff()">إيقاف</button></div>',
-    off: '<div class="muted">هيوصلك إشعار على التليفون حتى لو التطبيق مقفول: طلبات الإجازات والرد عليها، والتعيين على مشروع، وتسجيل العمالة اليومي، ورسايل محادثات مشروعاتك، والحسابات الجديدة.</div><button class="btn block" style="margin-top:10px" onclick="notifOn()">🔔 تشغيل الإشعارات</button>',
+    off: '<div class="muted">هيوصلك إشعار على التليفون حتى لو التطبيق مقفول: منشورات الشركة، وطلبات الإجازات والرد عليها، والتعيين على مشروع، وتسجيل العمالة اليومي، ورسايل محادثات مشروعاتك، والحسابات الجديدة.</div><button class="btn block" style="margin-top:10px" onclick="notifOn()">🔔 تشغيل الإشعارات</button>',
     denied: '<div class="alert warn">الإشعارات مقفولة من إعدادات التليفون. افتح إعدادات التليفون ← الإشعارات، واسمح للتطبيق، وبعدها ارجع هنا.</div>',
     ios: '<div class="alert warn">على الآيفون لازم تثبّت التطبيق الأول: من Safari دوس زرار المشاركة، وبعدها «إضافة إلى الشاشة الرئيسية». افتحه من الأيقونة الجديدة وارجع للصفحة دي.</div>',
     none: '<div class="alert warn">المتصفح ده مش بيدعم الإشعارات. افتح التطبيق من Chrome على الأندرويد، أو من Safari على الآيفون.</div>'
@@ -82,7 +82,7 @@ function renderNotif() {
   var h = '<div class="card"><h2>إشعارات التليفون</h2>' + st + '</div><h3 class="section-head">آخر الإشعارات</h3>';
   if (!NT.list.length) h += '<div class="empty">مفيش إشعارات لسه.</div>';
   NT.list.forEach(function (n) {
-    var v = /^(leaves|accounts|projects|teams|labor)$/.test(n.view) ? n.view : '';
+    var v = /^(leaves|accounts|projects|teams|labor|posts)$/.test(n.view) ? n.view : '';
     h += '<div class="entry"' + (v ? ' style="cursor:pointer" onclick="go(\'' + v + '\')"' : '') + '><div class="row"><b class="grow">' + esc(n.title) + '</b>' + (n.read_at ? '' : '<span class="chip on">جديد</span>') + '</div>' +
       '<div style="white-space:pre-line">' + esc(n.body) + '</div><div class="muted" dir="ltr" style="text-align:right;font-size:12px">' + new Date(n.created_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) + '</div></div>';
   });

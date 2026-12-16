@@ -351,6 +351,32 @@ var SBMock = {
         dm.deleted = true; dm.body = ''; out = true;
       } else if (fn === 'my_notifications') out = d.notes.filter(function (n) { return n.user === me.id; }).slice(0, 50);
       else if (fn === 'mark_notifications_read') d.notes.forEach(function (n) { if (n.user === me.id) n.read_at = n.read_at || new Date().toISOString(); });
+      else if (/^(posts_list|save_post|delete_post|read_post|post_readers)$/.test(fn)) { // phase9_posts.sql
+        if (!act) throw new Error('حسابك لسه مش مفعّل');
+        d.posts = d.posts || [];
+        var boss = sup || hrHead, aud = function (x) { return d.users.filter(function (u) { return u.status === 'active' && u.id !== x; }); }, po = d.posts.filter(function (x) { return x.id === a.p_id && !x.deleted; })[0];
+        var unseen = function (id) { d.notes = d.notes.filter(function (n) { return !(n.ref === 'post:' + id && !n.read_at); }); };
+        if (!boss && !/^(posts_list|read_post)$/.test(fn)) throw new Error('المنشورات ينشرها الـ Super Admin أو مدير الموارد البشرية بس');
+        if (fn === 'posts_list') out = { can_post: boss, audience: boss ? aud(me.id).length : null, posts: d.posts.filter(function (x) { return !x.deleted; }).map(function (x) {
+          var mine = x.author === me.id, rd = mine || x.reads.indexOf(me.id) >= 0, end = x.expires_on || x.holiday_to, w = find(x.author), o = Object.assign({}, x, { author: w ? w.full_name : '', read: rd, ended: !!end && end < today(),
+            show: !rd && (!end || end >= today()) && ((x.updated_at || x.created_at) >= (me.approved_at || me.created_at || '') || !!x.holiday_to && x.holiday_to >= today()), reads: boss ? aud(x.author).filter(function (u) { return x.reads.indexOf(u.id) >= 0; }).length : null, total: boss ? aud(x.author).length : null });
+          return o; }).reverse() };
+        else if (fn === 'save_post') {
+          if (a.p_title.length < 3) throw new Error('العنوان لازم يكون من 3 لـ 120 حرف');
+          if (!a.p_id && a.p_expires && a.p_expires < today()) throw new Error('تاريخ الانتهاء فات');
+          if (a.p_id && !po) throw new Error('المنشور ده اتشال');
+          var vals = { title: a.p_title, body: a.p_body, important: a.p_important, expires_on: a.p_expires, holiday_from: a.p_from, holiday_to: a.p_to };
+          if (po) { Object.assign(po, vals, { updated_at: new Date().toISOString() }); if (a.p_notify) { po.reads = []; unseen(po.id); } }
+          else { po = Object.assign({ id: 'p' + Math.random().toString(36).slice(2), author: me.id, reads: [], created_at: new Date().toISOString(), updated_at: null }, vals); d.posts.push(po); }
+          if (!a.p_id || a.p_notify) { var to9 = aud(me.id).map(function (u) { return u.id; }); note(to9, '📢 ' + po.title, (po.holiday_from ? 'إجازة رسمية: ' + po.holiday_from.split('-').reverse().join('/') + '\n' : '') + po.body, 'posts'); d.notes.slice(0, to9.length).forEach(function (n) { n.ref = 'post:' + po.id; }); }
+          out = po.id;
+        } else if (fn === 'delete_post') { if (po) { po.deleted = true; unseen(po.id); } out = true; }
+        else if (fn === 'read_post') {
+          if (po && po.reads.indexOf(me.id) < 0) po.reads.push(me.id);
+          d.notes.forEach(function (n) { if (n.user === me.id && n.ref === 'post:' + a.p_id) n.read_at = n.read_at || new Date().toISOString(); });
+          out = d.notes.filter(function (n) { return n.user === me.id && !n.read_at; }).length;
+        } else out = aud(po.author).map(function (u) { return { n: u.full_name, read: po.reads.indexOf(u.id) >= 0 }; });
+      }
       else if (fn === 'test_push') note([me.id], 'الإشعارات شغالة', 'هيوصلك هنا كل جديد يخصك.', 'notif');
       else throw new Error('دالة غير معروفة: ' + fn);
       this.put(d);

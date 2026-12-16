@@ -24,7 +24,7 @@ function menuHtml() {
     (canProj() && !canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'sector') : '') +
     it('hr', DEPT_IC.hr, DEPT_AR.hr) + (canDept('hr') && hrAdmin() ? Object.keys(HR_VIEWS).map(function (v) { return it(v, HR_VIEWS[v].ic, HR_VIEWS[v].title, 'hr'); }).join('') : '') + (canDept('hr') && SB.signedIn() && canTitles() ? it('workers', '👷', 'عمال الشركة', 'hr') : '') + (canProj() && canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'hr') : '') +
     it('finance', DEPT_IC.finance, DEPT_AR.finance) +
-    (canNotif() ? '<div class="menu-h">حسابي</div>' + it('notif', '🔔', 'الإشعارات' + (PROF.unread ? ' <b class="chip on">' + PROF.unread + '</b>' : '')) : '') +
+    (canNotif() ? '<div class="menu-h">حسابي</div>' + it('posts', '📢', 'منشورات الشركة') + it('notif', '🔔', 'الإشعارات' + (PROF.unread ? ' <b class="chip on">' + PROF.unread + '</b>' : '')) : '') +
     (canAccounts() ? '<div class="menu-h">الإدارة</div>' + it('accounts', '🔑', 'الحسابات والصلاحيات') : '') +
     '<div class="menu-foot"><button class="menu-it" onclick="toggleNight()"><span class="night-ic">' + nightIcon() + '</span><b class="night-tx" style="font-weight:inherit">' + (isNight() ? 'الوضع النهاري' : 'الوضع الليلي') + '</b></button></div>';
 }
@@ -125,7 +125,7 @@ function askBox(o) {
 }
 function renderHome() {
   if (!signedIn()) return renderGate();
-  var acc = canAccounts(), h = helloHtml() + accStatusCard() + laborTaskHtml() + notifHomeCard();
+  var acc = canAccounts(), h = helloHtml() + accStatusCard() + postsHomeHtml() + laborTaskHtml() + notifHomeCard();
   h += '<div class="home-cols"><div>' + attFeature() + '<div class="tiles' + (acc ? '' : ' one') + '">' +
     homeTile('leaves', '🌴', 'الإجازات', 'الطلبات والأرصدة', A.me && A.me.pendingLeaves ? A.me.pendingLeaves + ' طلب إجازة' : '') +
     (acc ? homeTile('accounts', '🔑', 'الحسابات', 'المستخدمون والأدوار', PROF.pending_count ? PROF.pending_count + ' طلب' : '') : '') + '</div></div>' +

@@ -132,6 +132,7 @@ function attMe() {
   h += '<label class="btn block big att-btn ' + type + '">📸 ' + (isIn ? 'تسجيل انصراف' : 'تسجيل حضور') +
     '<input type="file" accept="image/*" capture="user" class="hide" onchange="attPunch(\'' + type + '\', this)"></label>' +
     '<div class="muted">هيتفتح الكاميرا الأمامية علشان صورة سيلفي، وبعدين الآب هيحدد مكانك. لازم تكون جوه أي موقع من مواقع الشركة وتكون شغّلت الـ GPS.</div>' +
+    (attHoliday(me.settings, me.now.date) ? '<div class="alert ok" style="margin-top:8px">🌴 <span>النهارده إجازة رسمية</span>: <b class="nt">' + esc(attHoliday(me.settings, me.now.date)) + '</b></div>' : '') +
     '<div class="muted" style="margin-top:4px">المواعيد: ' + esc(me.settings.start) + ' ← ' + esc(me.settings.end) + ' · السماح ' + me.settings.grace + ' دقيقة</div></div>';
 
   h += '<div class="card"><div class="row"><h3 class="grow">📍 مواقع الشركة</h3><button class="btn ghost small" onclick="attWhere()">أنا فين؟</button></div>' +
@@ -154,7 +155,7 @@ function attMe() {
       '<div class="table-wrap"><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th></th></tr>' +
       m.days.slice().reverse().map(function (d) {
         return '<tr><td>' + fmtDayAr(d.date) + '</td><td>' + (d.firstIn || '—') + '</td><td>' + (d.lastOut || (d.open ? '…' : '—')) + '</td><td>' + minsAr(d.mins) + '</td><td>' +
-          (d.leave ? '<span class="chip stage-before">إجازة ' + LEAVE_TYPES[d.leave] + '</span>' : d.weekend && !d.present ? '<span class="muted">إجازة</span>' : d.absent ? '<span class="chip stage-during">غياب</span>' : '') + (d.late ?'<span class="chip stage-during">تأخير ' + minsAr(d.late) + '</span>' : '') +
+          (d.leave ? '<span class="chip stage-before">إجازة ' + LEAVE_TYPES[d.leave] + '</span>' : d.holiday && !d.present ? '<span class="chip stage-before">إجازة رسمية</span>' : d.weekend && !d.present ? '<span class="muted">إجازة</span>' : d.absent ? '<span class="chip stage-during">غياب</span>' : '') + (d.late ?'<span class="chip stage-during">تأخير ' + minsAr(d.late) + '</span>' : '') +
           (d.missingOut ? '<span class="chip stage-during">ما سجّلش انصراف</span>' : '') + '</td></tr>';
       }).join('') + '</table></div></div>';
   }
@@ -202,7 +203,7 @@ function attToday() {
   es.forEach(function (e) { cnt[e.status]++; if (e.late) cnt.late++; });
   var h = '<div class="card no-print"><div class="row"><input type="date" class="grow" value="' + d.date + '" onchange="A.dayDate=this.value;attToday()">' +
     '<button class="btn ghost small" onclick="A.day=null;attToday()">تحديث</button></div>' +
-    (d.weekend ? '<div class="alert warn">' + d.dow + ' — يوم إجازة.</div>' : '') +
+    (d.holiday ? '<div class="alert warn">🌴 <span>إجازة رسمية</span>: <b class="nt">' + esc(d.holiday) + '</b></div>' : d.weekend ? '<div class="alert warn">' + d.dow + ' — يوم إجازة.</div>' : '') +
     '<div class="rep-stats"><div><b>' + cnt.in + '</b>في الموقع دلوقتي</div><div><b>' + cnt.out + '</b>انصرفوا</div><div><b>' + cnt.absent + '</b>ما حضروش</div><div><b>' + cnt.late + '</b>متأخرين</div></div>' +
     (cnt.leave ? '<div class="muted">في إجازة النهارده: ' + cnt.leave + '</div>' : '') + '</div>';
   if (!es.length) h += '<div class="empty">مفيش موظفين لسه — ضيفهم من «إدارة ملفات الموظفين».</div>';
@@ -324,6 +325,7 @@ function attReportHtml(r) {
         e.days.map(function (d) {
           var note = [];
           if (d.leave) note.push('إجازة ' + LEAVE_TYPES[d.leave]);
+          else if (d.holiday) note.push(d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية');
           else if (d.weekend) note.push(d.present ? 'اشتغل في إجازة' : 'إجازة');
           if (d.absent) note.push('غياب');
           if (d.late) note.push('تأخير ' + minsAr(d.late));
@@ -351,7 +353,7 @@ function attXlsx(r) {
     sum.push([e.name, e.email, u.departments.map(deptName).join('، '), u.projects.map(function (p) { return p.name; }).join('، '), e.workDays, e.present, e.absent, e.lateDays, e.lateMins, e.earlyMins, hrs(e.mins), e.missingOut || 0, e.extraDays || 0, e.leaveDays || 0, attLeaveSum(e).replace('—', '')]);
     e.days.forEach(function (d) {
       det.push([e.name, d.date, d.dow, d.firstIn || '', d.lastOut || '', hrs(d.mins || 0), d.late || 0, d.early || 0, d.sites.join(' / '),
-        [d.leave ? 'إجازة ' + LEAVE_TYPES[d.leave] : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : ''].filter(Boolean).join(' · ')]);
+        [d.leave ? 'إجازة ' + LEAVE_TYPES[d.leave] : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : ''].filter(Boolean).join(' · ')]);
     });
   });
   return xlsxBlob([{ name: 'الملخص', rows: sum, heads: [0, 3], widths: [26, 30, 24, 28, 11, 9, 9, 11, 15, 18, 10, 16, 15, 11, 26] }, { name: 'التفاصيل', rows: det, heads: [0], widths: [26, 12, 11, 9, 9, 10, 14, 18, 30, 24] }]);
@@ -743,7 +745,7 @@ var AttMock = {
       owner: 'owner@example.com',
       sites: function () { return d.sites.slice(); },
       employees: function () { return d.employees.slice(); },
-      settings: function () { return Object.assign({}, d.settings); },
+      settings: function () { return Object.assign({}, d.settings, { holidays: (SBMock.db().posts || []).filter(function (x) { return !x.deleted && x.holiday_from; }).map(function (x) { return { from: x.holiday_from, to: x.holiday_to, title: x.title }; }) }); },
       recs: function (from, to) { return d.log.filter(function (r) { return r.date >= from && r.date <= to; }); },
       today: function (email, date) { return d.log.filter(function (r) { return r.date === date && r.email === email; }); },
       append: function (r) { d.log.push(r); },

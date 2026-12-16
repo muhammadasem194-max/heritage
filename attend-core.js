@@ -18,6 +18,7 @@ function attSettings(s) {
   s = s || {}; var o = {};
   Object.keys(ATT_DEFAULTS).forEach(function (k) { o[k] = s[k] == null || s[k] === '' ? ATT_DEFAULTS[k] : s[k]; });
   o.grace = +o.grace || 0; o.maxAcc = +o.maxAcc || ATT_DEFAULTS.maxAcc; o.weekend = String(o.weekend);
+  o.holidays = Array.isArray(s.holidays) ? s.holidays : []; // [{from, to, title}] من منشورات الشركة
   o.annualDays = +o.annualDays >= 0 ? +o.annualDays : ATT_DEFAULTS.annualDays; o.casualMax = +o.casualMax >= 0 ? +o.casualMax : ATT_DEFAULTS.casualMax;
   return o;
 }
@@ -25,10 +26,15 @@ function attSettings(s) {
 // ================= الإجازات =================
 function attDateAdd(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 function attValidDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !isNaN(new Date(d + 'T00:00:00Z')); }
-/** أيام العمل في فترة (من غير أيام الإجازة الأسبوعية). */
+/** اسم الإجازة الرسمية في اليوم ده، أو ''. */
+function attHoliday(settings, date) {
+  var h = (settings && settings.holidays || []).filter(function (x) { return x.from <= date && x.to >= date; })[0];
+  return h ? h.title || 'إجازة رسمية' : '';
+}
+/** أيام العمل في فترة (من غير أيام الإجازة الأسبوعية والرسمية). */
 function attWorkDays(from, to, settings) {
-  var wk = attWeekend(attSettings(settings)), out = [], d = from, guard = 0;
-  while (d <= to && guard++ < 400) { if (wk.indexOf(attDow(d)) < 0) out.push(d); d = attDateAdd(d, 1); }
+  var st = attSettings(settings), wk = attWeekend(st), out = [], d = from, guard = 0;
+  while (d <= to && guard++ < 400) { if (wk.indexOf(attDow(d)) < 0 && !attHoliday(st, d)) out.push(d); d = attDateAdd(d, 1); }
   return out;
 }
 /** {email: {date: type}} للإجازات اللي اتوافق عليها. */
@@ -48,6 +54,8 @@ function attLeaveBalance(emp, leaves, settings, year) {
     if (!emp || l.email !== emp.email || String(l.from).slice(0, 4) !== String(year)) return;
     if (l.status !== 'approved' && l.status !== 'pending') return;
     var n = +l.days || 0;
+    // يوم من الإجازة طلع إجازة رسمية بعد الطلب: ما يتخصمش من الرصيد
+    if (st.holidays.some(function (h) { return h.from <= l.to && h.to >= l.from; })) n = Math.min(n, attWorkDays(l.from, l.to, st).length);
     if (l.type === 'annual' || l.type === 'casual') {
       if (l.status === 'approved') b.used += n; else b.pending += n;
       if (l.type === 'casual') b.casualUsed += n;
@@ -66,7 +74,7 @@ function attCheckLeave(o) {
   if (attWorkDays(l.from, l.to, st).length > 90 || l.from < attDateAdd(l.to, -120)) throw new Error('الفترة طويلة جدًا — قسّمها على كذا طلب');
   if (!o.byAdmin && l.from < attDateAdd(o.now.date, -30)) throw new Error('ما ينفعش تطلب إجازة لتاريخ فات عليه أكتر من 30 يوم — كلّم الإدارة.');
   var days = attWorkDays(l.from, l.to, st).length;
-  if (!days) throw new Error('الفترة دي كلها أيام إجازة أسبوعية.');
+  if (!days) throw new Error('الفترة دي كلها إجازات أسبوعية أو رسمية.');
   var clash = (o.leaves || []).filter(function (x) {
     return x.email === emp.email && (x.status === 'pending' || x.status === 'approved') && x.from <= l.to && x.to >= l.from;
   })[0];
@@ -199,9 +207,9 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
     var o = { email: e.email, name: e.name, workDays: 0, present: 0, absent: 0, lateDays: 0, lateMins: 0, earlyMins: 0, mins: 0, missingOut: 0, extraDays: 0, leaveDays: 0, leaves: {}, days: [] };
     var myLeave = lm[e.email] || {};
     days.forEach(function (d) {
-      var weekend = wk.indexOf(attDow(d)) >= 0, before = e.since && d < e.since;
+      var hol = attHoliday(st, d), weekend = wk.indexOf(attDow(d)) >= 0 || !!hol, before = e.since && d < e.since;
       var s = attDaySummary(byDay[d] || [], st, d, d < today);
-      s.weekend = weekend; s.dow = ATT_DOW[attDow(d)];
+      s.weekend = weekend; s.holiday = hol; s.dow = ATT_DOW[attDow(d)];
       if (myLeave[d]) { s.leave = myLeave[d]; o.leaveDays++; o.leaves[myLeave[d]] = (o.leaves[myLeave[d]] || 0) + 1; }
       if (!weekend && !before) o.workDays++;
       if (s.present) {
@@ -547,11 +555,11 @@ function attPublicRec(r) {
 
 /** حالة كل موظف في يوم معين (للوحة «النهارده»). */
 function attDayBoard(records, employees, settings, date, leaves) {
-  var st = attSettings(settings), weekend = attWeekend(st).indexOf(attDow(date)) >= 0, lm = attLeaveMap(leaves, st);
+  var st = attSettings(settings), hol = attHoliday(st, date), weekend = attWeekend(st).indexOf(attDow(date)) >= 0 || !!hol, lm = attLeaveMap(leaves, st);
   var byEmp = {};
   records.forEach(function (r) { if (r.date === date) (byEmp[r.email] = byEmp[r.email] || []).push(r); });
   return {
-    date: date, weekend: weekend, dow: ATT_DOW[attDow(date)], settings: st,
+    date: date, weekend: weekend, holiday: hol, dow: ATT_DOW[attDow(date)], settings: st,
     employees: employees.filter(function (e) { return e.active !== false; }).map(function (e) {
       var s = attDaySummary(byEmp[e.email] || [], st, date, false);
       s.email = e.email; s.name = e.name;
