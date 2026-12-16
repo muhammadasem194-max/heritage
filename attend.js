@@ -65,7 +65,7 @@ function attGetPos() {
 }
 
 // ================= الحالة =================
-var A = { me: null, admin: null, day: null, dayDate: '', rep: null, repFrom: '', repTo: '', repDetail: false, empQ: '', edit: null, bulk: false, pos: null, open: {} };
+var A = { me: null, admin: null, day: null, dayDate: '', rep: null, repFrom: '', repTo: '', repDetail: false, empF: { q: '', dept: '', proj: '' }, edit: null, bulk: false, pos: null, open: {} };
 function openAtt() { S.view = 'att'; A.me = null; render(); }
 /** طلب واحد بس لنفس البيانات: لو فيه طلب لسه ماشي، الشاشات كلها بتستنى نفسه (السيرفر بيمشّي الطلبات ورا بعض). */
 var ATT_WAIT = {};
@@ -90,9 +90,11 @@ function minsAr(m) { m = Math.round(m || 0); if (!m) return '—'; var h = Math.
 // ================= الشاشة =================
 /** شاشات الحضور جوه الموارد البشرية (للمديرين). «الحضور والانصراف» في الرئيسية بيسجّل حضور الموظف نفسه بس. */
 var HR_VIEWS = {
-  hrday: { ic: '📍', title: 'حضور النهارده', fn: function () { attToday(); } },
-  hremps: { ic: '🗂', title: 'إدارة ملفات الموظفين', fn: function () { attEmps(); } },
-  hrrep: { ic: '📊', title: 'التقارير', fn: function () { attReport(); } },
+  hrday: { ic: '📍', title: 'كشفات الحضور والانصراف', fn: function () { attToday(); } },
+  hrsheet: { ic: '📄', title: 'كشفات الحضور والانصراف', sub: true, fn: function () { attSheets(); } }, // تبويب جوه hrday
+  hrpay: { ic: '💰', title: 'كشفات الحضور والانصراف', sub: true, fn: function () { attPay(); } }, // payroll.js
+  hremps: { ic: '🗂', title: 'إدارة ملفات الموظفين والعمالة', fn: function () { attEmps(); } },
+  hrrep: { ic: '📊', title: 'التقارير', fn: function () { hrReports(); } },
   hrsites: { ic: '🏗', title: 'مواقع الشركة', fn: function () { attSites(); } },
   hrset: { ic: '⚙️', title: 'الإعدادات', fn: function () { attSettingsTab(); } }
 };
@@ -122,7 +124,7 @@ function attMe() {
     $('attBody').innerHTML = h; return;
   }
   if (!me.employee) {
-    h += '<div class="alert warn">إيميلك مش متسجل كموظف في نظام الحضور. ابعت الإيميل ده للإدارة علشان تضيفك.' + (me.role === 'admin' ? '<br>(إنت مدير: لو عايز تسجّل حضورك إنت كمان، ضيف نفسك من «إدارة ملفات الموظفين».)' : '') + '</div></div>';
+    h += '<div class="alert warn">إيميلك مش متسجل كموظف في نظام الحضور. ابعت الإيميل ده للإدارة علشان تضيفك.' + (me.role === 'admin' ? '<br>(إنت مدير: لو عايز تسجّل حضورك إنت كمان، ضيف نفسك من «إدارة ملفات الموظفين والعمالة».)' : '') + '</div></div>';
     $('attBody').innerHTML = h; return;
   }
   h += '<div class="att-status ' + (isIn ? 'in' : '') + '">' + (isIn
@@ -201,12 +203,12 @@ function attToday() {
   }
   var es = d.employees, cnt = { in: 0, out: 0, absent: 0, leave: 0, late: 0 };
   es.forEach(function (e) { cnt[e.status]++; if (e.late) cnt.late++; });
-  var h = '<div class="card no-print"><div class="row"><input type="date" class="grow" value="' + d.date + '" onchange="A.dayDate=this.value;attToday()">' +
+  var h = hrTabs() + '<div class="card no-print"><div class="row"><input type="date" class="grow" value="' + d.date + '" onchange="A.dayDate=this.value;attToday()">' +
     '<button class="btn ghost small" onclick="A.day=null;attToday()">تحديث</button></div>' +
     (d.holiday ? '<div class="alert warn">🌴 <span>إجازة رسمية</span>: <b class="nt">' + esc(d.holiday) + '</b></div>' : d.weekend ? '<div class="alert warn">' + d.dow + ' — يوم إجازة.</div>' : '') +
     '<div class="rep-stats"><div><b>' + cnt.in + '</b>في الموقع دلوقتي</div><div><b>' + cnt.out + '</b>انصرفوا</div><div><b>' + cnt.absent + '</b>ما حضروش</div><div><b>' + cnt.late + '</b>متأخرين</div></div>' +
     (cnt.leave ? '<div class="muted">في إجازة النهارده: ' + cnt.leave + '</div>' : '') + '</div>';
-  if (!es.length) h += '<div class="empty">مفيش موظفين لسه — ضيفهم من «إدارة ملفات الموظفين».</div>';
+  if (!es.length) h += '<div class="empty">مفيش موظفين لسه — ضيفهم من «إدارة ملفات الموظفين والعمالة».</div>';
   // كل موقع ومين فيه، وبعدهم اللي ما حضرش واللي في إجازة
   var names = A.admin.sites.filter(function (s) { return s.active !== false; }).map(function (s) { return s.name; });
   es.forEach(function (e) { if ((e.status === 'in' || e.status === 'out') && names.indexOf(e.site) < 0) names.push(e.site); });
@@ -275,13 +277,16 @@ function nameHit(q, name, email) { var k = attNameKey(q); return !k || attNameKe
 
 // ---------- التقارير ----------
 function fmtD(d) { var p = d.split('-'); return +p[2] + '/' + +p[1] + '/' + p[0]; }
-function attReport() {
+/** اختيار الفترة، مشترك بين كل التقارير. */
+function attRangeHtml() {
   var t = A.me.now.date;
   if (!A.repFrom) { A.repFrom = t.slice(0, 8) + '01'; A.repTo = t; }
-  var h = '<div class="card no-print"><h3>تقرير الحضور والانصراف</h3>' +
-    '<div class="row"><div class="grow"><label>من يوم</label><input id="rp_from" type="date" max="' + t + '" value="' + A.repFrom + '" onchange="A.repFrom=this.value;A.rep=null;attRR()"></div>' +
+  return '<div class="row"><div class="grow"><label>من يوم</label><input id="rp_from" type="date" max="' + t + '" value="' + A.repFrom + '" onchange="A.repFrom=this.value;A.rep=null;attRR()"></div>' +
     '<div class="grow"><label>إلى يوم</label><input id="rp_to" type="date" value="' + A.repTo + '" onchange="A.repTo=this.value;A.rep=null;attRR()"></div></div>' +
-    '<div style="margin-top:6px">' + [['month', 'الشهر ده'], ['last', 'الشهر اللي فات'], ['week', 'آخر 7 أيام']].map(function (x) { return '<button class="chip tog" onclick="attRepPick(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>' +
+    '<div style="margin-top:6px">' + [['month', 'الشهر ده'], ['last', 'الشهر اللي فات'], ['week', 'آخر 7 أيام']].map(function (x) { return '<button class="chip tog" onclick="attRepPick(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>';
+}
+function attReport() {
+  var h = '<div class="card no-print"><h3>تقرير الحضور والانصراف</h3>' + attRangeHtml() +
     '<button class="btn block big" style="margin:12px 0 8px" onclick="attDownload()">⬇ تحميل التقرير (Excel)</button>' +
     '<div class="row"><button class="btn secondary grow" onclick="attBuildReport()">عرض التقرير</button>' + (A.rep ? '<button class="btn ghost grow" onclick="window.print()">🖨 طباعة / PDF</button>' : '') + '</div>' +
     '<label class="row" style="margin-top:8px"><input type="checkbox" style="width:auto" ' + (A.repDetail ? 'checked' : '') + ' onchange="A.repDetail=this.checked;attRR()"> اعرض تفاصيل كل يوم على الشاشة (ملف Excel فيه التفاصيل دايمًا)</label>' +
@@ -420,7 +425,7 @@ function attLoadMeQuiet() { ATT.call('me').then(function (me) { A.me = me; }).ca
 
 // ---------- الموظفين ----------
 function attEmps() {
-  var ad = A.admin, h = '';
+  var ad = A.admin, h = hrTabs();
   if (A.edit && A.edit.kind === 'acc') { // حساب مش في قايمة الحضور (معفي من البصمة مثلًا)
     h += '<div class="card"><div class="row"><h3 class="grow nt" style="margin:0">' + esc(A.edit.v.name) + '</h3><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>';
   } else if (A.edit && A.edit.kind === 'emp') {
@@ -432,6 +437,8 @@ function attEmps() {
       '<label style="margin-top:8px;display:block">الصلاحية في نظام الحضور</label><select id="ae_role"><option value="employee">موظف — يسجّل حضوره بس</option><option value="admin"' + (e.role === 'admin' ? ' selected' : '') + '>مدير — يشوف الكل ويعدّل</option></select>' +
       '<label style="margin-top:8px;display:block">رصيد الإجازة السنوي (أيام)</label><input id="ae_annual" type="number" inputmode="numeric" value="' + (e.annual === '' || e.annual == null ? '' : e.annual) + '" placeholder="الافتراضي: ' + ad.settings.annualDays + '">' +
       '<div class="muted">سيبه فاضي علشان ياخد الرصيد الافتراضي من الإعدادات.</div>' +
+      '<label style="margin-top:8px;display:block">عدد ساعات العمل في اليوم</label><input id="ae_hours" inputmode="decimal" value="' + esc(e.hours || '') + '" placeholder="مواعيد الشركة: ' + attDayMins(null, ad.settings) / 60 + '">' +
+      '<div class="muted">سيبه فاضي لو الموظف على مواعيد الشركة. اكتب رقم بس للحالات الاستثنائية، زي 8.</div>' +
       '<label class="row" style="margin-top:8px"><input id="ae_act" type="checkbox" style="width:auto" ' + (e.active !== false ? 'checked' : '') + '> شغال (لو اتشال، ما يقدرش يسجّل)</label>' +
       '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveEmp()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
   } else if (A.bulk) {
@@ -441,11 +448,11 @@ function attEmps() {
   } else {
     h += '<div class="row" style="margin-bottom:12px"><button class="btn grow" onclick="A.edit={kind:\'emp\',v:{}};attRR()">+ موظف</button><button class="btn secondary" onclick="A.bulk=true;attRR()">+ كذا موظف</button></div>';
   }
-  h += '<input data-q type="search" placeholder="🔍 ابحث باسم الموظف" aria-label="ابحث باسم الموظف" value="' + esc(A.empQ) + '" oninput="A.empQ=this.value;attEmpList()" style="margin-bottom:10px"><div id="empList"></div>';
+  h += '<div class="card" id="empFlt">' + fltHtml(A.empF, 'A.empF', 'attEmpList()') + '</div><div id="empList"></div>';
   $('attBody').innerHTML = h;
   attEmpList();
   attPnl();
-  if (!STAFF.list) staffLoad().then(function () { if ($('empList')) { attEmpList(); if (!canPanel()) attPnl(); } });
+  if (!STAFF.list) staffLoad().then(function () { if ($('empList')) { var typing = $('empFlt').contains(document.activeElement); $('empFlt').innerHTML = fltHtml(A.empF, 'A.empF', 'attEmpList()'); if (typing) { var q = $('empFlt').querySelector('input'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } attEmpList(); if (!canPanel()) attPnl(); } });
 }
 function attPnl() {
   var el = $('empPnl'), e = A.edit; if (!el) return;
@@ -457,16 +464,16 @@ function attPnl() {
 function attEmpList() {
   var all = A.admin.employees, have = {}, h = '';
   all.forEach(function (e) { have[e.email] = 1; });
-  var l = all.filter(function (e) { return nameHit(A.empQ, e.name, e.email); }).sort(function (a, b) { return (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name, 'ar'); });
+  var l = all.filter(function (e) { return fltHit(A.empF, e.email, e.name); }).sort(function (a, b) { return (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name, 'ar'); });
   h += '<h3 class="section-head">الموظفين (' + l.length + ')</h3>';
-  if (!l.length) h += '<div class="empty">' + (all.length ? 'مفيش موظف بالاسم ده.' : 'لسه مفيش موظفين.') + '</div>';
+  if (!l.length) h += '<div class="empty">' + (all.length ? 'مفيش موظف بالبحث ده.' : 'لسه مفيش موظفين.') + '</div>';
   l.forEach(function (e) {
     h += '<div class="list-item" onclick="attEditEmp(\'' + esc(e.email) + '\')"' + (e.active === false ? ' style="opacity:.55"' : '') + '><div class="grow"><b>' + esc(e.name) + '</b>' +
       '<div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div>' + staffLine(e.email) + '</div>' +
-      (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + '</div>';
+      (e.hours ? '<span class="chip">' + e.hours + ' ساعات</span>' : '') + (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + '</div>';
   });
   // حسابات موجودة بس مش في قايمة الحضور، وليه
-  var out = (STAFF.list || []).filter(function (u) { return !have[String(u.email).toLowerCase()] && nameHit(A.empQ, u.full_name, u.email); });
+  var out = (STAFF.list || []).filter(function (u) { return !have[String(u.email).toLowerCase()] && fltHit(A.empF, u.email, u.full_name); });
   if (out.length) {
     h += '<h3 class="section-head">حسابات مش في قايمة الحضور (' + out.length + ')</h3><div class="muted" style="margin:0 4px 8px">الحساب بيدخل القايمة لوحده أول ما يتفعّل.' +
       (canAccounts() ? ' <a href="#" onclick="go(\'accounts\');return false">فتح الحسابات والصلاحيات</a>' : '') + '</div>';
@@ -483,9 +490,9 @@ function attEditEmp(email) {
 }
 function attEditAcc(email) { var u = staffOf(email); A.edit = { kind: 'acc', v: { email: u.email, name: u.full_name || u.email } }; attRR(); window.scrollTo(0, 0); }
 function attSaveEmp() {
-  var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim() };
+  var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim(), hours: normDigits($('ae_hours').value).replace(/[,٫]/, '.').trim() };
   busy('بحفظ الموظف…');
-  ATT.call('saveEmployee', { employee: e }).then(function (list) { A.admin.employees = list; A.edit = null; A.day = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
+  ATT.call('saveEmployee', { employee: e }).then(function (list) { A.admin.employees = list; A.edit = null; A.day = null; SH.data = null; A.rep = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
 }
 function attBulkSave() {
   var lines = $('ae_bulk').value.split(/\n/).map(function (l) { return l.trim(); }).filter(Boolean), items = [], bad = [];
@@ -527,7 +534,7 @@ function attSettingsTab() {
     '<h3 style="margin-top:16px">الإجازات</h3>' +
     '<div class="row"><div class="grow"><label>الرصيد السنوي الافتراضي (أيام)</label><input id="at_annual" type="number" inputmode="numeric" value="' + st.annualDays + '"></div>' +
     '<div class="grow"><label>أقصى عارضة في السنة</label><input id="at_casual" type="number" inputmode="numeric" value="' + st.casualMax + '"></div></div>' +
-    '<div class="muted">الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من «إدارة ملفات الموظفين».</div>' +
+    '<div class="muted">الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من «إدارة ملفات الموظفين والعمالة».</div>' +
     '<button class="btn block" style="margin-top:12px" onclick="attSaveSettings()">حفظ الإعدادات</button></div>';
   $('attBody').innerHTML = h;
 }
@@ -536,7 +543,7 @@ function attSaveSettings() {
     annualDays: normDigits($('at_annual').value), casualMax: normDigits($('at_casual').value),
     weekend: Array.prototype.map.call(document.querySelectorAll('.at_wk:checked'), function (c) { return c.value; }).join(',') };
   busy('بحفظ…');
-  ATT.call('saveSettings', { settings: o }).then(function (st) { A.admin.settings = st; A.day = null; A.rep = null; done(); toast('✔ اتحفظت الإعدادات'); attLoadMeQuiet(); attRR(); }).catch(fail);
+  ATT.call('saveSettings', { settings: o }).then(function (st) { A.admin.settings = st; A.day = null; A.rep = null; SH.data = null; done(); toast('✔ اتحفظت الإعدادات'); attLoadMeQuiet(); attRR(); }).catch(fail);
 }
 
 // ================= الإجازات =================
@@ -719,7 +726,7 @@ function lvBalList() {
         b.casualUsed + '/' + b.casualMax + '</td><td>' + (b.sick || '—') + '</td><td>' + (b.unpaid || '—') + '</td></tr>';
     }).join('') + '</table></div>' +
     (l.length ? '' : '<div class="muted">' + (d.balances.length ? 'مفيش موظف بالبحث ده.' : 'مفيش موظفين.') + '</div>') +
-    (A.me.role === 'admin' ? '<div class="muted" style="margin-top:8px">تغيير رصيد موظف: من «إدارة ملفات الموظفين» اضغط على اسمه.</div>' : '') + '</div>';
+    (A.me.role === 'admin' ? '<div class="muted" style="margin-top:8px">تغيير رصيد موظف: من «إدارة ملفات الموظفين والعمالة» اضغط على اسمه.</div>' : '') + '</div>';
 }
 
 // ================= نسخة تجريبية (?mock=1) =================

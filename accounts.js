@@ -188,7 +188,10 @@ function accUserCard(u, pending) {
   if (pending) {
     h += '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="accDo(\'approve_user\',{target:\'' + u.id + '\',approve:true},\'✔ الحساب اتفعّل\')">✔ موافقة</button>' +
       '<button class="btn ghost grow" onclick="if(confirm(\'ترفض حساب ' + esc(u.full_name).replace(/'/g, '') + '؟\'))accDo(\'approve_user\',{target:\'' + u.id + '\',approve:false},\'اترفض\')">✕ رفض</button></div>';
-  } else if (u.status !== 'unverified') {
+    h += accDelBtn(u);
+  } else if (u.status === 'unverified') h += accDelBtn(u);
+  else {
+    if (u.status === 'rejected') h += accDelBtn(u);
     h += '<div class="row" style="margin-top:8px">' +
       (u.status === 'active' && !me ? '<button class="btn ghost small" onclick="if(confirm(\'توقف حساب ' + esc(u.full_name).replace(/'/g, '') + '؟ مش هيقدر يدخل الآب.\'))accDo(\'set_user_active\',{target:\'' + u.id + '\',active:false},\'اتوقف\')">⏸ إيقاف</button>' : '') +
       (u.status === 'suspended' || u.status === 'rejected' ? '<button class="btn small" onclick="accDo(\'set_user_active\',{target:\'' + u.id + '\',active:true},\'✔ اتفعّل\')">▶ تفعيل</button>' : '') +
@@ -197,6 +200,13 @@ function accUserCard(u, pending) {
     if (open && canPanel()) h += pnlHtml(u.email) + (isSuper() ? accSuperBox(u, me) : '');
   }
   return h + '</div>';
+}
+/** مسح طلب تسجيل اتعمل بالغلط (delete_signup في phase10_delete_signup.sql): للـ Super Admin، ولحساب عمره ما اتفعّل بس. */
+function accDelBtn(u) { return isSuper() && !u.is_super_admin ? '<button class="btn ghost block small" style="margin-top:8px;color:var(--err)" onclick="accDel(\'' + u.id + '\')">🗑 <span>مسح الطلب</span></button>' : ''; }
+function accDel(id) {
+  var u = pnlFind(ACC.users, 'id', id); if (!u) return;
+  askBox({ icon: 'trash', title: 'مسح طلب التسجيل؟', text: u.full_name + ' (' + u.email + '). الطلب هيتمسح نهائي ومش هيرجع، وصاحبه يقدر يسجّل من جديد بنفس الإيميل.', warn: true, ok: 'مسح الطلب', cancel: 'إلغاء' })
+    .then(function (yes) { if (yes) accDo('delete_signup', { target: id }, '✔ الطلب اتمسح'); });
 }
 function accSuperBox(u, me) {
   return '<div class="acc-box"><b>صلاحيات خاصة</b>' +
@@ -235,7 +245,7 @@ function pnlFind(l, k, v) { return (l || []).filter(function (x) { return String
 function pnlSec(id) { return pnlFind(SEC.people, 'id', id); }
 function pnlProjChip(p) { return '<span class="chip' + (p.role === 'manager' ? ' sel' : '') + '">🏗 <span class="nt">' + esc(p.name) + '</span>' + (p.role === 'manager' ? ' — <span>مدير المشروع</span>' : '') + '</span>'; }
 // ترتيب الإدارات والأقسام في القوايم
-var DEPT_TREE = [['engineering', ['eng_heritage', 'eng_arch']], ['projects', ['restoration', 'siteeng', 'techoffice']], ['finance', []], ['hr', []]];
+var DEPT_TREE = [['engineering', ['eng_heritage', 'eng_arch']], ['projects', ['restoration', 'siteeng', 'techoffice']], ['finance', []], ['procurement', []], ['hr', []]];
 function deptParent(id) { var g = DEPT_TREE.filter(function (x) { return x[1].indexOf(id) >= 0; })[0]; return g ? g[0] : ''; }
 /** خيارات القايمة: كل إدارة وتحتها أقسامها. ok(id) = يظهر؟ */
 function deptOptions(ok, cur) {

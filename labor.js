@@ -55,7 +55,7 @@ function laborTaskHtml() {
     return '<button class="task" onclick="openLabor(\'' + esc(p.id) + '\')"><span class="dept-ic">' + ic('helmet') + '</span><span class="grow"><b>مهمة النهارده: سجّل العمالة</b><span class="nt">' + esc(p.name) + '</span></span><span>←</span></button>';
   }).join('');
 }
-function openLabor(pid) { if (!laborLeave()) return; LB = laborNew(pid); S.from = S.view === 'hr' || S.view === 'home' || S.view === 'teams' ? S.view : S.from; S.view = 'labor'; render(); }
+function openLabor(pid) { if (!laborLeave()) return; LB = laborNew(pid); S.from = HR_VIEWS[S.view] ? 'hr' : S.view === 'hr' || S.view === 'home' || S.view === 'teams' ? S.view : S.from; S.view = 'labor'; render(); }
 function laborLeave() { if (!LB.dirty) return true; if (!confirm('فيه أسماء لسه ما اتحفظتش. تسيبها؟')) return false; LB.dirty = false; return true; }
 /** السيرفر بيرجّع المشروعات اللي اتعيّن عليها حد بس. مدير القطاع والـ Super Admin بنكمّلهم بباقي المشروعات، واللي من غير مدير في الآخر. */
 function laborLoadProjects() {
@@ -77,9 +77,9 @@ function renderLabor() {
     return laborLoadProjects().then(function (l) { LB.projects = l; done(); if (S.view === 'labor') renderLabor(); }).catch(fail);
   }
   var ps = laborProjects();
-  if (!ps.length) { $('app').innerHTML = '<div class="empty">لسه مفيش مشروعات ليها مدير مشروع. حدّد مدير لكل مشروع من «التعيين على المشروعات».</div>'; return; }
+  if (!ps.length) { $('app').innerHTML = hrTabs() + '<div class="empty">لسه مفيش مشروعات ليها مدير مشروع. حدّد مدير لكل مشروع من «التعيين على المشروعات».</div>'; return; }
   if (!ps.some(function (p) { return p.id === LB.pid; })) LB.pid = (ps.filter(function (p) { return laborRuns(p.id); })[0] || ps[0]).id;
-  var h = '<div class="card"><label style="margin-top:0">المشروع</label><select class="nt" aria-label="المشروع" onchange="if(laborLeave()){LB.pid=this.value;LB.data=null;LB.rep=null;LB.leadOpen=false}renderLabor()">' + ps.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === LB.pid ? ' selected' : '') + '>' + esc(p.name) + (p.noMgr ? ' — لسه من غير مدير' : '') + '</option>'; }).join('') + '</select>' +
+  var h = hrTabs() + '<div class="card"><label style="margin-top:0">المشروع</label><select class="nt" aria-label="المشروع" onchange="if(laborLeave()){LB.pid=this.value;LB.data=null;LB.rep=null;LB.leadOpen=false}renderLabor()">' + ps.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === LB.pid ? ' selected' : '') + '>' + esc(p.name) + (p.noMgr ? ' — لسه من غير مدير' : '') + '</option>'; }).join('') + '</select>' +
     (ps.some(function (p) { return p.id === LB.pid && p.noMgr; }) ? '<div class="alert warn"><span>المشروع ده لسه مالوش مدير.</span> <span>مدير المشروع هو اللي بيسجّل العمالة.</span> <button class="btn small" onclick="if(laborLeave())go(\'assign\')">تحديد المدير</button></div>' : '') + '</div>' +
     '<div class="tabs">' + [['day', 'عمالة اليوم'], ['month', 'كشف الشهر']].map(function (t) { return '<button class="' + (LB.tab === t[0] ? 'on' : '') + '" onclick="LB.tab=\'' + t[0] + '\';renderLabor()">' + t[1] + '</button>'; }).join('') + '</div><div id="lbBody"></div>';
   $('app').innerHTML = h;
@@ -92,7 +92,7 @@ function laborDay() {
     var pid = LB.pid, day = LB.day;
     return SB.rpc('labor_day', { p_project: pid, p_day: day }).then(function (d) {
       done(); if (S.view !== 'labor' || LB.pid !== pid || LB.day !== day) return;
-      LB.data = d; LB.list = (d.workers || []).map(function (w) { return { n: w.n, j: w.j || '', c: w.c || '', d: w.d !== false, s: !!w.s }; }); // القديم من غير d و s = يوم كامل
+      LB.data = d; LB.list = (d.workers || []).map(function (w) { return { n: w.n, j: w.j || '', c: w.c || '', d: w.d !== false && !w.h, h: !!w.h, s: !!w.s }; }); // القديم من غير d و s = يوم كامل
       LB.sel = {}; LB.note = d.note || ''; LB.dirty = false; renderLabor();
     }).catch(fail);
   }
@@ -111,12 +111,12 @@ function laborDay() {
     h += '</div><div class="card"><h2>الموجودين في الموقع (' + LB.list.length + ')</h2>' + laborTotals() +
       (LB.list.map(function (w, i) {
         return '<div class="lb-w"><span class="muted">' + (i + 1) + '</span><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + workerSub(w) + '</div><button class="lb-x" aria-label="حذف" onclick="LB.list.splice(' + i + ',1);LB.dirty=true;laborRR()">✕</button>' +
-          '<div class="lb-sh">' + [['d', 'يوم كامل'], ['s', 'سهرة']].map(function (k) { return '<button class="' + (w[k[0]] ? 'on' : '') + '" aria-pressed="' + w[k[0]] + '" onclick="laborShift(' + i + ',\'' + k[0] + '\')">' + (w[k[0]] ? '✓ ' : '') + '<span>' + k[1] + '</span></button>'; }).join('') + '</div></div>';
+          '<div class="lb-sh">' + [['d', 'يوم كامل'], ['h', 'نص يوم'], ['s', 'سهرة']].map(function (k) { return '<button class="' + (w[k[0]] ? 'on' : '') + '" aria-pressed="' + w[k[0]] + '" onclick="laborShift(' + i + ',\'' + k[0] + '\')">' + (w[k[0]] ? '✓ ' : '') + '<span>' + k[1] + '</span></button>'; }).join('') + '</div></div>';
       }).join('') || '<div class="muted">لسه مفيش أسماء.</div>') +
       '<label>ملاحظات (اختياري)</label><textarea data-q maxlength="500" oninput="LB.note=this.value;LB.dirty=true">' + esc(LB.note) + '</textarea>' +
       '<button class="btn block" style="margin-top:10px" onclick="laborSave()">✔ <span id="lbSave">' + (LB.list.length ? 'حفظ العمالة' : 'مفيش عمالة في اليوم ده') + '</span></button></div>';
   } else {
-    h += '<div class="card"><h2>الموجودين في الموقع (' + LB.list.length + ')</h2>' + laborTotals() + (LB.list.map(function (w, i) { return '<div class="lb-w"><span class="muted">' + (i + 1) + '</span><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + workerSub(w) + '</div><div>' + (w.d ? '<span class="chip">يوم كامل</span>' : '') + (w.s ? '<span class="chip sel">سهرة</span>' : '') + '</div></div>'; }).join('') || '<div class="muted">' + (d.saved ? 'اتسجّل إن مفيش عمالة.' : 'مفيش أسماء متسجلة.') + '</div>') +
+    h += '<div class="card"><h2>الموجودين في الموقع (' + LB.list.length + ')</h2>' + laborTotals() + (LB.list.map(function (w, i) { return '<div class="lb-w"><span class="muted">' + (i + 1) + '</span><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + workerSub(w) + '</div><div>' + (w.d ? '<span class="chip">يوم كامل</span>' : '') + (w.h ? '<span class="chip">نص يوم</span>' : '') + (w.s ? '<span class="chip sel">سهرة</span>' : '') + '</div></div>'; }).join('') || '<div class="muted">' + (d.saved ? 'اتسجّل إن مفيش عمالة.' : 'مفيش أسماء متسجلة.') + '</div>') +
       (LB.note ? '<div class="muted" style="margin-top:8px">' + esc(LB.note) + '</div>' : '') + (run ? '<div class="muted" style="margin-top:8px">التسجيل والتعديل لآخر 7 أيام بس.</div>' : '') + '</div>';
   }
   $('lbBody').innerHTML = h;
@@ -126,7 +126,7 @@ function craftsList(id) { return '<datalist id="' + id + '">' + CRAFTS.map(funct
 function workerSub(w) { var t = [w.j, w.c].filter(Boolean).join(' · '); return t ? '<small class="nt">' + esc(t) + '</small>' : ''; }
 function laborTotals() {
   if (!LB.list.length) return '';
-  return '<div class="muted" style="margin-bottom:6px"><span>يوم كامل</span>: <b>' + LB.list.filter(function (w) { return w.d; }).length + '</b> · <span>سهرة</span>: <b>' + LB.list.filter(function (w) { return w.s; }).length + '</b></div>';
+  return '<div class="muted" style="margin-bottom:6px"><span>يوم كامل</span>: <b>' + LB.list.filter(function (w) { return w.d; }).length + '</b> · <span>نص يوم</span>: <b>' + LB.list.filter(function (w) { return w.h; }).length + '</b> · <span>سهرة</span>: <b>' + LB.list.filter(function (w) { return w.s; }).length + '</b></div>';
 }
 
 // ---------- مسؤول التسجيل: مدير المشروع بيكلّفه مرة واحدة، وبيفضل لحد ما يغيّره ----------
@@ -183,12 +183,13 @@ function laborAddPicked() { var n = laborTakePicked(); LB.q = ''; LB.pickOpen = 
 function laborSame(a, b) { return boqNorm(a.n) === boqNorm(b.n) && (!a.c || !b.c || a.c === b.c); }
 function laborHas(w) { return LB.list.some(function (x) { return laborSame(x, w); }); }
 function laborShift(i, k) {
-  var w = LB.list[i]; if (w[k] && !w[k === 'd' ? 's' : 'd']) return toast('لازم يوم كامل أو سهرة. لو العامل ما حضرش، احذفه بـ ✕', 3000);
-  w[k] = !w[k]; LB.dirty = true; laborRR();
+  var w = LB.list[i]; if (w[k] && (k === 's' ? !w.d && !w.h : !w.s)) return toast('لازم يوم كامل أو نص يوم أو سهرة. لو العامل ما حضرش، احذفه بـ ✕', 3000);
+  w[k] = !w[k]; if (w[k] && k !== 's') w[k === 'd' ? 'h' : 'd'] = false; // يوم كامل أو نص يوم، مش الاتنين
+  LB.dirty = true; laborRR();
 }
 function laborGo(n) { if (!laborLeave()) return; var d = addDays(LB.day, n); if (d > today()) return; LB.day = d; LB.data = null; renderLabor(); }
 function laborPut(n, j, c) {
-  var w = { n: String(n || '').replace(/\s+/g, ' ').trim(), j: String(j || '').trim(), c: String(c || ''), d: true, s: false }; if (!w.n) return false;
+  var w = { n: String(n || '').replace(/\s+/g, ' ').trim(), j: String(j || '').trim(), c: String(c || ''), d: true, h: false, s: false }; if (!w.n) return false;
   if (laborHas(w)) { toast('الاسم ده موجود في القايمة', 2500); return false; }
   LB.list.push(w); LB.dirty = true; return true;
 }
@@ -217,46 +218,65 @@ function laborMonth() {
   }
   var by = laborSum(LB.rep), sum = function (k) { return by.reduce(function (n, w) { return n + w[k]; }, 0); };
   $('lbBody').innerHTML = '<div class="card"><label style="margin-top:0">الشهر</label><input type="month" value="' + m + '" max="' + today().slice(0, 7) + '" onchange="LB.month=this.value||today().slice(0,7);LB.rep=null;renderLabor()">' +
-    '<div class="rep-stats"><div><b>' + LB.rep.length + '</b>يوم اتسجّل</div><div><b>' + by.length + '</b>عامل</div><div><b>' + sum('days') + '</b>يوم كامل</div><div><b>' + sum('nights') + '</b>سهرة</div></div>' +
+    '<div class="rep-stats"><div><b>' + LB.rep.length + '</b>يوم اتسجّل</div><div><b>' + by.length + '</b>عامل</div><div><b>' + sum('days') + '</b>يوم عمل</div><div><b>' + sum('nights') + '</b>سهرة</div></div>' +
     (LB.rep.length ? '<button class="btn block" onclick="laborXlsx()">⬇ <span>تحميل الكشف (Excel)</span></button>' : '') + '</div>' +
     (by.length ? '<div class="table-wrap"><table><tr><th>العامل</th><th>المهنة</th><th>عدد الأيام</th><th>عدد السهرات</th></tr>' + by.map(function (w) { return '<tr><td class="nt"><b>' + esc(w.n) + '</b>' + (w.c ? ' <small class="muted">' + esc(w.c) + '</small>' : '') + '</td><td>' + esc(w.j || '—') + '</td><td>' + w.days + '</td><td>' + w.nights + '</td></tr>'; }).join('') + '</table></div>' : '<div class="empty">مفيش عمالة متسجلة في الشهر ده.</div>') +
     LB.rep.slice().reverse().map(function (d) { return '<div class="list-item" style="margin-top:8px" onclick="if(laborLeave()){LB.tab=\'day\';LB.day=\'' + d.day + '\';LB.data=null;renderLabor()}"><b class="grow">' + fmtDate(d.day) + '</b><span class="chip">' + d.workers.length + ' عامل</span></div>'; }).join('');
 }
-/** تجميع الشهر. العمالة القديمة (من غير d و s) بتتحسب يوم كامل. */
+/** قيمة اليوم: كامل 1، ونص يوم 0.5. العمالة القديمة (من غير d و s) بتتحسب يوم كامل. */
+function laborVal(w) { return w.h ? 0.5 : w.d !== false ? 1 : 0; }
+/** تجميع الشهر. */
 function laborSum(rep) {
   var l = []; rep.forEach(function (d) { d.workers.forEach(function (w) {
     var x = l.filter(function (y) { return laborSame(y, w); })[0]; if (!x) l.push(x = { n: w.n, j: '', c: '', days: 0, nights: 0 });
-    if (w.d !== false) x.days++; if (w.s) x.nights++; if (w.j) x.j = w.j; if (w.c) x.c = w.c;
+    x.days += laborVal(w); if (w.s) x.nights++; if (w.j) x.j = w.j; if (w.c) x.c = w.c;
   }); });
   return l.sort(function (a, b) { return b.days - a.days || b.nights - a.nights || a.n.localeCompare(b.n, 'ar'); });
 }
 function laborXlsx() {
-  var p = laborProjects().filter(function (x) { return x.id === LB.pid; })[0] || {}, by = laborSum(LB.rep), det = [['التاريخ', 'العامل', 'الكود', 'المهنة', 'يوم كامل', 'سهرة', 'ملاحظات', 'سجّلها']];
-  LB.rep.forEach(function (d) { if (!d.workers.length) det.push([d.day, 'مفيش عمالة', '', '', '', '', d.note || '', d.by || '']); d.workers.forEach(function (w) { det.push([d.day, w.n, w.c || '', w.j || '', w.d !== false ? 1 : 0, w.s ? 1 : 0, d.note || '', d.by || '']); }); });
+  var p = laborProjects().filter(function (x) { return x.id === LB.pid; })[0] || {}, by = laborSum(LB.rep), det = [['التاريخ', 'العامل', 'الكود', 'المهنة', 'اليوم', 'سهرة', 'ملاحظات', 'سجّلها']];
+  LB.rep.forEach(function (d) { if (!d.workers.length) det.push([d.day, 'مفيش عمالة', '', '', '', '', d.note || '', d.by || '']); d.workers.forEach(function (w) { det.push([d.day, w.n, w.c || '', w.j || '', laborVal(w), w.s ? 1 : 0, d.note || '', d.by || '']); }); });
   saveFile(xlsxBlob([{ name: 'الملخص', rows: [['كشف العمالة — ' + p.name], ['شهر ' + LB.month], [], ['العامل', 'الكود', 'المهنة', 'عدد الأيام', 'عدد السهرات']].concat(by.map(function (w) { return [w.n, w.c, w.j, w.days, w.nights]; })), heads: [0, 3], widths: [32, 12, 18, 12, 13] },
     { name: 'التفاصيل', rows: det, heads: [0], widths: [13, 32, 12, 18, 10, 8, 30, 24] }]), 'كشف العمالة ' + safeFile(p.name) + ' ' + LB.month + '.xlsx');
 }
 function safeFile(s) { return String(s || '').replace(/[\/\\:*?"<>|]+/g, '-'); }
 
 // ================= قايمة عمال الشركة (الـ Super Admin ومدير الموارد البشرية) =================
-var CW = { list: null, q: '', edit: null, imp: null };
+function cwNew() { return { list: null, q: '', edit: null, imp: null, proj: '', trade: '', at: null, projs: [] }; }
+var CW = cwNew();
+/** العامل مالوش مشروع ثابت: بنعرف مشروعاته من عمالة آخر 90 يوم. at = {اسم العامل: [{c, id, name}]} */
+function cwSites() {
+  var cw = CW; if (cw.at || cw.atLoad) return; cw.atLoad = true;
+  laborAll(addDays(today(), -90), today()).then(function (ps) {
+    cw.at = {}; cw.projs = [];
+    ps.forEach(function (p) { var l = laborSum(p.days); if (l.length) cw.projs.push({ id: p.id, name: p.name }); l.forEach(function (w) { var k = boqNorm(w.n); (cw.at[k] = cw.at[k] || []).push({ c: w.c, id: p.id, name: p.name }); }); });
+    if (CW === cw && $('cwFlt')) { $('cwFlt').innerHTML = cwFltHtml(); cwDraw(); }
+  }).catch(function (e) { cw.at = {}; if (/^AUTH:/.test(e.message)) fail(e); });
+}
+function cwAt(w) { return (CW.at && CW.at[boqNorm(w.n)] || []).filter(function (x) { return !x.c || !w.c || x.c === w.c; }); }
+function cwFltHtml() {
+  var tr = {}; CW.list.forEach(function (w) { if (w.j) tr[w.j] = 1; });
+  return '<div><label>المشروع</label><select data-q onchange="CW.proj=this.value;cwDraw()">' + fltOpt('', 'كل المشروعات', CW.proj) + CW.projs.map(function (p) { return fltOpt(p.id, p.name, CW.proj, true); }).join('') + '</select></div>' +
+    '<div><label>المهنة</label><select data-q onchange="CW.trade=this.value;cwDraw()">' + fltOpt('', 'كل المهن', CW.trade) + Object.keys(tr).sort().map(function (t) { return fltOpt(t, t, CW.trade, true); }).join('') + '</select></div>';
+}
 function renderWorkers() {
   if (!SB.signedIn() || !canTitles()) { $('app').innerHTML = '<div class="empty">قايمة العمال للـ Super Admin ومدير الموارد البشرية بس.</div>'; return; }
   if (!CW.list) { $('app').innerHTML = ''; busy(); return SB.rpc('company_workers_list').then(function (l) { CW.list = l || []; done(); if (S.view === 'workers') renderWorkers(); }).catch(fail); }
-  var e = CW.edit || { n: '', j: '', c: '' }, i = CW.imp, h = '<div class="card"><h2>رفع شيت العمال</h2><div class="muted">ملف Excel فيه عمود «الاسم»، ومعاه «المهنة» و«الكود» لو موجودين. الرفع بيضيف ويحدّث، وما بيمسحش حد.</div>' +
+  var e = CW.edit || { n: '', j: '', c: '' }, i = CW.imp, h = hrTabs() + '<div class="card"><h2>رفع شيت العمال</h2><div class="muted">ملف Excel فيه عمود «الاسم»، ومعاه «المهنة» و«الكود» لو موجودين. الرفع بيضيف ويحدّث، وما بيمسحش حد.</div>' +
     (i ? '<div class="alert ok" style="margin-top:10px"><span>اتقرا من الشيت</span>: <b>' + i.length + '</b></div><div class="table-wrap"><table><tr><th>الاسم</th><th>المهنة</th><th>الكود</th></tr>' + i.slice(0, 5).map(function (w) { return '<tr class="nt"><td>' + esc(w.n) + '</td><td>' + esc(w.j || '—') + '</td><td>' + esc(w.c || '—') + '</td></tr>'; }).join('') + '</table></div>' +
         (i.length > 5 ? '<div class="muted">دول أول 5 أسماء للمراجعة.</div>' : '') + '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="cwImport()">حفظ في القايمة</button><button class="btn secondary" onclick="CW.imp=null;renderWorkers()">إلغاء</button></div>'
       : '<div class="row" style="margin-top:10px"><label class="btn grow" style="margin:0;text-align:center">اختار ملف Excel<input type="file" accept=".xlsx" class="hide" data-q onchange="cwFile(this)"></label><button class="btn ghost" onclick="cwSample()">نموذج فاضي</button></div>') + '</div>' +
     '<div class="card emp"><h3>' + (e.id ? 'تعديل عامل' : 'إضافة عامل') + '</h3><form onsubmit="cwSave();return false"><label>اسم العامل</label><input id="cw_n" data-q maxlength="80" autocomplete="off" value="' + esc(e.n) + '"><div class="emp-two"><div><label>المهنة</label><input id="cw_j" data-q list="cw_cr" maxlength="40" autocomplete="off" value="' + esc(e.j) + '"></div><div><label>الكود (اختياري)</label><input id="cw_c" data-q dir="ltr" maxlength="30" autocomplete="off" value="' + esc(e.c) + '"></div></div>' + craftsList('cw_cr') +
     '<div class="row" style="margin-top:10px"><button class="btn grow" type="submit">حفظ</button>' + (e.id ? '<button class="btn secondary" type="button" onclick="CW.edit=null;renderWorkers()">إلغاء</button>' : '') + '</div></form></div>' +
-    '<div class="card"><h2>عمال الشركة (' + CW.list.length + ')</h2><input data-q type="search" aria-label="ابحث بالاسم أو المهنة" placeholder="🔍 ابحث بالاسم أو المهنة" value="' + esc(CW.q) + '" oninput="CW.q=this.value;cwDraw()"><div id="cwList"></div></div>';
-  $('app').innerHTML = h; cwDraw();
+    '<div class="card"><h2>عمال الشركة (' + CW.list.length + ')</h2><input data-q type="search" aria-label="ابحث بالاسم أو المهنة" placeholder="🔍 ابحث بالاسم أو المهنة" value="' + esc(CW.q) + '" oninput="CW.q=this.value;cwDraw()"><div class="emp-two" id="cwFlt">' + cwFltHtml() + '</div><div class="muted" style="margin-top:6px">مشروع العامل بيتعرف من كشوف العمالة في آخر 90 يوم.</div><div id="cwCount" class="muted"></div><div id="cwList"></div></div>';
+  $('app').innerHTML = h; cwDraw(); cwSites();
 }
 function cwDraw() {
-  var l = workersFind(CW.list, CW.q);
+  var l = workersFind(CW.list, CW.q).filter(function (w) { return (!CW.trade || w.j === CW.trade) && (!CW.proj || cwAt(w).some(function (x) { return x.id === CW.proj; })); });
+  $('cwCount').innerHTML = CW.q || CW.proj || CW.trade ? '<span>النتيجة</span>: <b>' + l.length + '</b>' : '';
   $('cwList').innerHTML = l.slice(0, 100).map(function (w) {
-    return '<div class="lb-w"><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + (w.active ? '' : ' <span class="chip warn">موقوف</span>') + workerSub(w) + '</div><button class="btn ghost small" onclick="cwEdit(' + (+w.id) + ')">تعديل</button><button class="btn secondary small" onclick="cwActive(' + (+w.id) + ')">' + (w.active ? 'إيقاف' : 'تشغيل') + '</button></div>';
-  }).join('') + (l.length > 100 ? '<div class="muted">ظاهر أول 100. ابحث بالاسم علشان توصل للباقي.</div>' : '') || '<div class="muted" style="margin-top:8px">' + (CW.list.length ? 'مفيش عامل بالاسم ده.' : 'القايمة لسه فاضية.') + '</div>';
+    return '<div class="lb-w"><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + (w.active ? '' : ' <span class="chip warn">موقوف</span>') + workerSub(w) + cwAt(w).map(function (x) { return '<small>🏗 <span class="nt">' + esc(x.name) + '</span></small>'; }).join('') + '</div><button class="btn ghost small" onclick="cwEdit(' + (+w.id) + ')">تعديل</button><button class="btn secondary small" onclick="cwActive(' + (+w.id) + ')">' + (w.active ? 'إيقاف' : 'تشغيل') + '</button></div>';
+  }).join('') + (l.length > 100 ? '<div class="muted">ظاهر أول 100. ابحث بالاسم علشان توصل للباقي.</div>' : '') || '<div class="muted" style="margin-top:8px">' + (CW.list.length ? 'مفيش عامل بالبحث ده.' : 'القايمة لسه فاضية.') + '</div>';
 }
 function cwGet(id) { return Object.assign({}, CW.list.filter(function (w) { return +w.id === id; })[0]); }
 function cwEdit(id) { CW.edit = cwGet(id); renderWorkers(); $('cw_n').focus(); }

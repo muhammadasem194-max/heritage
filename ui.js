@@ -15,15 +15,16 @@ function toggleNight() {
 // ---------- القايمة ----------
 function menuHtml() {
   var it = function (view, ico, label, sub) {
-    return '<button class="menu-it' + (S.view === view ? ' on' : '') + (sub ? ' sub' : '') + '"' + (S.view === view ? ' aria-current="page"' : '') + ' onclick="go(\'' + view + '\')"><span>' + ico + '</span>' + label + (deptLocked(view) ? '<span class="lock">🔒</span>' : '') + '</button>';
+    var on = navView() === view;
+    return '<button class="menu-it' + (on ? ' on' : '') + (sub ? ' sub' : '') + '"' + (on ? ' aria-current="page"' : '') + ' onclick="go(\'' + view + '\')"><span>' + ico + '</span>' + label + (deptLocked(view) ? '<span class="lock">🔒</span>' : '') + '</button>';
   };
   return '<div class="menu-brand"><img src="logo.svg" alt=""><span>المرمم المصري</span></div>' + it('home', '🏠', 'الرئيسية') + it('att', '🕘', 'الحضور والانصراف') + it('leaves', '🌴', 'الإجازات') +
     '<div class="menu-h">الإدارات</div>' +
     it('docs', DEPT_IC.docs, DEPT_AR.engineering) + it('projects', DEPT_IC.projects, DEPT_AR.projects) +
-    (signedIn() && canDept('projects') ? it('teams', '📋', 'المشروعات', 'sector') + SECTIONS.map(function (s) { return it(s.view, s.ic, deptName(s.id), 'sector'); }).join('') + (canLabor() ? it('labor', '👷', 'العمالة اليومية', 'sector') : '') : '') +
+    (signedIn() && canDept('projects') ? it('teams', '📋', 'المشروعات', 'sector') + SECTIONS.map(function (s) { return it(s.view, s.ic, deptName(s.id), 'sector'); }).join('') + (canLabor() ? it('labor', '👷', 'العمالة اليومية', 'sector') : '') + (canCases() ? it('safety', '🦺', 'المخالفات والجزاءات', 'sector') : '') : '') +
     (canProj() && !canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'sector') : '') +
-    it('hr', DEPT_IC.hr, DEPT_AR.hr) + (canDept('hr') && hrAdmin() ? Object.keys(HR_VIEWS).map(function (v) { return it(v, HR_VIEWS[v].ic, HR_VIEWS[v].title, 'hr'); }).join('') : '') + (canDept('hr') && SB.signedIn() && canTitles() ? it('workers', '👷', 'عمال الشركة', 'hr') : '') + (canProj() && canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'hr') : '') +
-    it('finance', DEPT_IC.finance, DEPT_AR.finance) +
+    it('hr', DEPT_IC.hr, DEPT_AR.hr) + (canDept('hr') && hrAdmin() ? Object.keys(HR_VIEWS).filter(function (v) { return !HR_VIEWS[v].sub; }).map(function (v) { return it(v, HR_VIEWS[v].ic, HR_VIEWS[v].title, 'hr'); }).join('') : '') + (canProj() && canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'hr') : '') +
+    it('finance', DEPT_IC.finance, DEPT_AR.finance) + it('procurement', DEPT_IC.procurement, DEPT_AR.procurement) +
     (canNotif() ? '<div class="menu-h">حسابي</div>' + it('posts', '📢', 'منشورات الشركة') + it('notif', '🔔', 'الإشعارات' + (PROF.unread ? ' <b class="chip on">' + PROF.unread + '</b>' : '')) : '') +
     (canAccounts() ? '<div class="menu-h">الإدارة</div>' + it('accounts', '🔑', 'الحسابات والصلاحيات') : '') +
     '<div class="menu-foot"><button class="menu-it" onclick="toggleNight()"><span class="night-ic">' + nightIcon() + '</span><b class="night-tx" style="font-weight:inherit">' + (isNight() ? 'الوضع النهاري' : 'الوضع الليلي') + '</b></button></div>';
@@ -40,7 +41,7 @@ function drawNav() {
   document.body.classList.toggle('gate', !signedIn());
   var side = $('side'), y = side.scrollTop;
   side.innerHTML = menuHtml(); side.scrollTop = y;
-  var dep = S.view !== 'home' && (deptOf(S.view) || S.view === 'list' || S.view === 'new' || S.view === 'project' || S.view === 'assign' || S.view === 'labor');
+  var dep = S.view !== 'home' && (deptOf(S.view) || S.view === 'list' || S.view === 'new' || S.view === 'project' || S.view === 'assign' || S.view === 'labor' || S.view === 'safety');
   $('bar').innerHTML = [['home', 'home', 'الرئيسية', "go('home')", S.view === 'home'], ['depts', 'grid', 'الإدارات', 'goDepts()', !!dep], ['notif', 'bell', 'الإشعارات', "go('notif')", S.view === 'notif'], ['me', 'user', 'حسابي', 'openMe()', false]].map(function (x) {
     return '<button class="' + (x[4] ? 'on' : '') + '" onclick="' + x[3] + '"><span class="pill' + (x[0] === 'notif' && canNotif() && PROF.unread > 0 ? ' dot' : '') + '">' + ic(x[1]) + '</span><span>' + x[2] + '</span></button>';
   }).join('');
@@ -60,7 +61,7 @@ function openMe() {
 }
 
 // ---------- الرئيسية ----------
-var DEPT_SUB = { docs: 'التصميم والتوثيق الفني', projects: 'المتابعة والتنفيذ', hr: 'شؤون الموظفين', finance: 'المصروفات والمستحقات' };
+var DEPT_SUB = { docs: 'التصميم والتوثيق الفني', projects: 'المتابعة والتنفيذ', hr: 'شؤون الموظفين', finance: 'المصروفات والمستحقات', procurement: 'قريبًا' };
 function helloHtml() {
   var name = signedIn() && PROF ? String(PROF.full_name || '').trim().split(/\s+/)[0] : '';
   return '<div class="hello"><div><h2><span>أهلًا</span>' + (name ? ' <span class="nt">' + esc(name) + '</span>' : '') + '</h2><div class="muted">' + new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + '</div></div>' +
@@ -125,13 +126,13 @@ function askBox(o) {
 }
 function renderHome() {
   if (!signedIn()) return renderGate();
-  var acc = canAccounts(), h = helloHtml() + accStatusCard() + postsHomeHtml() + laborTaskHtml() + notifHomeCard();
+  var acc = canAccounts(), h = helloHtml() + accStatusCard() + postsHomeHtml() + caseTaskHtml() + laborTaskHtml() + notifHomeCard();
   h += '<div class="home-cols"><div>' + attFeature() + '<div class="tiles' + (acc ? '' : ' one') + '">' +
     homeTile('leaves', '🌴', 'الإجازات', 'الطلبات والأرصدة', A.me && A.me.pendingLeaves ? A.me.pendingLeaves + ' طلب إجازة' : '') +
     (acc ? homeTile('accounts', '🔑', 'الحسابات', 'المستخدمون والأدوار', PROF.pending_count ? PROF.pending_count + ' طلب' : '') : '') + '</div></div>' +
     '<div id="depts"><div class="section-head">الإدارات</div><div class="tiles depts">' +
     homeTile('docs', DEPT_IC.docs, DEPT_AR.engineering, DEPT_SUB.docs, '', true) + homeTile('projects', DEPT_IC.projects, DEPT_AR.projects, DEPT_SUB.projects, '', true) +
-    homeTile('hr', DEPT_IC.hr, DEPT_AR.hr, DEPT_SUB.hr, '', true) + homeTile('finance', DEPT_IC.finance, DEPT_AR.finance, DEPT_SUB.finance, '', true) + '</div></div></div>' + companyHtml();
+    homeTile('hr', DEPT_IC.hr, DEPT_AR.hr, DEPT_SUB.hr, '', true) + homeTile('finance', DEPT_IC.finance, DEPT_AR.finance, DEPT_SUB.finance, '', true) + homeTile('procurement', DEPT_IC.procurement, DEPT_AR.procurement, DEPT_SUB.procurement, '', true) + '</div></div></div>' + companyHtml();
 
   $('app').innerHTML = h;
   if (signedIn() && !A.me && (Auth.token() || MOCK && !SB.signedIn() || PROF && PROF.status === 'active')) attOnce('me').then(function (me) { A.me = me; if (S.view === 'home') { var y = window.scrollY; renderHome(); window.scrollTo(0, y); } }).catch(function () { });

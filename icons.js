@@ -15,6 +15,7 @@ var ICONS = {
   projects: '<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m8 12 2 2 4-4m-6 8h8"/>',
   hr: '<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2m0-15a3 3 0 0 1 0 6m3 3a5 5 0 0 1 3 5v1"/>',
   finance: '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18m-5 4h5v4h-5a2 2 0 0 1 0-4Z"/>',
+  cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l3 12h11l2-8H6"/>',
   shield: '<path d="m12 2 8 4v6c0 5-4 8-8 10-4-2-8-5-8-10V6z"/><path d="m8 12 3 3 5-5"/>',
   right: '<path d="m9 18 6-6-6-6"/>', left: '<path d="m15 18-6-6 6-6"/>', down: '<path d="m6 9 6 6 6-6"/>', up: '<path d="m6 15 6-6 6 6"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', check: '<path d="m5 12 4 4 10-10"/>',
@@ -38,6 +39,7 @@ var ICONS = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.2 2.2m8.4 8.4 2.2 2.2m0-12.8-2.2 2.2m-8.4 8.4-2.2 2.2"/>',
   print: '<path d="M7 9V3h10v6M7 18H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-3M7 14h10v7H7z"/>',
   external: '<path d="M14 4h6v6m0-6-9 9M18 14v6H4V6h6"/>',
+  vest: '<path d="M8 3 4 6v15h16V6l-4-3-4 6zM12 9v12M4 15h16"/>',
   helmet: '<path d="M3 18h18v-2H3zM5 16v-2a7 7 0 0 1 14 0v2M10 8V5h4v3"/>',
   map: '<path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14"/>',
   ruler: '<path d="m3 16 13-13 5 5L8 21zM7 12l2 2m1-5 2 2m1-5 2 2"/>',
@@ -60,8 +62,8 @@ function ic(name, cls) {
   var MAP = {
     '✕': 'x', '🕘': 'clock', '⏰': 'clock', '🏛': 'heritage', '✔': 'check', '✅': 'check', '⏳': 'wait', '📧': 'mail', '⛔': 'ban', '🔄': 'refresh', '🔁': 'refresh', '↻': 'refresh',
     '⏸': 'pause', '▶': 'play', '⚙': 'gear', '📍': 'pin', '🗂': 'folder', '📊': 'chart', '🏗': 'site', '👋': 'logout', '📸': 'camera', '📷': 'camera', '⬇': 'download', '⬆': 'upload',
-    '🖨': 'print', '↗': 'external', '🔍': 'search', '💬': 'chat', '👷': 'helmet', '📐': 'ruler', '📏': 'ruler', '✏': 'edit', '✎': 'edit', '🗺': 'map', '➕': 'plus', '➖': 'minus', '📄': 'file',
-    '🔔': 'bell', '📢': 'megaphone', '👥': 'hr', '📋': 'projects', '⚠': 'warn', '📡': 'signal', '🗑': 'trash', '🏢': 'engineering', '💰': 'finance', '🔒': 'lock', '🏠': 'home', '🌴': 'calendar', '🔑': 'shield',
+    '🖨': 'print', '↗': 'external', '🔍': 'search', '💬': 'chat', '👷': 'helmet', '🦺': 'vest', '📐': 'ruler', '📏': 'ruler', '✏': 'edit', '✎': 'edit', '🗺': 'map', '➕': 'plus', '➖': 'minus', '📄': 'file',
+    '🔔': 'bell', '📢': 'megaphone', '👥': 'hr', '📋': 'projects', '⚠': 'warn', '📡': 'signal', '🗑': 'trash', '🏢': 'engineering', '💰': 'finance', '🛒': 'cart', '🔒': 'lock', '🏠': 'home', '🌴': 'calendar', '🔑': 'shield',
     '📥': 'download', '🖼': 'image', '🚪': 'door', '👤': 'user', '☰': 'menu', '▴': 'up', '▾': 'down', '←': 'left', '→': 'right'
   };
   var ALT = Object.keys(MAP).join('|'), ANY = new RegExp('(' + ALT + ')'), L = new RegExp('^\\s*(' + ALT + ')\\uFE0F?\\s*'), R = new RegExp('\\s*(' + ALT + ')\\uFE0F?\\s*$');

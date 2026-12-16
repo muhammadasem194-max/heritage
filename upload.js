@@ -122,7 +122,7 @@ function upJob(job) {
     var again = saved.started, base = '', folder = '';
     job.started = true;
     return UPDB.save(job).then(function () {
-      return job.kind === 'work' ? api('workFolder', job.pid, job.entry) : api('inboxFolder', job.pid);
+      return job.kind === 'safety' ? api('safetyFolder', job.pid) : job.kind === 'work' ? api('workFolder', job.pid, job.entry) : api('inboxFolder', job.pid);
     }).then(function (dst) {
       base = dst.base; folder = dst.folder;
       var i = -1;
@@ -151,11 +151,13 @@ function upJob(job) {
         return UPDB.save(job);
       }, function (e) { if (/^AUTH:/.test(String(e && e.message)) || UP_NET.test(String(e && e.message))) throw e; job.up.forEach(function (x) { delete x.from; }); }); // ما اتنقلتش: التوثيق يتسجّل برضو والصورة تفضل في فولدرها القديم
     }).then(function () {
+      if (job.kind === 'safety') return SB.rpc('add_violation', Object.assign({}, job.v, { p_photos: job.up.map(function (x) { return { f: x.f, t: x.t || '' }; }) }));
       return job.add ? api('addEntryPhotos', job.pid, job.entry.id, job.up) : job.kind === 'work' ? api('addWorkEntry', job.pid, job.entry, job.up) : api('addPhotos', job.pid, job.row, job.up.map(function (x) { return x.f; }));
     }).then(function (res) {
       UP.jobs = UP.jobs.filter(function (x) { return x !== job; });
       return UPDB.remove(job).then(function () {
-        if (S.project && S.project.id === job.pid) S.project = res.project;
+        if (job.kind === 'safety') sfSent();
+        else if (S.project && S.project.id === job.pid) S.project = res.project;
         if (!upMine().length) { UP.total = UP.sent = 0; UP.okTill = Date.now() + 3500; setTimeout(upDraw, 3600); }
         upRefresh(job.row);
       });

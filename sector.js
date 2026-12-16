@@ -22,8 +22,8 @@ function canEng() {
   return canDept('docs');
 }
 /** الشاشة دي تبع أنهي إدارة؟ (الحضور والإجازات والإشعارات لكل الموظفين، فمالهمش إدارة) */
-function deptOf(v) { return v === 'docs' || v === 'heritage' || v === 'arch' ? 'docs' : v === 'projects' || v === 'teams' || inSector(v) ? 'projects' : v === 'hr' || v === 'workers' || HR_VIEWS[v] ? 'hr' : v === 'finance' ? v : ''; }
-var DEPT_LOCK = { docs: 'الإدارة الهندسية لموظفينها بس.', projects: 'قطاع المشروعات لموظفينه بس.', hr: 'إدارة الموارد البشرية لموظفينها بس.', finance: 'الإدارة المالية لموظفينها بس.' };
+function deptOf(v) { return v === 'docs' || v === 'heritage' || v === 'arch' ? 'docs' : v === 'projects' || v === 'teams' || v === 'prep' || inSector(v) ? 'projects' : v === 'hr' || v === 'workers' || HR_VIEWS[v] ? 'hr' : v === 'finance' || v === 'procurement' ? v : ''; }
+var DEPT_LOCK = { docs: 'الإدارة الهندسية لموظفينها بس.', projects: 'قطاع المشروعات لموظفينه بس.', hr: 'إدارة الموارد البشرية لموظفينها بس.', finance: 'الإدارة المالية لموظفينها بس.', procurement: 'إدارة المشتريات لموظفينها بس.' };
 /** كل حساب يفتح إدارته بس. الـ Super Admin ودخول جوجل بتاع الإدارة بيفتحوا الكل. */
 function canDept(k) {
   if (!SB.signedIn() || Auth.hasDrive()) return canDocs() || k === 'hr' && !!(A.me && A.me.role === 'admin');
@@ -89,7 +89,8 @@ function renderDocs() {
 function renderSector() {
   $('app').innerHTML = deptCard('teams', '📋', 'المشروعات') + '<div class="section-head">أقسام القطاع</div>' +
     SECTIONS.map(function (s) { return deptCard(s.view, s.ic, deptName(s.id)); }).join('') +
-    (canLabor() ? '<div class="section-head">متابعة الموقع</div>' + deptCard('labor', '👷', 'العمالة اليومية', 'أسماء العمال الموجودين في كل موقع كل يوم.') : '') +
+    (canLabor() || canCases() ? '<div class="section-head">متابعة الموقع</div>' : '') + (canLabor() ? deptCard('labor', '👷', 'العمالة اليومية', 'أسماء العمال الموجودين في كل موقع كل يوم.') : '') +
+    (canCases() ? deptCard('safety\',\'projects', '🦺', 'المخالفات والجزاءات', 'مخالفات السيفتي بالصور، وجزاءات الموظفين والعمال.') : '') +
     (canProj() && !canDept('hr') ? '<div class="section-head">الموظفين</div>' + deptCard('assign', '👥', 'التعيين على المشروعات') : '');
 }
 /** المشروعات: كل واحد بيشوف مشروعاته، والمديرين بيشوفوا الفريق كمان. */
@@ -113,7 +114,9 @@ function renderTeams() {
       if (out.length) h += '<div><span class="muted">' + deptName('engineering') + ':</span> ' + secNames(out) + '</div>';
       h += '</div>';
     }
-    h += (laborRuns(p.id) ? '<button class="btn block" style="margin-top:10px" onclick="openLabor(\'' + p.id + '\')">👷 <span>تسجيل العمالة اليومية</span></button>' : '') + chatBtn(p.id) + '</div>';
+    if (canProjRep(p.id)) h += '<button class="btn secondary block" style="margin-top:10px" onclick="openPrep(\'' + p.id + '\')">📊 <span>تقارير المشروع</span></button>';
+    h += (laborRuns(p.id) ? '<button class="btn block" style="margin-top:10px" onclick="openLabor(\'' + p.id + '\')">👷 <span>تسجيل العمالة اليومية</span></button>' : '') +
+      (canProjRep(p.id) || sfSafe().some(function (x) { return x.id === p.id; }) ? '<button class="btn secondary block" style="margin-top:10px" onclick="openSafety(\'' + p.id + '\',\'teams\')">🦺 <span>المخالفات والجزاءات</span></button>' : '') + chatBtn(p.id) + '</div>';
   });
   $('app').innerHTML = h + secErr();
 }

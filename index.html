@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
 <script>try { if (localStorage.getItem('hc_night')) document.documentElement.classList.add('night'); } catch (e) { }</script>
-<script src="i18n.js?v=31"></script>
-<script src="icons.js?v=31"></script>
+<script src="i18n.js?v=32"></script>
+<script src="icons.js?v=32"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -128,7 +128,7 @@
   .tile small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; }
   .tile .txt { flex: 1; min-width: 0; }
   .tile:hover, .section-card:hover { border-color: var(--accent-2); }
-  .tiles.depts { gap: 10px; margin: 0; }
+  .tiles.depts { gap: 10px; margin: 0; } .tiles.depts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .depts .tile { flex-direction: column; align-items: stretch; min-height: 124px; border-radius: 20px; padding: 14px; gap: 9px; }
   .depts .tile:first-child { background: var(--sand); }
   .depts .tile:first-child small { color: var(--ink); opacity: .8; }
@@ -314,7 +314,11 @@
   #lbPick input { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; accent-color: var(--accent); }
   .lb-w { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
   .lb-x { width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--muted); font: inherit; cursor: pointer; }
-  .lb-sh { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+  .lb-sh { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; width: 100%; }
+  .sf-who { margin-top: 8px; border: 1px solid var(--line); border-radius: 15px; max-height: 300px; overflow-y: auto; }
+  .sf-who button { display: block; width: 100%; min-height: 46px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+  .sf-who small { display: block; font-size: 12px; color: var(--muted); }
+  .sf-h { padding: 8px 14px 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
   .lb-sh button { min-height: 42px; border: 1px solid var(--line); border-radius: 13px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
   .lb-sh button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
   /* قبل الدخول */
@@ -380,6 +384,22 @@
   #ptr.back { transition: transform .2s, opacity .2s; }
   #ptr.spin i { animation: spin .8s linear infinite; }
   @media print { #ptr { display: none; } }
+  /* الشيت الشهري على ورقة الشركة */
+  .sh-nm { border: 0; background: none; padding: 4px 0; font: inherit; font-weight: 700; color: var(--accent); cursor: pointer; text-align: start; } .sh-sum tr { cursor: pointer; }
+  .lh-view { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; } .lh-view .lh { margin: 0 auto; }
+  .lh { position: relative; width: 794px; height: 1122px; box-sizing: border-box; overflow: hidden; background: #fff; color: #2b2320; color-scheme: light; font-size: 11.5px; line-height: 1.35; direction: rtl; border-bottom: 9px solid #640000; }
+  .lh-top { display: block; width: 100%; } .lh-mark { position: absolute; left: 0; bottom: 44px; width: 120px; }
+  .lh-in { position: relative; padding: 6px 56px 0; } .lh-meta { display: flex; justify-content: space-between; color: #6d625a; }
+  .lh h1 { margin: 4px 0 8px; text-align: center; font-size: 19px; color: #640000; } .lh-who { display: flex; flex-wrap: wrap; gap: 2px 26px; margin-bottom: 8px; font-size: 12.5px; }
+  .lh table { width: 100%; border-collapse: collapse; background: #fff; font-size: 11px; } .lh th, .lh td { position: static; border: 1px solid #d8c3a8; padding: 2px 4px; text-align: center; vertical-align: middle; color: inherit; line-height: 1.35; }
+  .lh th { background: #640000; color: #fff; border-color: #8c3a34; font-weight: 600; } .lh .off td { background: #f1e6d6; } .lh td.nts { text-align: right; font-size: 10px; width: 220px; }
+  .lh-tot { margin-top: 9px; } .lh-tot td { font-size: 14px; font-weight: 700; padding: 4px; } .lh td.ok { color: #2f6b3c; } .lh td.er { color: #a3261b; }
+  .lh-note { margin-top: 6px; font-size: 10px; color: #6d625a; } .lh-sign { display: flex; justify-content: space-between; margin: 12px 40px 0; font-weight: 600; } .lh-sign span { text-align: center; } .lh-sign i { display: block; width: 190px; height: 30px; border-bottom: 1px dotted #8f8278; }
+  .lh-pay { margin-top: 16px; } .lh .lh-pay td, .lh .lh-pay th { font-size: 13.5px; padding: 8px; } .lh .net td { background: #e6d3bc; font-weight: 700; } .lh .lh-pay .net td { font-size: 17px; color: #640000; }
+  .lh .lh-list td, .lh .lh-list th { font-size: 9.5px; padding: 5px 2px; } .lh .lh-list .who { text-align: right; font-size: 10.5px; width: 130px; }
+  .lh-foot { position: absolute; bottom: 6px; left: 56px; right: 56px; border-top: 1px solid #d3bba5; padding-top: 5px; display: flex; justify-content: center; gap: 26px; font-size: 10.5px; color: #6d625a; }
+  #lhPrint { display: none; }
+  @media print { body.lh-on > *:not(#lhPrint) { display: none !important; } body.lh-on #lhPrint { display: block; } #lhPrint .lh { break-after: page; break-inside: avoid; } #lhPrint .lh:last-child { break-after: auto; } }
   #menuBtn.dot { position: relative; }
   #menuBtn.dot::after { content: ''; position: absolute; top: 2px; inset-inline-end: 2px; width: 10px; height: 10px; border-radius: 50%; background: #c8702f; }
   #langBtn { width: 38px; padding: 0; font-weight: 700; }
@@ -408,25 +428,29 @@
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=31"></script>
-<script src="coding.js?v=31"></script>
-<script src="drive.js?v=31"></script>
-<script src="attend-core.js?v=31"></script>
-<script src="attend.js?v=31"></script>
-<script src="sb.js?v=31"></script>
-<script src="accounts.js?v=31"></script>
-<script src="sector.js?v=31"></script>
-<script src="push.js?v=31"></script>
-<script src="chat.js?v=31"></script>
-<script src="refresh.js?v=31"></script>
-<script src="upload.js?v=31"></script>
-<script src="xlsx.js?v=31"></script>
-<script src="plan.js?v=31"></script>
-<script src="boq.js?v=31"></script>
-<script src="photos.js?v=31"></script>
-<script src="labor.js?v=31"></script>
-<script src="posts.js?v=31"></script>
-<script src="ui.js?v=31"></script>
+<script src="config.js?v=32"></script>
+<script src="coding.js?v=32"></script>
+<script src="drive.js?v=32"></script>
+<script src="attend-core.js?v=32"></script>
+<script src="attend.js?v=32"></script>
+<script src="sb.js?v=32"></script>
+<script src="accounts.js?v=32"></script>
+<script src="sector.js?v=32"></script>
+<script src="push.js?v=32"></script>
+<script src="chat.js?v=32"></script>
+<script src="refresh.js?v=32"></script>
+<script src="upload.js?v=32"></script>
+<script src="xlsx.js?v=32"></script>
+<script src="plan.js?v=32"></script>
+<script src="boq.js?v=32"></script>
+<script src="photos.js?v=32"></script>
+<script src="labor.js?v=32"></script>
+<script src="safety.js?v=32"></script>
+<script src="posts.js?v=32"></script>
+<script src="sheets.js?v=32"></script>
+<script src="payroll.js?v=32"></script>
+<script src="projrep.js?v=32"></script>
+<script src="ui.js?v=32"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -458,8 +482,8 @@ var KIND_AR = { space: 'فراغ', zone: 'زون', WL: 'وجه حائط', D: 'ب
 // الشاشات: home (الشركة) ← docs ← list/new/project. att (الحضور) و leaves (الإجازات) لكل الموظفين، بره الإدارات
 // كل الإدارات ظاهرة للكل، والدخول حسب الحساب: canDept() في sector.js
 // docs (الإدارة الهندسية) ← list (قسم التراث) / arch (القسم المعماري). projects (قطاع المشروعات) ← teams (المشروعات) / restoration / siteeng / techoffice. hr ← assign (التعيين) — في sector.js
-var DEPT_AR = { projects: 'قطاع المشروعات', engineering: 'الإدارة الهندسية', eng_heritage: 'قسم التراث', eng_arch: 'القسم المعماري', restoration: 'إدارة الترميم والصيانة', siteeng: 'الإدارة الهندسية للمشروعات', techoffice: 'المكتب الفني', hr: 'إدارة الموارد البشرية', finance: 'الإدارة المالية' };
-var DEPT_IC = { docs: '🏢', eng_arch: '📏', hr: '👥', finance: '💰', projects: '📋' };
+var DEPT_AR = { projects: 'قطاع المشروعات', engineering: 'الإدارة الهندسية', eng_heritage: 'قسم التراث', eng_arch: 'القسم المعماري', restoration: 'إدارة الترميم والصيانة', siteeng: 'الإدارة الهندسية للمشروعات', techoffice: 'المكتب الفني', hr: 'إدارة الموارد البشرية', finance: 'الإدارة المالية', procurement: 'إدارة المشتريات' };
+var DEPT_IC = { docs: '🏢', eng_arch: '📏', hr: '👥', finance: '💰', procurement: '🛒', projects: '📋' };
 function render() {
   if (!signedIn()) S.view = 'home';
   closeMenu(); if (PX) photoClose(); drawNav();
@@ -472,13 +496,15 @@ function render() {
   else if (S.view === 'teams') { $('title').textContent = 'المشروعات'; renderTeams(); }
   else if (S.view === 'arch') { $('title').textContent = DEPT_AR.eng_arch; renderSoonDept('eng_arch'); }
   else if (S.view === 'chat') { $('title').textContent = '💬 ' + CHAT.name; renderChat(); }
-  else if (S.view === 'labor') { $('title').textContent = 'العمالة اليومية'; renderLabor(); }
-  else if (S.view === 'workers') { $('title').textContent = 'عمال الشركة'; renderWorkers(); }
+  else if (S.view === 'labor') { $('title').textContent = S.from === 'hr' ? HR_VIEWS.hrday.title : 'العمالة اليومية'; renderLabor(); }
+  else if (S.view === 'prep') { $('title').textContent = 'تقارير المشروع'; renderPrep(); }
+  else if (S.view === 'safety') { $('title').textContent = 'المخالفات والجزاءات'; renderSafety(); }
+  else if (S.view === 'workers') { $('title').textContent = HR_VIEWS.hremps.title; renderWorkers(); }
   else if (S.view === 'assign') { $('title').textContent = 'التعيين على المشروعات'; renderAssign(); }
   else if (S.view === 'posts') { $('title').textContent = 'منشورات الشركة'; renderPosts(); }
   else if (S.view === 'notif') { $('title').textContent = 'الإشعارات'; renderNotif(); }
   else if (S.view === 'hr') { $('title').textContent = DEPT_AR.hr; renderHr(); }
-  else if (S.view === 'finance') { $('title').textContent = DEPT_AR[S.view]; renderSoonDept(S.view); }
+  else if (S.view === 'finance' || S.view === 'procurement') { $('title').textContent = DEPT_AR[S.view]; renderSoonDept(S.view); }
   else if (S.view === 'list') { $('title').textContent = S.mode === 'before' ? DEPT_AR.eng_heritage : MODE_AR[S.mode]; renderList(); }
   else if (S.view === 'new') { $('title').textContent = S.newFor ? S.newFor.name : 'مشروع جديد'; renderNew(); }
   else if (HR_VIEWS[S.view]) { $('title').textContent = HR_VIEWS[S.view].title; renderAtt(); }
@@ -495,6 +521,8 @@ function goBack() {
   else if (S.view === 'new') { S.view = S.newPhase === 'during' ? 'techoffice' : 'list'; render(); }
   else if (S.view === 'list' || S.view === 'arch') { S.view = 'docs'; render(); }
   else if (S.view === 'workers') { S.view = 'hr'; render(); }
+  else if (S.view === 'prep') { S.project = null; S.view = 'teams'; render(); }
+  else if (S.view === 'safety') { if (SF.form) return sfClose(); S.view = S.from === 'hr' && canDept('hr') ? 'hr' : (S.from === 'teams' || S.from === 'projects') && canDept('projects') ? S.from : 'home'; render(); }
   else if (S.view === 'assign') { S.view = S.from === 'docs' ? 'docs' : canDept('hr') ? 'hr' : canDept('projects') ? 'projects' : 'docs'; S.from = ''; render(); }
   else if (S.view === 'techoffice' && (S.from === 'docs' || !canDept('projects'))) { S.from = ''; S.view = 'docs'; render(); }
   else if (S.view === 'techoffice' || S.view === 'restoration' || S.view === 'siteeng' || S.view === 'teams') { S.view = 'projects'; render(); }
@@ -512,7 +540,7 @@ function go(view, from) {
   }
   if (S.view === 'labor' && view !== 'labor' && !laborLeave()) return;
   if (view === 'labor') return openLabor();
-  if (view === 'workers') CW = { list: null, q: '', edit: null, imp: null };
+  if (view === 'workers') CW = cwNew();
   S.from = from || '';
   if (view === 'accounts') return openAccounts();
   if (view === 'att') return openAtt();
@@ -520,6 +548,7 @@ function go(view, from) {
   if (HR_VIEWS[view]) { S.from = S.from || 'hr'; return openHrView(view); }
   if (view === 'notif') return openNotif();
   if (view === 'posts') return openPosts();
+  if (view === 'safety') return openSafety('', from);
   if (inSector(view) || view === 'teams' || view === 'assign') { SEC.people = null; SEC.open = {}; SEC.fresh = false; }
   if (view === 'heritage') { S.mode = 'before'; S.view = 'list'; return S.projectsLoaded ? render() : loadProjects(); }
   S.view = view; render();
@@ -555,11 +584,9 @@ function deptCard(view, ic, title, sub, badge) {
 // renderHome في ui.js
 function renderHr() {
   var me = A.me, h = '', card = function (v) { return deptCard(v, HR_VIEWS[v].ic, HR_VIEWS[v].title); };
-  if (hrAdmin()) h += card('hrday');
+  if (hrAdmin()) h += card('hrday'); else if (canLabor()) h += deptCard('labor', '👷', 'العمالة اليومية');
   h += deptCard('leaves\',\'hr', '🌴', 'الإجازات', '', me && me.pendingLeaves ? me.pendingLeaves + ' طلب' : '');
   if (hrAdmin()) h += card('hremps') + card('hrrep') + card('hrsites');
-  if (canLabor()) h += deptCard('labor', '👷', 'العمالة اليومية');
-  if (SB.signedIn() && canTitles()) h += deptCard('workers', '👷', 'عمال الشركة', 'القايمة اللي بيتختار منها في تسجيل العمالة.');
   if (canProj()) h += deptCard('assign', '👥', 'التعيين على المشروعات');
   if (hrAdmin()) h += card('hrset');
   $('app').innerHTML = h;
@@ -734,14 +761,14 @@ function deleteEntryPhotoAsk(entryId, fid) {
 }
 /** صور زيادة على توثيق متسجل: بتاخد نفس البند والفراغ والعنصر والمرحلة. */
 function addEntryPhotosPick(entryId, input) {
-  var all = Array.prototype.slice.call(input.files), files = all.slice(0, 12), p = S.project; input.value = '';
+  var files = Array.prototype.slice.call(input.files), p = S.project; input.value = '';
   var e = p.during.entries.filter(function (x) { return x.id === entryId; })[0];
   if (!files.length || !e || !entryOpen(entryId)) return;
   var t = new Date(), entry = { id: e.id, date: e.date, boq: e.boq, codes: e.codes, place: e.place || '', time: pad(t.getHours(), 2) + pad(t.getMinutes(), 2) + pad(t.getSeconds(), 2) + 'A' };
   upPrep(files, true).then(function (list) {
     return upAdd(p, { kind: 'work', add: true, entry: entry, label: e.boq + ' · ' + (entrySpace(p, e) || '') }, list.map(function (ph) { return { data: ph.data, thumb: ph.thumb }; }));
   }).then(function () {
-    toast(all.length > 12 ? 'أول 12 صورة بس بيتضافوا في المرة. ضيف الباقي بعدهم.' : '✔ الصور بتتضاف لنفس التوثيق في الخلفية', 3500); upRefresh();
+    toast('✔ الصور بتتضاف لنفس التوثيق في الخلفية', 3500); upRefresh();
   }).catch(fail);
 }
 function deleteProjectAsk() {
@@ -1068,15 +1095,16 @@ function renderCapture() {
 }
 
 function pickPhotos(input) {
-  var files = Array.prototype.slice.call(input.files, 0, 4), p = S.project, sp = S.space;
+  var files = Array.prototype.slice.call(input.files), p = S.project, sp = S.space;
   input.value = '';
   if (!files.length) return;
   UP.prep++; upDraw();
-  Promise.all(files.map(function (f) { return compressImage(f, 1600, 0.85); })).then(function (list) {
+  // واحدة ورا التانية: عدد كبير مع بعض بيقفل المتصفح على التليفون
+  files.reduce(function (q, f) { return q.then(function (out) { return compressImage(f, 1600, 0.85).then(function (x) { return out.concat(x); }); }); }, Promise.resolve([])).then(function (list) {
     UP.prep--; upDraw();
     if (!S.project || S.project.id !== p.id || S.space !== sp) return;
     S.capture = S.capture || { photos: [] };
-    S.capture.photos = S.capture.photos.concat(list).slice(0, 4);
+    S.capture.photos = S.capture.photos.concat(list);
     keepScroll(render); if (S.capture.draft) updatePreview();
   }, function (e) { UP.prep--; upDraw(); fail(e); });
 }
@@ -1200,7 +1228,7 @@ function saveDraft() {
 }
 
 function addPhotosTo(rowId, input) {
-  var files = Array.prototype.slice.call(input.files, 0, 6), p = S.project; input.value = '';
+  var files = Array.prototype.slice.call(input.files), p = S.project; input.value = '';
   if (!files.length) return;
   var r = p.rows.filter(function (x) { return x.id === rowId; })[0] || {};
   upPrep(files).then(function (list) { return upAdd(p, { kind: 'el', row: rowId, label: r.code || r.label || 'عنصر معلّق' }, list); }).then(function () { upRefresh(rowId); }).catch(fail);
@@ -1461,7 +1489,7 @@ function validPoly(p) {
 }
 
 function pickWorkPhotos(input) {
-  var files = Array.prototype.slice.call(input.files, 0, 12), w = W; input.value = '';
+  var files = Array.prototype.slice.call(input.files), w = W; input.value = '';
   if (!files.length) return;
   upPrep(files, true).then(function (list) { w.photos = w.photos.concat(list); if (W === w) drawWorkThumbs(); }).catch(fail);
 }
@@ -1673,10 +1701,12 @@ function saveBoq(mode, force) {
 // ---------- التقارير ----------
 var R = { type: 'week', date: today(), month: today().slice(0, 7), html: '' };
 function weekStart(s) { var d = new Date(s + 'T00:00'); return addDays(s, -((d.getDay() + 1) % 7)); } // الأسبوع بيبدأ السبت
-function periodOf() {
-  if (R.type === 'week') { var f = weekStart(R.date); return { from: f, to: addDays(f, 6) }; }
-  var y = +R.month.slice(0, 4), m = +R.month.slice(5, 7);
-  return { from: R.month + '-01', to: ymd(new Date(y, m, 0)) };
+/** r = {type: day|week|month, date, month} */
+function periodOf(r) {
+  if (r.type === 'day') return { from: r.date, to: r.date };
+  if (r.type === 'week') { var f = weekStart(r.date); return { from: f, to: addDays(f, 6) }; }
+  var y = +r.month.slice(0, 4), m = +r.month.slice(5, 7);
+  return { from: r.month + '-01', to: ymd(new Date(y, m, 0)) };
 }
 function renderReportTab() {
   var h = '<div class="card no-print"><h2>📊 تقارير المتابعة</h2><div class="row">' +
@@ -1694,7 +1724,12 @@ function renderReportTab() {
   loadImages();
 }
 function buildReport() {
-  var p = S.project, d = p.during, per = periodOf(), week = R.type === 'week';
+  R.html = worksHtml(R); rr();
+  setTimeout(function () { var el = $('report'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 60);
+}
+/** تقرير متابعة الأعمال للمشروع المفتوح (S.project)، من التوثيق أثناء الأعمال. بيستخدمه كمان projrep.js. */
+function worksHtml(r) {
+  var p = S.project, d = p.during, per = periodOf(r), week = r.type === 'week';
   var es = sortEntries(d.entries.filter(function (e) { return e.date >= per.from && e.date <= per.to; }));
   var until = sortEntries(d.entries.filter(function (e) { return e.date <= per.to; }));
   var byBoq = {}, nPh = 0, spaces = {};
@@ -1708,9 +1743,9 @@ function buildReport() {
   var weekNo = week && d.started && per.to >= d.started ? Math.floor((new Date(per.from) - new Date(weekStart(d.started))) / 604800000) + 1 : 0;
 
   var h = '<div class="rep"><div class="rep-head"><img src="logo-dark.svg" alt=""><div class="grow">' +
-    '<div class="muted">المرمم المصري — Egyrestorer</div><h1>تقرير متابعة ' + (week ? 'أسبوعي' : 'شهري') + ' — التوثيق أثناء الأعمال</h1>' +
+    '<div class="muted">المرمم المصري — Egyrestorer</div><h1>تقرير متابعة ' + (week ? 'أسبوعي' : r.type === 'day' ? 'يومي' : 'شهري') + ' — التوثيق أثناء الأعمال</h1>' +
     '<div><b>' + esc(p.name) + '</b>' + (p.site ? ' — ' + esc(p.site) : '') + '</div>' +
-    '<div class="muted">الفترة: ' + fmtDate(per.from) + ' ← ' + fmtDate(per.to) + (weekNo > 0 ? ' · الأسبوع رقم ' + weekNo + ' من بدء التوثيق' : '') + '</div></div></div>';
+    '<div class="muted">الفترة: ' + fmtDate(per.from) + (per.to === per.from ? '' : ' ← ' + fmtDate(per.to)) + (weekNo > 0 ? ' · الأسبوع رقم ' + weekNo + ' من بدء التوثيق' : '') + '</div></div></div>';
   h += '<div class="rep-stats"><div><b>' + es.length + '</b>توثيق</div><div><b>' + nPh + '</b>صورة</div><div><b>' + nos.length + '</b>بند اشتغل عليه</div><div><b>' + Object.keys(spaces).length + '</b>فراغ</div></div>';
   if (!es.length) h += '<div class="alert warn">مفيش توثيق في الفترة دي.</div>';
   else {
@@ -1733,8 +1768,7 @@ function buildReport() {
   }
   h += '<div class="muted" style="margin-top:16px;border-top:1px solid var(--line);padding-top:8px">اتعمل التقرير ' + fmtDate(today()) +
     ' من تطبيق Egyrestorer Heritage Coding · الصور الأصلية على Google Drive في فولدر «02 - توثيق أثناء الأعمال» مترتبة ببند المقايسة.</div></div>';
-  R.html = h; rr();
-  setTimeout(function () { var el = $('report'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 60);
+  return h;
 }
 function printReport() {
   busy('بجهّز صور التقرير…');
@@ -1761,7 +1795,7 @@ function signOut() {
 }function signOutNow() {
   LB = { pid: '', day: '', data: null, list: [], note: '', dirty: false, tab: 'day', rep: null, month: '' }; LOGF = '';
   SEC.people = null; NT.list = null; NT.state = ''; STAFF.list = null;
-  Auth.clear(); SB.signOut(); PROF = null; ACC.users = null; A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null }; W = null;
+  Auth.clear(); SB.signOut(); PROF = null; ACC.users = null; A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; SH.data = null; SH.bal = {}; SH.open = ''; PY = pyNew(); SF = sfNew(); RP.labor = []; RP.key = ''; PR = prNew(); CW = cwNew(); S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null }; W = null;
   if (MOCK) MOCK_OUT = true;
   drawAcct(); render();
 }
@@ -1827,7 +1861,7 @@ function start() {
   } else loadProjects();
 }
 document.addEventListener('click', function (e) { if (e.target && e.target.type === 'file') window._pickedAt = Date.now(); }, true);
-var NOTIF_VIEWS = ['leaves', 'accounts', 'projects', 'teams', 'notif', 'labor', 'posts'];
+var NOTIF_VIEWS = ['leaves', 'accounts', 'projects', 'teams', 'notif', 'labor', 'posts', 'safety'];
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js');
   navigator.serviceWorker.addEventListener('message', function (e) { // داس على إشعار والتطبيق مفتوح

@@ -735,6 +735,13 @@ var SERVER = (function () {
 
     // ---------- الرفع في الخلفية (upload.js) ----------
     inboxFolder: function (id) { return loadProject(id).then(function (e) { return { folder: e.p.folders.inbox }; }); },
+    /** فولدر صور مخالفات السيفتي جوه فولدر المشروع (بيتعمل أول مرة). المشروع مش لازم يكون متجهّز للتوثيق. */
+    safetyFolder: function (id) {
+      return D.listFolders(id).then(function (l) {
+        var f = l.filter(function (x) { return x.name === SAFETY_FOLDER; })[0];
+        return f ? f.id : D.createFolder(SAFETY_FOLDER, id);
+      }).then(function (f) { return { folder: f, thumbs: f }; });
+    },
     /** فولدر بند المقايسة (بيتعمل أول مرة) وأول اسم الصور. */
     workFolder: function (id, entry) {
       function out(p, item) {
