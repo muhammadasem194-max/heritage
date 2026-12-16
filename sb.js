@@ -249,7 +249,7 @@ var SBMock = {
       } else if (fn === 'staff_directory') {
         var every = sup || act && adm(me, 'hr'), lead = projs(me).filter(function (p) { return p.role === 'manager'; }).map(function (p) { return p.id; });
         out = d.users.filter(function (x) { return every || x.id === me.id || canManage(x) || projs(x).some(function (p) { return lead.indexOf(p.id) >= 0; }); }).map(function (x) {
-          return { id: x.id, is_super_admin: !!x.is_super_admin, roles: x.departments, email: x.email, full_name: x.full_name, job_title: x.job_title || '', status: x.status, attendance_required: x.attendance_required, departments: x.departments.map(function (y) { return y.id; }),
+          return { id: x.id, is_super_admin: !!x.is_super_admin, roles: x.departments, email: x.email, full_name: x.full_name, job_title: x.job_title || '', hire_date: every || x.id === me.id ? x.hire_date || null : null, emp_code: every || x.id === me.id ? x.emp_code || '' : null, status: x.status, attendance_required: x.attendance_required, departments: x.departments.map(function (y) { return y.id; }),
             projects: projs(x).filter(function (p) { return every || all || x.id === me.id || lead.indexOf(p.id) >= 0; }).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }) };
         });
       } else if (fn === 'set_project_member') {
@@ -267,6 +267,12 @@ var SBMock = {
         var jt = d.users.filter(function (u) { return u.email === String(a.p_email).toLowerCase(); })[0]; if (!jt) throw new Error('الحساب مش موجود');
         if (String(a.p_title || '').length > 60) throw new Error('المسمى طويل');
         jt.job_title = String(a.p_title || '').trim();
+      } else if (fn === 'set_employee_info') { // phase7_employee_info.sql
+        if (!sup && !hrHead) throw new Error('بيانات الموظف يكتبها الـ Super Admin أو مدير الموارد البشرية بس');
+        var ei = d.users.filter(function (u) { return u.email === String(a.p_email).toLowerCase(); })[0], ec = String(a.p_code || '').trim(); if (!ei) throw new Error('الحساب مش موجود');
+        if (a.p_hire_date && (a.p_hire_date < '1950-01-01' || a.p_hire_date > addDays(today(), 366))) throw new Error('تاريخ التعيين مش مظبوط');
+        var same = ec && d.users.filter(function (u) { return u !== ei && String(u.emp_code || '').toLowerCase() === ec.toLowerCase(); })[0]; if (same) throw new Error('الكود ده متسجل للموظف: ' + same.full_name);
+        ei.hire_date = a.p_hire_date || null; ei.emp_code = ec;
       } else if (fn === 'labor_projects') {
         if (!head && !hrHead) throw new Error('not allowed');
         var sp = {}; d.members.forEach(function (m) { sp[m.project] = m.name; });

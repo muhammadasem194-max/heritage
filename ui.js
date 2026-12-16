@@ -37,6 +37,7 @@ function toggleMenu() {
 /** القايمة الثابتة والشريط اللي تحت بيترسموا مع كل شاشة. */
 function drawNav() {
   document.body.setAttribute('data-view', S.view);
+  document.body.classList.toggle('gate', !signedIn());
   var side = $('side'), y = side.scrollTop;
   side.innerHTML = menuHtml(); side.scrollTop = y;
   var dep = S.view !== 'home' && (deptOf(S.view) || S.view === 'list' || S.view === 'new' || S.view === 'project' || S.view === 'assign' || S.view === 'labor');
@@ -102,7 +103,28 @@ function companyHtml() {
     '<h2>خبراء ترميم وصيانة التراث المعماري والحفاظ على المباني الأثرية</h2>' +
     '<a class="btn small" href="' + SITE_URL + '" target="_blank" rel="noopener">زيارة الموقع ↗</a></div></div>';
 }
+/** قبل الدخول: اللوجو على زخرفة هندسية، والدخول من الشريط اللي فوق. */
+function renderGate() {
+  $('app').innerHTML = '<section class="gate-in"><img src="logo.svg" alt="Egyrestorer"><p>الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر</p></section>';
+}
+/** سؤال بتصميم التطبيق. بيرجّع Promise: true لو وافق. o = {icon, title, text, ok, cancel, warn} */
+function askBox(o) {
+  return new Promise(function (res) {
+    var b = $('ask'), was = document.activeElement;
+    function end(v) { b.classList.add('hide'); b.innerHTML = ''; b.onclick = b.onkeydown = null; if (was && was.isConnected) was.focus(); res(v); }
+    b.innerHTML = '<div class="login-box" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askP"><div class="dept-ic ask-ic">' + ic(o.icon) + '</div><h2 id="askT">' + esc(o.title) + '</h2><div id="askP" class="' + (o.warn ? 'alert warn' : 'muted') + '">' + esc(o.text) + '</div>' +
+      '<div class="ask-acts"><button class="btn" data-a="1">' + esc(o.ok) + '</button><button class="btn secondary" data-a="0">' + esc(o.cancel) + '</button></div></div>';
+    b.classList.remove('hide');
+    b.onclick = function (e) { var t = e.target.closest('[data-a]'); if (t) end(t.getAttribute('data-a') === '1'); else if (e.target === b) end(false); };
+    b.onkeydown = function (e) {
+      if (e.key === 'Escape') { e.stopPropagation(); return end(false); }
+      if (e.key === 'Tab') { e.preventDefault(); var l = b.querySelectorAll('button'); (document.activeElement === l[0] ? l[1] : l[0]).focus(); }
+    };
+    b.querySelector('[data-a="0"]').focus();
+  });
+}
 function renderHome() {
+  if (!signedIn()) return renderGate();
   var acc = canAccounts(), h = helloHtml() + accStatusCard() + laborTaskHtml() + notifHomeCard();
   h += '<div class="home-cols"><div>' + attFeature() + '<div class="tiles' + (acc ? '' : ' one') + '">' +
     homeTile('leaves', '🌴', 'الإجازات', 'الطلبات والأرصدة', A.me && A.me.pendingLeaves ? A.me.pendingLeaves + ' طلب إجازة' : '') +
@@ -110,7 +132,7 @@ function renderHome() {
     '<div id="depts"><div class="section-head">الإدارات</div><div class="tiles depts">' +
     homeTile('docs', DEPT_IC.docs, DEPT_AR.engineering, DEPT_SUB.docs, '', true) + homeTile('projects', DEPT_IC.projects, DEPT_AR.projects, DEPT_SUB.projects, '', true) +
     homeTile('hr', DEPT_IC.hr, DEPT_AR.hr, DEPT_SUB.hr, '', true) + homeTile('finance', DEPT_IC.finance, DEPT_AR.finance, DEPT_SUB.finance, '', true) + '</div></div></div>' + companyHtml();
-  if (signedIn() && !SB.signedIn() && !canDocs()) h += '<div class="muted" style="text-align:center;margin-top:12px;font-size:12px">الإدارة وفريق التوثيق: <a href="#" onclick="loginSheet(\'docs\',\'\',\'\',true);return false">تسجيل دخول الإدارة</a></div>';
+
   $('app').innerHTML = h;
   if (signedIn() && !A.me && (Auth.token() || MOCK && !SB.signedIn() || PROF && PROF.status === 'active')) attOnce('me').then(function (me) { A.me = me; if (S.view === 'home') { var y = window.scrollY; renderHome(); window.scrollTo(0, y); } }).catch(function () { });
 }

@@ -2,7 +2,7 @@
  * العمالة اليومية: مدير المشروع بيسجّل كل يوم أسماء العمال الموجودين في موقعه، ومدير القطاع والموارد البشرية بيشوفوا ويحمّلوا التقرير.
  * ومعاها المسميات الوظيفية. القواعد الحقيقية على السيرفر (supabase/phase5_labor_titles.sql).
  */
-var JOB_TITLES = ['أخصائي ترميم', 'مشرف ترميم', 'مدير قسم الترميم', 'مهندس مشرف', 'مدير مشروعات', 'مدير قطاع المشروعات', 'مهندس مكتب فني'];
+var JOB_TITLES = ['مهندس موقع', 'مهندس مكتب فني', 'أخصائي ترميم', 'مشرف ترميم', 'مدير مشروعات', 'رئيس قطاع', 'مدير إدارة'];
 var CRAFTS = ['مرمم', 'فني ترميم', 'نجار', 'حداد', 'بنّا', 'مبيّض', 'نقاش', 'نحّات', 'كهربائي', 'سباك', 'عامل'];
 /** يقدر يكتب المسميات الوظيفية؟ Super Admin ومدير الموارد البشرية. */
 function canTitles() { return isSuper() || adminDepts().indexOf('hr') >= 0; }
@@ -11,18 +11,31 @@ function titleChip(t) { return t ? ' <span class="chip sel">' + esc(t) + '</span
 function titleSelect(email, cur) {
   var l = JOB_TITLES.slice(); if (cur && l.indexOf(cur) < 0) l.push(cur);
   return '<select aria-label="المسمى الوظيفي" data-e="' + esc(email) + '" data-c="' + esc(cur || '') + '" onchange="titleSet(this)"><option value="">— من غير مسمى —</option>' +
-    l.map(function (t) { return '<option value="' + esc(t) + '"' + (t === cur ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '<option value="+">مسمى تاني…</option></select>';
+    l.map(function (t) { return '<option value="' + esc(t) + '"' + (t === cur ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '<option value="+">✍ اكتب مسمى بإيدك…</option></select>';
+}
+/** خانة كتابة المسمى بالإيد، مكان القايمة في نفس الكارت. */
+function titleWrite(box, email, cur) {
+  box.innerHTML = '<input aria-label="اكتب المسمى الوظيفي" placeholder="اكتب المسمى الوظيفي" maxlength="60" autocomplete="off"><div class="row" style="margin-top:8px"><button class="btn small grow">حفظ المسمى</button><button class="btn secondary small">رجوع للقايمة</button></div>';
+  var i = box.querySelector('input'), b = box.querySelectorAll('button');
+  var back = function () { box.innerHTML = titleSelect(email, cur); };
+  var save = function () { var v = i.value.replace(/\s+/g, ' ').trim(); if (!v) { i.focus(); return toast('اكتب المسمى الأول', 2500); } titleSave(box, email, v); };
+  b[0].onclick = save; b[1].onclick = back;
+  i.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.stopPropagation(); back(); } };
+  i.focus();
 }
 function titleSet(el) {
-  var v = el.value, email = el.getAttribute('data-e');
-  if (v === '+') { v = prompt('اكتب المسمى الوظيفي:'); v = v == null ? null : v.replace(/\s+/g, ' ').trim().slice(0, 60); if (!v) { el.value = el.getAttribute('data-c'); return; } }
+  var email = el.getAttribute('data-e'), cur = el.getAttribute('data-c');
+  if (el.value === '+') return titleWrite(el.parentNode, email, cur);
+  titleSave(el.parentNode, email, el.value, function () { el.value = cur; });
+}
+function titleSave(box, email, v, undo) {
   busy('بحفظ…');
   SB.rpc('set_job_title', { p_email: email, p_title: v }).then(function () {
     done(); toast('✔ اتحفظ المسمى الوظيفي', 2500);
     var set = function (u) { if (String(u.email).toLowerCase() === email.toLowerCase()) u.job_title = v; };
     (ACC.users || []).forEach(set); (STAFF.list || []).forEach(set); (SEC.people || []).forEach(set); if (PROF) set(PROF);
-    if (S.view === 'accounts') accRR(); else if ($('empList')) { el.parentNode.innerHTML = titleSelect(email, v); attEmpList(); }
-  }).catch(function (e) { el.value = el.getAttribute('data-c'); fail(e); });
+    if (S.view === 'accounts') accRR(); else if ($('empList')) { box.innerHTML = titleSelect(email, v); attEmpList(); }
+  }).catch(function (e) { if (undo) undo(); fail(e); });
 }
 
 // ================= العمالة =================

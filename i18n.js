@@ -26,6 +26,15 @@
     'التعيين على المشروعات لمدير القطاع ومديرين الإدارات بس.': 'Project assignments are for the sector director and department managers only.', 'لسه مفيش موظفين في إدارتك.': 'There are no employees in your department yet.', 'مدير المشروع بيشوف التوثيق بس.': 'The project manager can only view the documentation.',
     'مدير المشروع بيسجّل العمالة ويوافق على إجازات فريقه في المشروع ده بس. بيشوف التوثيق من غير ما يعدّل فيه.': 'The project manager records labor and approves the team\'s leave for that project only. They view the documentation but cannot edit it.',
     'التعديل والحذف للي وثّق الشغل في نفس اليوم بس. بعد كده كلّم الإدارة الهندسية.': 'Only the person who recorded the work can edit or delete it, on the same day. After that, ask the engineering department.',
+    // ===== نسخة 29: شاشة الدخول وكارت الموظف =====
+    'الدخول بإيميل الشركة فقط': 'Sign in with your company email only', 'تسجيل الخروج': 'Sign out', 'خروج': 'Sign out', 'هتحتاج إيميل الشركة والباسورد علشان تدخل تاني.': 'You will need your company email and password to sign in again.',
+    'صورة لسه ما اترفعتش. هتفضل محفوظة على الموبايل وتكمّل لما تدخل بنفس الحساب.': 'photos are not uploaded yet. They stay on this phone and continue when you sign in with the same account.',
+    'الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر': 'Egypt\'s leading company in heritage restoration and architectural ornament',
+    '✍ اكتب مسمى بإيدك…': '✍ Type a title…', 'اكتب المسمى الوظيفي': 'Type the job title', 'حفظ المسمى': 'Save title', 'رجوع للقايمة': 'Back to list', 'اكتب المسمى الأول': 'Type the title first',
+    'بيانات الوظيفة': 'Job details', 'الإدارة التابع ليها': 'Department', 'صفته في الإدارة': 'Role in the department', 'شيله من الإدارة': 'Remove from department', 'إدارة أو قسم تاني': 'Another department', 'اختار الإدارة أو القسم': 'Choose the department',
+    'تاريخ التعيين': 'Hire date', 'كود الموظف': 'Employee code', 'حفظ التاريخ والكود': 'Save date and code', 'المشروع التابع ليه': 'Assigned project', 'اسم المشروع': 'Project name', 'دوره في المشروع': 'Role in the project', '+ مشروع تاني': '+ Another project', 'اختار المشروع': 'Choose the project',
+    'بيانات الموظف يكتبها الـ Super Admin أو مدير الموارد البشرية بس': 'Only the Super Admin or the HR manager can edit employee details', 'تاريخ التعيين مش مظبوط': 'The hire date is not valid', 'الكود ده متسجل للموظف:': 'This code is already used by:',
+    'مهندس موقع': 'Site engineer', 'رئيس قطاع': 'Sector head', 'مدير إدارة': 'Department manager',
     // ===== نسخة 28: الوظيفة في الإدارة منفصلة عن المشاريع =====
     'الوظيفة والمشاريع': 'Position and projects', 'الوظيفة في الإدارة': 'Position in the department', 'صلاحيات على الإدارة وموظفينها. مالهاش علاقة بالمشاريع.': 'Authority over the department and its staff. Not related to projects.', 'صلاحيات خاصة': 'Special permissions',
     'إضافة إدارة أو قسم': 'Add a department', '+ إضافة إدارة أو قسم': '+ Add a department', 'المكتب الفني وقسم التراث والقسم المعماري بيتبعوا مدير الإدارة الهندسية، فمالهمش مدير لوحدهم.': 'The technical office, heritage and architecture sections report to the engineering manager, so they have no manager of their own.',

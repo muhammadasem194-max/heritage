@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
 <script>try { if (localStorage.getItem('hc_night')) document.documentElement.classList.add('night'); } catch (e) { }</script>
-<script src="i18n.js?v=28"></script>
-<script src="icons.js?v=28"></script>
+<script src="i18n.js?v=29"></script>
+<script src="icons.js?v=29"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -279,6 +279,29 @@
   .acc-box td { padding: 3px 0; }
   .acc-box select { padding: 7px 10px; }
   .acc-box label { margin-top: 6px; font-size: 14px; }
+  .emp h3 { margin: 0 0 4px; font-size: 16px; color: var(--accent); }
+  .emp label { margin: 10px 0 4px; font-size: 13px; }
+  .emp select, .emp input { min-height: 44px; min-width: 0; }
+  .emp-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+  .emp-row > .grow { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+  .emp-row small { display: block; font-size: 12px; color: var(--muted); }
+  .emp-row select { width: 46%; flex: none; }
+  .emp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .emp-two input[type=date] { -webkit-appearance: none; appearance: none; width: 100%; }
+  /* قبل الدخول */
+  #ask { position: fixed; inset: 0; z-index: 45; background: rgba(43,33,27,.6); }
+  .ask-ic { margin: 0 auto 8px; width: 56px; height: 56px; font-size: 22px; }
+  .ask-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 18px; }
+  .ask-acts .btn { min-height: 46px; }
+  body.gate { --bar: 0px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; padding-inline-start: 0; background: #30251e; }
+  .gate #side, .gate #bar, .gate #menuBtn { display: none; }
+  .gate header .brand-logo { display: block !important; width: 40px; height: 42px; }
+  .gate #acctBtn { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; padding: 5px 16px; }
+  .gate main { flex: 1; display: grid; width: 100%; max-width: none !important; padding: 0 !important; }
+  .gate-in { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 32px 24px calc(56px + env(safe-area-inset-bottom)); text-align: center; color: #f2e2d1;
+    background: radial-gradient(circle at 50% 44%, rgba(48,37,30,.9) 0, rgba(48,37,30,.55) 190px, rgba(48,37,30,0) 420px), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='-44 -44 88 88' fill='none' stroke='%23e5bd98' stroke-opacity='.26' stroke-width='1.1'%3E%3Cpath d='M-20-20H20V20H-20ZM0-28.3 28.3 0 0 28.3-28.3 0ZM-44 0H-28.3M28.3 0H44M0-44V-28.3M0 28.3V44M-44-44-20-20M44-44 20-20M44 44 20 20M-44 44-20 20'/%3E%3C/svg%3E") center/88px, radial-gradient(ellipse at 50% 30%, #694936 0, #3e2b23 60%, #30251e 100%); }
+  .gate-in img { width: min(46vw, 190px); height: auto; }
+  .gate-in p { margin: 0; font-size: 15px; max-width: 300px; line-height: 1.8; text-wrap: balance; }
   /* التقارير: ورقة فاتحة دايمًا (حتى في الوضع الليلي) علشان الطباعة */
   .rep { background: #fff; color: var(--ink); color-scheme: light; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
   .rep h1 { font-size: 20px; margin: 0; }
@@ -345,6 +368,7 @@
 </header>
 <div id="upBar" class="no-print hide" role="status" onclick="upOpen()"></div>
 <div id="menu" class="hide" onclick="if(event.target===this)closeMenu()"></div>
+<div id="ask" class="no-print hide"></div>
 <nav id="side" class="no-print" aria-label="القايمة"></nav>
 <main id="app"></main>
 <nav id="bar" class="no-print" aria-label="التنقل"></nav>
@@ -355,24 +379,24 @@
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=28"></script>
-<script src="coding.js?v=28"></script>
-<script src="drive.js?v=28"></script>
-<script src="attend-core.js?v=28"></script>
-<script src="attend.js?v=28"></script>
-<script src="sb.js?v=28"></script>
-<script src="accounts.js?v=28"></script>
-<script src="sector.js?v=28"></script>
-<script src="push.js?v=28"></script>
-<script src="chat.js?v=28"></script>
-<script src="refresh.js?v=28"></script>
-<script src="upload.js?v=28"></script>
-<script src="xlsx.js?v=28"></script>
-<script src="plan.js?v=28"></script>
-<script src="boq.js?v=28"></script>
-<script src="photos.js?v=28"></script>
-<script src="labor.js?v=28"></script>
-<script src="ui.js?v=28"></script>
+<script src="config.js?v=29"></script>
+<script src="coding.js?v=29"></script>
+<script src="drive.js?v=29"></script>
+<script src="attend-core.js?v=29"></script>
+<script src="attend.js?v=29"></script>
+<script src="sb.js?v=29"></script>
+<script src="accounts.js?v=29"></script>
+<script src="sector.js?v=29"></script>
+<script src="push.js?v=29"></script>
+<script src="chat.js?v=29"></script>
+<script src="refresh.js?v=29"></script>
+<script src="upload.js?v=29"></script>
+<script src="xlsx.js?v=29"></script>
+<script src="plan.js?v=29"></script>
+<script src="boq.js?v=29"></script>
+<script src="photos.js?v=29"></script>
+<script src="labor.js?v=29"></script>
+<script src="ui.js?v=29"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -394,7 +418,7 @@ function fail(e) {
   done();
   var msg = e && e.message ? e.message : String(e);
   if (/^AUTH:/.test(msg) && (SB.signedIn() || PROF)) { SB.signOut(); PROF = null; return showSignIn(msg.slice(5).trim()); }
-  if (/^AUTH:/.test(msg)) { if (confirm(msg.slice(5).trim() + '\nتسجّل دخول دلوقتي؟')) { saveUiState(); Auth.signIn(); } return; }
+  if (/^AUTH:/.test(msg)) return showSignIn(msg.slice(5).trim());
   alert('حصلت مشكلة:\n' + msg);
 }
 
@@ -407,6 +431,7 @@ var KIND_AR = { space: 'فراغ', zone: 'زون', WL: 'وجه حائط', D: 'ب
 var DEPT_AR = { projects: 'قطاع المشروعات', engineering: 'الإدارة الهندسية', eng_heritage: 'قسم التراث', eng_arch: 'القسم المعماري', restoration: 'إدارة الترميم والصيانة', siteeng: 'الإدارة الهندسية للمشروعات', techoffice: 'المكتب الفني', hr: 'إدارة الموارد البشرية', finance: 'الإدارة المالية' };
 var DEPT_IC = { docs: '🏢', eng_arch: '📏', hr: '👥', finance: '💰', projects: '📋' };
 function render() {
+  if (!signedIn()) S.view = 'home';
   closeMenu(); if (PX) photoClose(); drawNav();
   $('backBtn').classList.toggle('hide', S.view === 'home');
   if (S.view === 'home') { $('title').textContent = 'المرمم المصري'; renderHome(); }
@@ -1692,11 +1717,12 @@ function saveUiState() {
 }
 function signOut() {
   var n = upCount();
-  if (!confirm((n ? 'فيه ' + n + ' صورة لسه ما اترفعتش. هتفضل محفوظة على الموبايل وتكمّل لما تدخل بنفس الحساب.\n' : '') + 'تسجيل خروج من الآب؟')) return;
-  busy();
-  Promise.race([PUSH.disable(), new Promise(function (r) { setTimeout(r, 4000); })]).then(function () { done(); signOutNow(); });
-}
-function signOutNow() {
+  askBox({ icon: 'logout', title: 'تسجيل الخروج', text: n ? n + ' صورة لسه ما اترفعتش. هتفضل محفوظة على الموبايل وتكمّل لما تدخل بنفس الحساب.' : 'هتحتاج إيميل الشركة والباسورد علشان تدخل تاني.', warn: !!n, ok: 'خروج', cancel: 'إلغاء' }).then(function (yes) {
+    if (!yes) return;
+    busy();
+    Promise.race([PUSH.disable(), new Promise(function (r) { setTimeout(r, 4000); })]).then(function () { done(); signOutNow(); });
+  });
+}function signOutNow() {
   LB = { pid: '', day: '', data: null, list: [], note: '', dirty: false, tab: 'day', rep: null, month: '' }; LOGF = '';
   SEC.people = null; NT.list = null; NT.state = ''; STAFF.list = null;
   Auth.clear(); SB.signOut(); PROF = null; ACC.users = null; A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; S = { view: 'home', mode: 'before', tab: 'plans', dtab: 'log', projects: [], project: null, level: null, space: null, zone: '', capture: null }; W = null;
@@ -1706,7 +1732,7 @@ function signOutNow() {
 // ---------- تسجيل الدخول ----------
 var MOCK_OUT = /[?&]out=1/.test(location.search);
 /** داخل بحساب؟ (في التجريبي: ?out=1 يجرّب شكل اللي لسه ما دخلش) */
-function signedIn() { return SB.signedIn() || (MOCK ? !MOCK_OUT : !!Auth.token()); }
+function signedIn() { return SB.signedIn() || MOCK && !MOCK_OUT; }
 /** زرار الحساب فوق على الشمال: «دخول» أو «خروج». */
 function drawAcct() {
   drawUnread(); drawNav();
@@ -1717,26 +1743,12 @@ function drawAcct() {
   b.setAttribute('aria-label', signedIn() ? 'تسجيل خروج' : 'تسجيل الدخول');
 }
 function acct() { if (signedIn()) signOut(); else loginSheet(); }
-// نافذة تسجيل الدخول (loginSheet) في accounts.js: إيميل الشركة، ودخول جوجل للي لسه ما عندوش إيميل شركة
-function loginGo(kind, target, from) {
-  if (target === undefined) { target = ACC.target; from = ACC.from; }
-  if (target) localStorage.setItem('hc_ui', JSON.stringify({ view: target, from: from }));
-  if (MOCK) { MOCK_OUT = false; drawAcct(); closeMenu(); localStorage.removeItem('hc_ui'); return target ? go(target, from) : render(); }
-  Auth.signIn(false, kind);
-}
+// نافذة تسجيل الدخول (loginSheet) في accounts.js: إيميل الشركة بس
 function showSignIn(err) { S.view = 'home'; drawAcct(); render(); loginSheet('', '', err); }
 /** معاه صلاحية قسم التوثيق (الدرايف)؟ في التجريبي: ?staff=1 يجرّب شكل الموظف. */
 function canDocs() { return MOCK ? (!MOCK_OUT && !SB.signedIn() && !/[?&]staff=1/.test(location.search)) || sbDocs() : Auth.hasDrive() || sbDocs(); }
 /** داخل بإيميل الشركة ومن موظفين قطاع المشروعات؟ بيشتغل على المشاريع عن طريق السيرفر (المتعيّن عليها بس، إلا لو من الإدارة الهندسية أو مدير). */
 function sbDocs() { return sectorMember(); }
-// قبل ما الجلسة تخلص (ساعة) نجددها لما الآب يرجع للواجهة، علشان ما تقطعش وإنت بتصوّر
-function refreshIfNeeded() {
-  if (MOCK || SB.signedIn() || document.visibilityState !== 'visible' || $('overlay').style.display === 'flex') return;
-  if (Date.now() - (window._pickedAt || 0) < 120000) return; // راجع من الكاميرا — ما نقطعش الرفع
-  if (S.view === 'att' && $('overlay').style.display !== 'flex' && Date.now() - (window._pickedAt || 0) < 300000) return;
-  if (!localStorage.getItem('hc_kind') && !S.wasIn) return; // لسه ما دخلش أصلًا
-  if (!Auth.token(10)) { saveUiState(); Auth.signIn(true); }
-}
 function start() {
   // راجع من لينك في الإيميل (تأكيد الحساب / باسورد جديد)؟
   var hr = SB.enabled() ? SB.consumeHash() : null;
@@ -1754,18 +1766,7 @@ function start() {
       S.view = 'home'; drawAcct(); render(); alert(e.message);
     });
   }
-  if (!MOCK) {
-    var r = Auth.consumeRedirect();
-    if (r && r !== 'ok') {
-      if (r === 'interaction_required' || r === 'login_required' || r === 'consent_required') return Auth.signIn();
-      return showSignIn('ما تمش تسجيل الدخول: ' + r);
-    }
-    if (Auth.token()) {
-      S.wasIn = true;
-      document.addEventListener('visibilitychange', refreshIfNeeded);
-      setInterval(refreshIfNeeded, 60000);
-    }
-  }
+  if (!MOCK) Auth.clear(); // دخول جوجل اتلغى من نسخة 29: أي جلسة قديمة على الجهاز تتمسح
   drawAcct();
   // جاي من إشعار على التليفون (?go=leaves)
   var gq = new URLSearchParams(location.search), gv = gq.get('go');

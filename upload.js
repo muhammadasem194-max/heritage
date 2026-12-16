@@ -85,6 +85,8 @@ function upKick() {
 }
 function upLater(ms) { clearTimeout(UP.timer); UP.timer = setTimeout(upRun, ms); }
 function upRun() {
+  // صور اتحفظت أيام دخول الإدارة بجوجل: تكمّل على حساب الشركة لو صاحبه بيشوف كل المشروعات
+  if (SB.signedIn() && PROF && PROF.status === 'active' && seesAllProjects()) UP.jobs.forEach(function (j) { if (j.who === 'google') { j.who = upWho(); UP.total += upLeft(j); UPDB.save(j).catch(function () { }); } });
   upDraw();
   if (UP.running || UP.auth || !upWho() || navigator.onLine === false) return;
   var now = Date.now(), l = upMine().filter(function (j) { return !j.failed; });
