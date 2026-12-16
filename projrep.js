@@ -48,7 +48,7 @@ function prForce() {
       done(); if (PR !== pr || PR.day !== day) return; PR.data = { att: r[0], labor: r[1] }; if (S.view === 'prep') prRR();
     }).catch(fail);
   }
-  $('prBody').innerHTML = top + '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="window.print()">🖨 طباعة / PDF</button><button class="btn secondary grow" onclick="prForceXlsx()">⬇ Excel</button></div></div>' + prForceHtml(prForceCalc());
+  $('prBody').innerHTML = top + '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="printPage(\'قوة العمل \' + prProject().name + \' \' + PR.day)">🖨 طباعة / PDF</button><button class="btn secondary grow" onclick="prForceXlsx()">⬇ Excel</button></div></div>' + prForceHtml(prForceCalc());
 }
 function prForceCalc() {
   var at = {}, seen = {}, a = PR.data.att, lb = PR.data.labor, cats = PR_CATS.map(function (c) { return { t: c.t, all: [] }; }), other = { t: 'إدارات تانية', all: [] }, visit = { t: 'حضروا من غير تعيين', all: [], guest: true };

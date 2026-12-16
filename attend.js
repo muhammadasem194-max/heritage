@@ -288,7 +288,7 @@ function attRangeHtml() {
 function attReport() {
   var h = '<div class="card no-print"><h3>تقرير الحضور والانصراف</h3>' + attRangeHtml() +
     '<button class="btn block big" style="margin:12px 0 8px" onclick="attDownload()">⬇ تحميل التقرير (Excel)</button>' +
-    '<div class="row"><button class="btn secondary grow" onclick="attBuildReport()">عرض التقرير</button>' + (A.rep ? '<button class="btn ghost grow" onclick="window.print()">🖨 طباعة / PDF</button>' : '') + '</div>' +
+    '<div class="row"><button class="btn secondary grow" onclick="attBuildReport()">عرض التقرير</button>' + (A.rep ? '<button class="btn ghost grow" onclick="printPage(\'تقرير الحضور من \' + A.rep.from + \' إلى \' + A.rep.to)">🖨 طباعة / PDF</button>' : '') + '</div>' +
     '<label class="row" style="margin-top:8px"><input type="checkbox" style="width:auto" ' + (A.repDetail ? 'checked' : '') + ' onchange="A.repDetail=this.checked;attRR()"> اعرض تفاصيل كل يوم على الشاشة (ملف Excel فيه التفاصيل دايمًا)</label>' +
     (A.admin.sheetUrl ? '<div style="margin-top:8px"><a target="_blank" href="' + A.admin.sheetUrl + '">فتح شيت الحضور على جوجل ↗</a></div>' : '') + '</div>';
   if (A.rep) h += attReportHtml(A.rep);

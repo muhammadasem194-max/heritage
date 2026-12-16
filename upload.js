@@ -88,17 +88,19 @@ function upRun() {
   // صور اتحفظت أيام دخول الإدارة بجوجل: تكمّل على حساب الشركة لو صاحبه بيشوف كل المشروعات
   if (SB.signedIn() && PROF && PROF.status === 'active' && seesAllProjects()) UP.jobs.forEach(function (j) { if (j.who === 'google') { j.who = upWho(); UP.total += upLeft(j); UPDB.save(j).catch(function () { }); } });
   upDraw();
-  if (UP.running || UP.auth || !upWho() || navigator.onLine === false) return;
+  if (UP.running) return;
+  upMine().forEach(function (j) { if (j.pick) upItemSet(j, j.pick); }); // بند اتختار والشغلانة كانت بتترفع
+  if (UP.auth || !upWho() || navigator.onLine === false) return;
   var now = Date.now(), l = upMine().filter(function (j) { return !j.failed; });
   if (!l.length) return;
   var job = l.filter(function (j) { return j.next <= now; })[0];
   if (!job) return upLater(Math.max(500, Math.min.apply(null, l.map(function (j) { return j.next; })) - now));
-  UP.running = true;
+  UP.running = true; UP.cur = job;
   var wait = 0, go = function () { return upJob(job); };
   // لو التطبيق مفتوح في نافذتين، واحدة بس اللي ترفع
   var p = navigator.locks ? navigator.locks.request('hc_up', { ifAvailable: true }, function (k) { if (k) return go(); wait = 10000; }) : go();
   Promise.resolve(p).catch(function (e) { return upFail(job, e); }).then(function () {
-    UP.running = false; upDraw();
+    UP.running = false; UP.cur = null; upDraw();
     if (wait) upLater(wait); else upRun();
   });
 }
@@ -253,7 +255,7 @@ function upOpen() {
   $('menu').classList.remove('hide'); upDraw();
 }
 /** البند اتشال من المقايسة بعد ما الصور اتاخدت: الموظف يختار البند الصح والصور تكمّل. */
-function upNoItem(j) { return j.kind === 'work' && !j.add && /مش موجود في المقايسة/.test(j.err || ''); }
+function upNoItem(j) { return j.kind === 'work' && !j.add && !j.pick && /مش موجود في المقايسة/.test(j.err || ''); }
 var UPI = null;
 function upItemOpen(id) {
   var j = upFind(id); if (!j) return;
@@ -273,11 +275,20 @@ function upItemDraw() {
 }
 function upItemPick(no) {
   var j = UPI && upFind(UPI.id); if (!j) return closeMenu();
-  if (UP.running) { toast('ثانية واحدة وجرّب تاني', 2000); return; } // محاولة رفع شغالة دلوقتي
+  var p;
+  if (UP.cur === j) { j.pick = no; p = UPDB.save(j); } // بتترفع دلوقتي: البند يتغيّر أول ما المحاولة دي تخلص (upRun)
+  else p = upItemSet(j, no); // شغلانة تانية هي اللي بتترفع: مالهاش دعوة
+  p.catch(function () { }).then(function () { closeMenu(); upKick(); toast('✔ الصور هتكمّل رفع على البند الجديد', 3500); });
+}
+function upItemSet(j, no) {
   var old = j.entry.boq;
-  j.up.forEach(function (x) { if (x && !x.from) x.from = old; });
-  j.label = String(j.label || '').replace(old + ' · ', no + ' · '); j.entry.boq = no;
-  UPDB.save(j).catch(function () { }).then(function () { closeMenu(); upRetry(j.id); toast('✔ الصور هتكمّل رفع على البند الجديد', 3500); });
+  delete j.pick;
+  if (no !== old) {
+    j.up.forEach(function (x) { if (x && !x.from) x.from = old; });
+    j.label = String(j.label || '').replace(old + ' · ', no + ' · '); j.entry.boq = no;
+  }
+  j.failed = false; j.bad = 0; j.tries = 0; j.next = 0; j.err = '';
+  return UPDB.save(j).catch(function () { });
 }
 function upFind(id) { return UP.jobs.filter(function (j) { return j.id === id; })[0]; }
 function upRetry(id) { var j = upFind(id); if (!j) return; j.failed = false; j.bad = 0; j.tries = 0; j.next = 0; j.err = ''; UPDB.save(j).catch(function () { }).then(upKick); }

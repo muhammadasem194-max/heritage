@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
 <script>try { if (localStorage.getItem('hc_night')) document.documentElement.classList.add('night'); } catch (e) { }</script>
-<script src="i18n.js?v=32"></script>
-<script src="icons.js?v=32"></script>
+<script src="i18n.js?v=33"></script>
+<script src="icons.js?v=33"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -428,29 +428,30 @@
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=32"></script>
-<script src="coding.js?v=32"></script>
-<script src="drive.js?v=32"></script>
-<script src="attend-core.js?v=32"></script>
-<script src="attend.js?v=32"></script>
-<script src="sb.js?v=32"></script>
-<script src="accounts.js?v=32"></script>
-<script src="sector.js?v=32"></script>
-<script src="push.js?v=32"></script>
-<script src="chat.js?v=32"></script>
-<script src="refresh.js?v=32"></script>
-<script src="upload.js?v=32"></script>
-<script src="xlsx.js?v=32"></script>
-<script src="plan.js?v=32"></script>
-<script src="boq.js?v=32"></script>
-<script src="photos.js?v=32"></script>
-<script src="labor.js?v=32"></script>
-<script src="safety.js?v=32"></script>
-<script src="posts.js?v=32"></script>
-<script src="sheets.js?v=32"></script>
-<script src="payroll.js?v=32"></script>
-<script src="projrep.js?v=32"></script>
-<script src="ui.js?v=32"></script>
+<script src="config.js?v=33"></script>
+<script src="coding.js?v=33"></script>
+<script src="drive.js?v=33"></script>
+<script src="attend-core.js?v=33"></script>
+<script src="attend.js?v=33"></script>
+<script src="sb.js?v=33"></script>
+<script src="accounts.js?v=33"></script>
+<script src="sector.js?v=33"></script>
+<script src="push.js?v=33"></script>
+<script src="chat.js?v=33"></script>
+<script src="refresh.js?v=33"></script>
+<script src="upload.js?v=33"></script>
+<script src="xlsx.js?v=33"></script>
+<script src="pdf.js?v=33"></script>
+<script src="plan.js?v=33"></script>
+<script src="boq.js?v=33"></script>
+<script src="photos.js?v=33"></script>
+<script src="labor.js?v=33"></script>
+<script src="safety.js?v=33"></script>
+<script src="posts.js?v=33"></script>
+<script src="sheets.js?v=33"></script>
+<script src="payroll.js?v=33"></script>
+<script src="projrep.js?v=33"></script>
+<script src="ui.js?v=33"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -1718,7 +1719,7 @@ function renderReportTab() {
       : '<label>الشهر</label><input type="month" value="' + R.month + '" onchange="R.month=this.value||today().slice(0,7);R.html=\'\';rr()">') +
     '<div class="row" style="margin-top:10px"><button class="btn" onclick="buildReport()">عرض التقرير</button>' +
     (R.html ? '<button class="btn secondary" onclick="printReport()">🖨 طباعة / حفظ PDF</button>' : '') + '</div>' +
-    '<div class="muted" style="margin-top:6px">على الموبايل: من شاشة الطباعة دوس مشاركة ← حفظ في الملفات، وهيتحفظ PDF.</div></div>';
+    '<div class="muted" style="margin-top:6px">على الموبايل: الزرار بينزّل ملف PDF على طول.</div></div>';
   h += '<div id="report">' + R.html + '</div>';
   $('tab').innerHTML = h;
   loadImages();
@@ -1753,12 +1754,12 @@ function worksHtml(r) {
       var it = boqItem(no) || {}, list = byBoq[no], ph = 0, stg = {};
       list.forEach(function (e) { ph += e.photos.length; stg[e.stage] = 1; });
       var pc = pctAt(no);
-      return '<tr><td class="code">' + esc(no) + '</td><td>' + esc(it.title || '') + '</td><td>' + esc(it.unit || '') + '</td><td>' + esc(it.qty || '') + '</td><td>' + list.length + '</td><td>' + ph + '</td><td>' +
+      return '<tr><td class="code">' + esc(no) + '</td><td>' + esc(boqBrief(it.title)) + '</td><td>' + esc(it.unit || '') + '</td><td>' + esc(it.qty || '') + '</td><td>' + list.length + '</td><td>' + ph + '</td><td>' +
         STAGES.filter(function (s) { return stg[s[0]]; }).map(function (s) { return s[1]; }).join('، ') + '</td><td>' + (pc != null ? pc + '%' : '—') + '</td></tr>';
     }).join('') + '</table>';
     h += '<h2>تفاصيل التوثيق</h2>' + nos.map(function (no) {
       var it = boqItem(no) || {};
-      return '<h3><span class="code">' + esc(no) + '</span> — ' + esc(it.title || '') + '</h3>' + byBoq[no].map(function (e) {
+      return '<h3><span class="code">' + esc(no) + '</span> — ' + esc(boqBrief(it.title)) + '</h3>' + byBoq[no].map(function (e) {
         return '<div class="rep-entry"><div><b>' + fmtDate(e.date) + '</b> · ' + STAGE_LABEL[e.stage] + (e.percent != null ? ' · التنفيذ ' + e.percent + '%' : '') +
           '</div><div>' + entryWhereHtml(e) + '</div>' +
           (e.note ? '<div>' + esc(e.note) + '</div>' : '') + (e.by ? '<div class="muted">وثّقه: ' + esc(e.by) + '</div>' : '') +
@@ -1776,7 +1777,7 @@ function printReport() {
   (function wait() {
     var pending = Array.prototype.slice.call(document.querySelectorAll('#report img[data-fid]')).filter(function (i) { return !i.getAttribute('src') && !i.getAttribute('data-failed'); });
     if (pending.length && Date.now() - t0 < 20000) return setTimeout(wait, 300);
-    done(); setTimeout(function () { window.print(); }, 150);
+    done(); setTimeout(function () { printPage('تقرير متابعة الأعمال ' + S.project.name + ' ' + today()); }, 150);
   })();
 }
 

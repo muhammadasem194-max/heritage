@@ -51,6 +51,16 @@ function boqTree(list) {
 /** العنوان للعرض من غير ":-" اللي في آخره. */
 function boqName(t) { return String(t || '').replace(/[\s:\-–—.]+$/, '').trim() || String(t || ''); }
 function boqShort(t) { t = String(t || '').replace(/[\s:\-–—.]+$/, '').trim(); return t.length > 70 ? t.slice(0, 70) + '…' : t; }
+/** اسم مختصر للتقارير: من غير الوحدة اللي في أوله، وبيقف قبل الشرح («يشمل البند…»)، و55 حرف بالكتير من غير ما يقطع كلمة. */
+function boqBrief(t) {
+  var full = String(t || '').replace(/\u0640/g, '').replace(/\s+/g, ' ').replace(/^[\s:\-–—.،]+/, '').trim(), M = 55;
+  var s = full.replace(/^ب(المتر|العدد|المقطوعية|الطن|الكيلو ?جرام|اليوم|الشهر)( (ال)?(مسطح|مكعب|طول[ىي]))?(?=[\s:\-–—])[\s:\-–—]*/, '') || full;
+  if (s.length <= M) return s.replace(/[\s:\-–—.،]+$/, '');
+  var m = / (و ?)?(يشمل|تشمل|شامل[ةه]?|البند|الفئة|السعر|الثمن|[كط]ما|طبقا|وفقا|حسب|[إا]ستخدام|ب[إا]ستخدام|وذلك|بما|على أن|على [اأ][ىي]|علي [اأ][ىي])(?=[\sً])|[.:](?=\s|$)/.exec(s.slice(12));
+  if (m) s = s.slice(0, 12 + m.index);
+  if (s.length > M) s = s.slice(0, M + 1).replace(/\s+\S*$/, '').slice(0, M).replace(/( (و|من|في|فى|على|علي|إلى|أو|او|عن|مع|يحتو[ىي]|الذ[ىي]|التي|التى|\d+))+$/, '') + '…';
+  return s.replace(/[\s:\-–—.،]+$/, '');
+}
 function boqFind(root, key) {
   var out = null;
   root.all.forEach(function (g) {

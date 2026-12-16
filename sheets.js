@@ -147,6 +147,7 @@ function shPrint(email) {
 }
 /** يطبع صفحات على ورقة الشركة لوحدها، من غير هوامش المتصفح. title = اسم ملف الـ PDF. */
 function lhPrint(html, title) {
+  if (pdfPhone()) return pdfSave(html, title, true);
   lhClean();
   var b = document.createElement('div'), st = document.createElement('style'), was = document.title;
   b.id = 'lhPrint'; b.innerHTML = html; st.id = 'lhStyle'; st.textContent = '@media print{@page{size:A4;margin:0}}';
@@ -205,7 +206,7 @@ function hrReports() {
   var t = [['company', 'الشركة'], ['projects', 'المشروعات'], ['att', 'تقرير الحضور']];
   var head = '<div class="tabs no-print">' + t.map(function (x) { return '<button class="' + (RP.tab === x[0] ? 'on' : '') + '" onclick="RP.tab=\'' + x[0] + '\';attRR()">' + x[1] + '</button>'; }).join('') + '</div>';
   if (RP.tab === 'att') { attReport(); $('attBody').insertAdjacentHTML('afterbegin', head); return; }
-  $('attBody').innerHTML = head + '<div class="card no-print">' + attRangeHtml() + '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="rpXlsx()">⬇ Excel</button><button class="btn secondary grow" onclick="window.print()">🖨 طباعة / PDF</button></div></div><div id="rpBody"></div>';
+  $('attBody').innerHTML = head + '<div class="card no-print">' + attRangeHtml() + '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="rpXlsx()">⬇ Excel</button><button class="btn secondary grow" onclick="printPage((RP.tab===\'company\'?\'تقرير الشركة \':\'تقرير المشروعات \')+A.repFrom+\' إلى \'+A.repTo)">🖨 طباعة / PDF</button></div></div><div id="rpBody"></div>';
   if (!A.repFrom || !A.repTo || A.repTo < A.repFrom) { $('rpBody').innerHTML = '<div class="empty">اختار تاريخ البداية والنهاية</div>'; return; }
   var k = A.repFrom + A.repTo;
   if (A.rep && RP.key === k) { $('rpBody').innerHTML = RP.tab === 'company' ? rpCompany() : rpProjects(); return; }
