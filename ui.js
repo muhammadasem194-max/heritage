@@ -22,7 +22,7 @@ function menuHtml() {
     it('docs', DEPT_IC.docs, DEPT_AR.engineering) + it('projects', DEPT_IC.projects, DEPT_AR.projects) +
     (signedIn() && canDept('projects') ? it('teams', '📋', 'المشروعات', 'sector') + SECTIONS.map(function (s) { return it(s.view, s.ic, deptName(s.id), 'sector'); }).join('') + (canLabor() ? it('labor', '👷', 'العمالة اليومية', 'sector') : '') : '') +
     (canProj() && !canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'sector') : '') +
-    it('hr', DEPT_IC.hr, DEPT_AR.hr) + (canDept('hr') && hrAdmin() ? Object.keys(HR_VIEWS).map(function (v) { return it(v, HR_VIEWS[v].ic, HR_VIEWS[v].title, 'hr'); }).join('') : '') + (canProj() && canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'hr') : '') +
+    it('hr', DEPT_IC.hr, DEPT_AR.hr) + (canDept('hr') && hrAdmin() ? Object.keys(HR_VIEWS).map(function (v) { return it(v, HR_VIEWS[v].ic, HR_VIEWS[v].title, 'hr'); }).join('') : '') + (canDept('hr') && SB.signedIn() && canTitles() ? it('workers', '👷', 'عمال الشركة', 'hr') : '') + (canProj() && canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'hr') : '') +
     it('finance', DEPT_IC.finance, DEPT_AR.finance) +
     (canNotif() ? '<div class="menu-h">حسابي</div>' + it('notif', '🔔', 'الإشعارات' + (PROF.unread ? ' <b class="chip on">' + PROF.unread + '</b>' : '')) : '') +
     (canAccounts() ? '<div class="menu-h">الإدارة</div>' + it('accounts', '🔑', 'الحسابات والصلاحيات') : '') +
@@ -140,4 +140,4 @@ function renderHome() {
 // الكيبورد مفتوح: نخفي الشريط اللي تحت علشان ما يغطيش على الكتابة
 document.addEventListener('focusin', function (e) { if (e.target.matches && e.target.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea')) document.body.classList.add('typing'); });
 document.addEventListener('focusout', function () { setTimeout(function () { var a = document.activeElement; if (!a || !/^(INPUT|TEXTAREA)$/.test(a.tagName)) document.body.classList.remove('typing'); }, 50); });
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('menu').classList.contains('hide')) closeMenu(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !PX && !$('menu').classList.contains('hide')) closeMenu(); });

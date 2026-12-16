@@ -191,13 +191,52 @@ function upDraw() {
   if (el._h !== h) { el._h = h; el.innerHTML = h; }
   el.style.top = document.querySelector('header').offsetHeight + 'px';
   document.body.classList.toggle('uploading', !!h);
-  if ($('upList')) $('upList').innerHTML = upListHtml();
+  var l = $('upList'), lh = l && upListHtml();
+  if (l && l._h !== lh) { l._h = lh; l.innerHTML = lh; upPicsLoad(); } // من غير إعادة رسم لو مفيش جديد: الصور ما ترعشش
+}
+// ---------- صور الشغلانة: الموظف يشوفها قبل ما يغيّر البند ----------
+var UPT = {}; // روابط الصور المصغّرة الجاهزة: رقم الشغلانة:رقم الصورة
+/** الصورة من الموبايل لو لسه ما اترفعتش، ومن الدرايف لو اترفعت. */
+function upPicUrl(j, i, full) {
+  return UPDB.photo(j.id + ':' + i).catch(function () { return null; }).then(function (ph) {
+    if (ph) return URL.createObjectURL(new Blob([Uint8Array.from(atob(!full && ph.thumb || ph.data), function (c) { return c.charCodeAt(0); })], { type: 'image/jpeg' }));
+    return (j.up[i] ? Promise.resolve(j) : UPDB.job(j.id)).then(function (s) { // ممكن نافذة تانية تكون رفعتها
+      var x = s && s.up[i]; if (!x) throw new Error('الصورة مش موجودة على الموبايل');
+      return api('imageUrl', !full && x.t || x.f);
+    });
+  });
+}
+function upPicsHtml(j, strip) {
+  var h = ''; for (var i = 0; i < j.n; i++) { var k = j.id + ':' + i; h += '<button class="up-pic' + (j.up[i] ? ' ok' : '') + '" aria-label="' + I18N.tr('افتح الصورة') + ' ' + (i + 1) + '" onclick="upPicOpen(\'' + j.id + '\',' + i + ')"><img alt="" data-up="' + k + '"' + (UPT[k] ? ' src="' + UPT[k] + '"' : '') + '></button>'; }
+  return '<div class="up-pics' + (strip ? ' strip' : '') + '">' + h + '</div>';
+}
+function upPicsLoad() {
+  var l = [].slice.call(document.querySelectorAll('img[data-up]:not([src])')).map(function (x) { return x.getAttribute('data-up'); }), n = 0;
+  function next() {
+    if (n >= l.length) return;
+    var k = l[n++], at = k.lastIndexOf(':'), j = upFind(k.slice(0, at)); if (!j) return next();
+    return (UPT[k] ? Promise.resolve(UPT[k]) : upPicUrl(j, +k.slice(at + 1))).then(function (u) { UPT[k] = u; upPicSet(k, function (im) { im.src = u; }); }, function () { upPicSet(k, function (im) { im.parentNode.classList.add('err'); }); }).then(next);
+  }
+  next(); next(); next();
+}
+function upPicSet(k, fn) { [].forEach.call(document.querySelectorAll('img[data-up="' + k + '"]'), fn); }
+function upPicOpen(id, i) {
+  var j = upFind(id); if (!j) return toast('الصور دي اترفعت خلاص', 2500);
+  var l = []; for (var n = 0; n < j.n; n++) l.push(n);
+  PX = { up: id, i: i, title: j.label || '', list: l.map(function (n) { var u; return { name: safeFile((j.label || 'photo').replace(/ · /g, '_')) + '_' + pad(n + 1, 2) + '.jpg', get: function () { return u || (u = upPicUrl(j, n, true).catch(function (e) { u = null; throw e; })); } }; }) };
+  photoShow();
+}
+/** بيانات تفكّر الموظف هو صوّر إيه: التاريخ والوقت والمرحلة والمكان والملاحظة. */
+function upInfoHtml(j) {
+  var e = j.entry || {}, t = new Date(j.at), st = STAGES.filter(function (s) { return s[0] === e.stage; })[0];
+  return '<div class="muted"><span>' + fmtDate(e.date || ymd(t)) + '</span> · <span dir="ltr">' + pad(t.getHours(), 2) + ':' + pad(t.getMinutes(), 2) + '</span>' + (st ? ' · <span>' + st[1] + '</span>' : '') +
+    (e.percent || e.percent === 0 ? ' · <span dir="ltr">' + esc(e.percent) + '%</span>' : '') + '</div>' + (e.note ? '<div class="up-note nt">' + esc(e.note) + '</div>' : '');
 }
 function upListHtml() {
   var l = upMine();
   return l.length ? l.map(function (j) {
     var sent = j.n - upLeft(j);
-    return '<div class="entry" style="text-align:start"><div class="row"><div class="grow"><b class="nt">' + esc(j.pname) + '</b><div class="muted nt">' + esc(j.label || '') + '</div></div><span class="chip" dir="ltr">' + sent + ' / ' + j.n + '</span></div>' +
+    return '<div class="entry" style="text-align:start"><div class="row"><div class="grow"><b class="nt">' + esc(j.pname) + '</b><div class="muted nt">' + esc(j.label || '') + '</div></div><span class="chip" dir="ltr">' + sent + ' / ' + j.n + '</span></div>' + upInfoHtml(j) + upPicsHtml(j) +
       (j.err ? '<div class="muted" style="color:var(--err)">' + esc(j.err) + '</div>' : '') +
       (upNoItem(j) ? '<button class="btn block small" style="margin-top:6px" onclick="upItemOpen(\'' + j.id + '\')">🔁 اختار بند تاني</button>' : '') +
       (j.failed ? '<div class="row" style="margin-top:6px"><button class="btn small" onclick="upRetry(\'' + j.id + '\')">جرّب تاني</button><button class="btn ghost small danger" onclick="upDelete(\'' + j.id + '\')">🗑 حذف</button></div>' : '') + '</div>';
@@ -206,9 +245,10 @@ function upListHtml() {
 function upOpen() {
   if (UP.auth) return loginSheet();
   if (!upMine().length) return;
+  Object.keys(UPT).forEach(function (k) { if (!upFind(k.slice(0, k.lastIndexOf(':')))) { if (/^blob:/.test(UPT[k])) URL.revokeObjectURL(UPT[k]); delete UPT[k]; } }); // شغلانات خلصت
   $('menu').innerHTML = '<div class="login-box"><button class="login-x" onclick="closeMenu()" aria-label="إغلاق">✕</button><h2>الصور اللي بتترفع</h2>' +
-    '<div class="muted" style="margin-bottom:10px">كمّل شغلك عادي. الرفع بيمشي طول ما التطبيق مفتوح، ولو قفلته هيكمّل لما تفتحه تاني.</div><div id="upList">' + upListHtml() + '</div></div>';
-  $('menu').classList.remove('hide');
+    '<div class="muted" style="margin-bottom:10px">كمّل شغلك عادي. الرفع بيمشي طول ما التطبيق مفتوح، ولو قفلته هيكمّل لما تفتحه تاني.</div><div class="muted" style="margin-bottom:10px">دوس على أي صورة علشان تكبّرها. علامة ✓ يعني اترفعت.</div><div id="upList"></div></div>';
+  $('menu').classList.remove('hide'); upDraw();
 }
 /** البند اتشال من المقايسة بعد ما الصور اتاخدت: الموظف يختار البند الصح والصور تكمّل. */
 function upNoItem(j) { return j.kind === 'work' && !j.add && /مش موجود في المقايسة/.test(j.err || ''); }
@@ -221,8 +261,8 @@ function upItemOpen(id) {
     UPI = { id: id, list: p.during && p.during.boq || [], p: '', q: '', draw: upItemDraw };
     $('menu').innerHTML = '<div class="login-box"><button class="login-x" onclick="closeMenu()" aria-label="إغلاق">✕</button><h2>اختار بند تاني</h2>' +
       '<div class="muted" style="margin-bottom:10px"><span>البند القديم اتشال من المقايسة. اختار البند الصح والصور هتكمّل رفع عليه.</span> <b class="nt">' + esc(j.label || '') + '</b></div>' +
-      '<input id="upItemQ" placeholder="ابحث برقم البند أو جزء من الوصف…" oninput="upItemDraw()"><div id="upItemList" style="margin-top:6px;text-align:start"></div></div>';
-    $('menu').classList.remove('hide'); upItemDraw();
+      '<div class="up-top">' + upInfoHtml(j) + upPicsHtml(j, true) + '<input id="upItemQ" placeholder="ابحث برقم البند أو جزء من الوصف…" oninput="upItemDraw()"></div><div id="upItemList" style="margin-top:6px;text-align:start"></div></div>';
+    $('menu').classList.remove('hide'); upItemDraw(); upPicsLoad();
   }).catch(fail);
 }
 function upItemDraw() {

@@ -2,7 +2,8 @@
  * الصور بعد الرفع: فتح الصورة بحجمها من جوه التطبيق (حسابات الشركة مالهاش دخول مباشر على الدرايف)،
  * وتنزيلها على الجهاز، ورفع نسخة معدّلة مكانها (الأصل بيفضل محفوظ ويترجع)، وتعديل بيانات التوثيق نفسه.
  */
-var PX = null; // {list: [{f, name, o}], i, entry, row, orig}
+var PX = null; // {list: [{f, name, o}], i, entry, row, orig}، أو up لصور لسه بتترفع (كل صورة ليها get بيرجّع الرابط)
+function photoUrl(p, id) { return p.get ? p.get() : api('imageUrl', id); }
 function photoOpen(entryId, fid) {
   var e = S.project.during.entries.filter(function (x) { return x.id === entryId; })[0]; if (!e) return;
   PX = { entry: entryId, list: e.photos, i: Math.max(0, e.photos.map(function (p) { return p.f; }).indexOf(fid)), title: e.boq + ' · ' + (entrySpace(S.project, e) || '') };
@@ -17,7 +18,7 @@ function photoShow() { $('photoBox').classList.remove('hide'); document.body.sty
 function photoClose() { PX = null; $('photoBox').classList.add('hide'); $('photoBox').innerHTML = ''; document.body.style.overflow = ''; }
 function photoStep(n) { if (!PX) return; PX.i = (PX.i + n + PX.list.length) % PX.list.length; PX.orig = false; photoDraw(); }
 function photoDraw() {
-  var p = PX.list[PX.i], id = PX.orig && p.o ? p.o : p.f, many = PX.list.length > 1, ent = PX.entry && entryById(PX.entry), can = !PX.entry || !!ent && canEditEntry(S.project.id, ent);
+  var p = PX.list[PX.i], id = PX.orig && p.o ? p.o : p.f, many = PX.list.length > 1, ent = PX.entry && entryById(PX.entry), can = !PX.up && (!PX.entry || !!ent && canEditEntry(S.project.id, ent));
   $('photoBox').innerHTML = '<div class="pv-head"><b class="grow nt" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(PX.title) + '</b>' + (many ? '<span dir="ltr">' + (PX.i + 1) + ' / ' + PX.list.length + '</span>' : '') +
     '<button class="login-x" style="position:static" onclick="photoClose()" aria-label="إغلاق">✕</button></div>' +
     '<div class="stage"><div id="pxWait">بحمّل الصورة…</div><img id="pxImg" class="hide" alt="الصورة"></div>' +
@@ -28,7 +29,7 @@ function photoDraw() {
     (p.o ? '<button class="btn ghost" onclick="PX.orig=!PX.orig;photoDraw()">' + (PX.orig ? 'عرض المعدّلة' : 'عرض الأصل') + '</button>' + (can ? '<button class="btn ghost" onclick="photoRestore()">↻ <span>رجّع الأصل</span></button>' : '') : '') +
     (many ? '<button class="btn ghost" onclick="photoStep(1)" aria-label="الصورة اللي بعدها">' + ic(I18N.lang === 'en' ? 'right' : 'left') + '</button>' : '') + '</div>';
   var here = PX, k = PX.i, o = PX.orig;
-  api('imageUrl', id).then(function (u) {
+  photoUrl(p, id).then(function (u) {
     if (PX !== here || PX.i !== k || PX.orig !== o) return;
     var im = $('pxImg'); im.onload = function () { $('pxWait') && $('pxWait').classList.add('hide'); im.classList.remove('hide'); }; im.src = u;
   }).catch(function (e) { if (PX === here && PX.i === k && $('pxWait')) $('pxWait').textContent = 'الصورة ما اتفتحتش: ' + (e.message || e).replace(/^AUTH:\s*/, ''); });
@@ -36,7 +37,7 @@ function photoDraw() {
 function photoSave() {
   var p = PX.list[PX.i], id = PX.orig && p.o ? p.o : p.f, name = p.name || 'photo_' + (PX.i + 1) + '.jpg';
   busy('بنزّل الصورة…');
-  api('imageUrl', id).then(function (u) { return fetch(u); }).then(function (r) { return r.blob(); }).then(function (b) { done(); saveFile(b, /\.\w{3,4}$/.test(name) ? name : name + '.jpg'); }).catch(fail);
+  photoUrl(p, id).then(function (u) { return fetch(u); }).then(function (r) { return r.blob(); }).then(function (b) { done(); saveFile(b, /\.\w{3,4}$/.test(name) ? name : name + '.jpg'); }).catch(fail);
 }
 function photoReplace(input) {
   var f = input.files[0], px = PX; input.value = ''; if (!f || !px) return;
@@ -65,7 +66,7 @@ function photoDone(p, px, msg) {
 }
 document.addEventListener('keydown', function (e) {
   if (!PX || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) return;
-  if (e.key === 'Escape') photoClose(); else if (e.key === 'ArrowLeft') photoStep(I18N.lang === 'en' ? -1 : 1); else if (e.key === 'ArrowRight') photoStep(I18N.lang === 'en' ? 1 : -1);
+  if (e.key === 'Escape') { e.stopImmediatePropagation(); photoClose(); } // الشاشة اللي ورا الصورة تفضل مفتوحة else if (e.key === 'ArrowLeft') photoStep(I18N.lang === 'en' ? -1 : 1); else if (e.key === 'ArrowRight') photoStep(I18N.lang === 'en' ? 1 : -1);
 });
 
 // ---------- مين يعدّل أو يحذف توثيق متسجّل ----------

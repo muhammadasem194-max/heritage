@@ -265,16 +265,24 @@ function attEmptyProject(site) { return JSON.stringify({ name: site.name, site: 
 
 /** كل حساب مفعّل ومطلوب منه البصمة يبقى في شيت الموظفين، حتى لو لسه ما فتحش التطبيق. */
 function attSyncStaff(store, staff, now) {
-  var have = {}, n = 0;
-  store.employees().forEach(function (e) { have[e.email] = 1; });
-  (staff || []).forEach(function (u) {
-    var em = String(u.email || '').toLowerCase();
-    if (!em || have[em] || u.status !== 'active' || u.attendance_required === false) return;
-    store.saveEmployee({ email: em, name: u.full_name || em.split('@')[0], role: 'employee', sites: 'all', active: true, since: now.date, annual: '' });
-    have[em] = 1; n++;
+  function missing() {
+    var have = {};
+    store.employees().forEach(function (e) { have[e.email] = 1; });
+    return (staff || []).filter(function (u) {
+      var em = String(u.email || '').toLowerCase();
+      if (!em || have[em] || u.status !== 'active' || u.attendance_required === false) return false;
+      return have[em] = 1;
+    });
+  }
+  if (!missing().length) return 0;
+  return attLocked(store, function () { // نقرا تاني جوه القفل علشان ما نضيفش حد مرتين
+    var l = missing();
+    l.forEach(function (u) { var em = String(u.email).toLowerCase(); store.saveEmployee({ email: em, name: u.full_name || em.split('@')[0], role: 'employee', sites: 'all', active: true, since: now.date, annual: '' }); });
+    return l.length;
   });
-  return n;
 }
+/** الكتابة في الشيت واحد ورا التاني. أي حاجة بطيئة (صور، إيميلات) لازم تفضل برّه. */
+function attLocked(store, fn) { return store.locked ? store.locked(fn) : fn(); }
 
 /**
  * كل الطلبات بتعدّي من هنا. store = التخزين (شيت جوجل في Apps Script، أو localStorage في التجريبي):
@@ -289,8 +297,10 @@ function attSyncStaff(store, staff, now) {
 function attEnsureEmployee(store, email, extra, now) {
   if (!extra || extra.exempt) return;
   email = String(email || '').toLowerCase();
-  var has = store.employees().some(function (e) { return e.email === email; });
-  if (!has) store.saveEmployee({ email: email, name: extra.name || email.split('@')[0], role: 'employee', sites: 'all', active: true, since: now.date, annual: '' });
+  function has() { return store.employees().some(function (e) { return e.email === email; }); }
+  if (!has()) attLocked(store, function () {
+    if (!has()) store.saveEmployee({ email: email, name: extra.name || email.split('@')[0], role: 'employee', sites: 'all', active: true, since: now.date, annual: '' });
+  });
 }
 
 function attHandle(store, email, action, p, now, extra) {
@@ -440,10 +450,13 @@ function attHandle(store, email, action, p, now, extra) {
   }
 
   if (action === 'punch') {
-    var today = store.today(email, now.date);
-    var chk = attCheckPunch({ emp: emp, sites: store.sites(), settings: settings, today: today, type: p.type, pos: p.pos, now: now });
+    var pSites = store.sites(), check = function () { return attCheckPunch({ emp: emp, sites: pSites, settings: settings, today: store.today(email, now.date), type: p.type, pos: p.pos, now: now }); };
+    var chk = check();
     if (!p.selfie) throw new Error('لازم صورة سيلفي مع التسجيل.');
     var selfieId = store.saveSelfie(p.selfie, now.date + '_' + now.time.replace(':', '') + '_' + (emp.name || email).replace(/[\\\/:*?"<>|]/g, '') + '_' + (p.type === 'in' ? 'حضور' : 'انصراف') + '.jpg');
+    // الصورة اترفعت خلاص. القفل للكتابة بس، وبنراجع تاني جواه علشان دوستين ورا بعض ما يتسجّلوش مرتين
+    try { return attLocked(store, function () {
+    chk = check();
     var rec = {
       date: now.date, time: now.time, mins: now.mins, iso: now.iso, email: email, name: emp.name, type: p.type,
       siteId: chk.site.id, siteName: chk.site.name, lat: +(+p.pos.lat).toFixed(6), lng: +(+p.pos.lng).toFixed(6),
@@ -451,6 +464,7 @@ function attHandle(store, email, action, p, now, extra) {
     };
     store.append(rec);
     return attPublicRec(rec);
+    }); } catch (e) { if (store.dropSelfie) try { store.dropSelfie(selfieId); } catch (x) { } throw e; }
   }
 
   needAdmin();

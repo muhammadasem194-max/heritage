@@ -63,3 +63,42 @@ function saveFile(blob, name) {
   if (!navigator.canShare({ files: [f] })) return link();
   navigator.share({ files: [f] }).catch(function (e) { if (e.name !== 'AbortError') link(); });
 }
+/** يقرا ملف .xlsx: بيرجّع كل ورقة كصفوف من النصوص. من غير مكتبات. */
+function xlsxRead(buf) {
+  var b = new Uint8Array(buf), v = new DataView(buf), dec = new TextDecoder(), files = {}, e = b.length - 22, BAD = 'الملف مش Excel حديث. افتحه في Excel واحفظه بصيغة xlsx.';
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) return Promise.reject(new Error(BAD));
+  for (var n = v.getUint16(e + 10, true), o = v.getUint32(e + 16, true); n--;) {
+    var nl = v.getUint16(o + 28, true);
+    files[dec.decode(b.subarray(o + 46, o + 46 + nl))] = { m: v.getUint16(o + 10, true), s: v.getUint32(o + 42, true), l: v.getUint32(o + 20, true) };
+    o += 46 + nl + v.getUint16(o + 30, true) + v.getUint16(o + 32, true);
+  }
+  function text(name) {
+    var f = files[name]; if (!f) return Promise.resolve('');
+    var s = f.s + 30 + v.getUint16(f.s + 26, true) + v.getUint16(f.s + 28, true), d = b.subarray(s, s + f.l);
+    if (!f.m) return Promise.resolve(dec.decode(d));
+    if (!window.DecompressionStream) return Promise.reject(new Error('المتصفح ده قديم ومش بيقرا Excel. افتح الصفحة من الكمبيوتر.'));
+    return new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  }
+  function xml(t) { return new DOMParser().parseFromString(t, 'text/xml'); }
+  function all(x, tag) { return Array.prototype.slice.call(x.getElementsByTagNameNS('*', tag)); }
+  function str(x) { return all(x, 't').filter(function (t) { return t.parentNode.localName !== 'rPh'; }).map(function (t) { return t.textContent; }).join(''); }
+  return Promise.all([text('xl/workbook.xml'), text('xl/_rels/workbook.xml.rels'), text('xl/sharedStrings.xml')]).then(function (r) {
+    if (!r[0]) throw new Error(BAD);
+    var rel = {}, sh = r[2] ? all(xml(r[2]), 'si').map(str) : [];
+    all(xml(r[1]), 'Relationship').forEach(function (x) { var t = x.getAttribute('Target'); rel[x.getAttribute('Id')] = t[0] === '/' ? t.slice(1) : 'xl/' + t; });
+    return Promise.all(all(xml(r[0]), 'sheet').map(function (s) { return text(rel[s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')]); })).then(function (l) {
+      return l.filter(Boolean).map(function (t) {
+        return all(xml(t), 'row').map(function (row) {
+          var out = [], i = -1;
+          all(row, 'c').forEach(function (c) {
+            var ref = (c.getAttribute('r') || '').replace(/\d/g, ''), ty = c.getAttribute('t'), val = all(c, 'v')[0];
+            i = ref ? ref.split('').reduce(function (a, ch) { return a * 26 + ch.charCodeAt(0) - 64; }, 0) - 1 : i + 1;
+            out[i] = ty === 'inlineStr' ? str(c) : !val ? '' : ty === 's' ? sh[+val.textContent] || '' : val.textContent;
+          });
+          return Array.from(out, function (x) { return x == null ? '' : x; });
+        });
+      });
+    });
+  });
+}

@@ -5,7 +5,7 @@
 
 // ================= الاتصال =================
 var ATT = {
-  call: function (action, p, again) {
+  call: function (action, p, again, busyN) {
     p = p || {};
     if (MOCK) return new Promise(function (res) { setTimeout(res, 150); }).then(function () { return AttMock.handle(action, p); });
     var url = (window.HERITAGE_CONFIG || {}).attendanceUrl;
@@ -23,6 +23,13 @@ var ATT = {
         if (!j.ok && j.code === 'AUTH' && SB.signedIn()) {
           if (again) throw new Error('السيرفر مش قادر يتأكد من حسابك دلوقتي. إنت لسه داخل — جرّب تاني بعد شوية.');
           return SB.renew().then(function () { return ATT.call(action, p, true); });
+        }
+        // زحمة على السيرفر: مفيش حاجة اتكتبت، فبنستنى شوية ونعيد لوحدنا (السيرفر القديم بيرد برسالة جوجل)
+        if (!j.ok && (j.code === 'BUSY' || /lock timeout|مهلة التأمين/i.test(j.error))) {
+          busyN = busyN || 0;
+          if (busyN >= 2) throw new Error('السيرفر عليه زحمة دلوقتي، وما اتسجّلش حاجة. جرّب تاني بعد نص دقيقة.');
+          if (action === 'punch') busy('السيرفر عليه زحمة. بعيد المحاولة لوحدي، ما تقفلش التطبيق…');
+          return new Promise(function (res) { setTimeout(res, 2000 + Math.random() * 4000); }).then(function () { return ATT.call(action, p, again, busyN + 1); });
         }
         if (!j.ok) throw new Error((j.code === 'AUTH' ? 'AUTH: ' : '') + j.error);
         return j.data;

@@ -22,7 +22,7 @@ function canEng() {
   return canDept('docs');
 }
 /** الشاشة دي تبع أنهي إدارة؟ (الحضور والإجازات والإشعارات لكل الموظفين، فمالهمش إدارة) */
-function deptOf(v) { return v === 'docs' || v === 'heritage' || v === 'arch' ? 'docs' : v === 'projects' || v === 'teams' || inSector(v) ? 'projects' : v === 'hr' || HR_VIEWS[v] ? 'hr' : v === 'finance' ? v : ''; }
+function deptOf(v) { return v === 'docs' || v === 'heritage' || v === 'arch' ? 'docs' : v === 'projects' || v === 'teams' || inSector(v) ? 'projects' : v === 'hr' || v === 'workers' || HR_VIEWS[v] ? 'hr' : v === 'finance' ? v : ''; }
 var DEPT_LOCK = { docs: 'الإدارة الهندسية لموظفينها بس.', projects: 'قطاع المشروعات لموظفينه بس.', hr: 'إدارة الموارد البشرية لموظفينها بس.', finance: 'الإدارة المالية لموظفينها بس.' };
 /** كل حساب يفتح إدارته بس. الـ Super Admin ودخول جوجل بتاع الإدارة بيفتحوا الكل. */
 function canDept(k) {

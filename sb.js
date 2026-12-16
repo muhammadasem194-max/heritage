@@ -197,7 +197,12 @@ var SBMock = {
     function note(ids, title, body, view) { ids.forEach(function (i) { d.notes.unshift({ id: 'n' + Math.random().toString(36).slice(2), user: i, title: title, body: body || '', view: view, created_at: new Date().toISOString(), read_at: null }); }); }
     d.msgs = d.msgs || []; d.reads = d.reads || {}; d.labor = d.labor || [];
     var hrHead = act && adm(me, 'hr'), runsP = function (x, pid) { return sect(x) && projs(x).some(function (p) { return p.id === pid && p.role === 'manager'; }); };
-    function laborSee(pid) { if (!act || !(runsP(me, pid) || head || hrHead)) throw new Error('العمالة لمدير المشروع ومدير القطاع والموارد البشرية بس'); }
+    d.leads = d.leads || {}; d.workers = d.workers || []; // phase8_labor_lead.sql
+    function leadOf(pid) { var u = d.leads[pid] && find(d.leads[pid]); return u && inProject(pid, u) ? u : null; }
+    function recs(pid) { var l = leadOf(pid); return act && (runsP(me, pid) || !!l && l.id === me.id); }
+    function wNeed() { if (!sup && !hrHead) throw new Error('قايمة العمال يعدّلها الـ Super Admin أو مدير الموارد البشرية بس'); }
+    function wNext() { return d.workers.reduce(function (m, w) { return Math.max(m, w.id); }, 0) + 1; }
+    function laborSee(pid) { if (!act || !(recs(pid) || head || hrHead)) throw new Error('العمالة لمدير المشروع ومدير القطاع والموارد البشرية بس'); }
     function laborRow(pid, day) { return d.labor.filter(function (l) { return l.project === pid && l.day === day; })[0]; }
     function chatMsgs(pid) { return d.msgs.filter(function (m) { return m.project === pid; }); }
     function inProject(pid, x) { return x.status === 'active' && sect(x) && projs(x).some(function (p) { return p.id === pid; }); }
@@ -207,7 +212,8 @@ var SBMock = {
     try {
       var t = a.target && find(a.target), out = null;
       if (fn === 'my_profile') out = Object.assign(pub(me), { pending_count: d.users.filter(function (u) { return u.status === 'pending' && u.id !== me.id && canManage(u); }).length,
-        labor_due: act ? projs(me).filter(function (p) { return runsP(me, p.id) && !laborRow(p.id, today()); }).map(function (p) { return { id: p.id, name: p.name }; }) : [],
+        labor_due: act ? projs(me).filter(function (p) { return recs(p.id) && !laborRow(p.id, today()); }).map(function (p) { return { id: p.id, name: p.name }; }) : [],
+        labor_lead: Object.keys(d.leads).filter(function (k) { var l = leadOf(k); return l && l.id === me.id; }),
         all_projects: all, projects: sect(me) ? projs(me).map(function (p) { p.unread = chatMsgs(p.id).filter(function (m) { return m.user !== me.id && !m.deleted && m.id > (d.reads[p.id + me.id] || 0); }).length; return p; }) : [], unread: d.notes.filter(function (n) { return n.user === me.id && !n.read_at; }).length });
       else if (fn === 'admin_users') out = d.users.filter(canManage).map(pub).reverse();
       else if (fn === 'approve_user') {
@@ -262,6 +268,32 @@ var SBMock = {
           d.members.push({ project: a.p_project, name: a.p_name, user: t.id, role: a.new_role });
           if ((!old || old.role !== a.new_role) && t.id !== me.id) note([t.id], a.new_role === 'manager' ? 'بقيت مدير مشروع' : 'اتعيّنت على مشروع', a.p_name, 'projects');
         }
+        if (a.new_role !== 'member' && d.leads[a.p_project] === t.id) {
+          delete d.leads[a.p_project];
+          if (!a.new_role) note(d.members.filter(function (m) { return m.project === a.p_project && m.role === 'manager'; }).map(function (m) { return m.user; }), 'مسؤول العمالة اتشال من المشروع. اختار غيره.', a.p_name, 'labor');
+        }
+      } else if (fn === 'set_labor_lead') {
+        if (!act || !runsP(me, a.p_project)) throw new Error('مسؤول العمالة يحدده مدير المشروع بس');
+        if (t && (!inProject(a.p_project, t) || runsP(t, a.p_project))) throw new Error('اختار حد من الموظفين المتعيّنين على المشروع');
+        var lw = d.leads[a.p_project], ln = projs(me).filter(function (p) { return p.id === a.p_project; })[0].name;
+        if (t) d.leads[a.p_project] = t.id; else delete d.leads[a.p_project];
+        if (t && lw !== t.id) note([t.id], 'بقيت مسؤول تسجيل العمالة', ln, 'labor');
+        if (lw && (!t || lw !== t.id)) note([lw], 'تسجيل العمالة مابقاش عليك', ln, '');
+        out = true;
+      } else if (fn === 'company_workers_list') {
+        if (!sup && !hrHead && !projs(me).some(function (p) { return recs(p.id); })) throw new Error('قايمة العمال للي بيسجّل العمالة والموارد البشرية بس');
+        out = d.workers.filter(function (w) { return sup || hrHead || w.active; }).sort(function (x, y) { return x.n.localeCompare(y.n, 'ar'); });
+      } else if (fn === 'set_company_worker') {
+        wNeed(); if (!a.p_name) throw new Error('اكتب اسم العامل');
+        if (d.workers.some(function (w) { return w.id !== a.p_id && (a.p_code ? w.c.toLowerCase() === a.p_code.toLowerCase() : !w.c && w.n === a.p_name); })) throw new Error('الاسم أو الكود ده متسجل لعامل تاني');
+        var cw = { id: a.p_id || wNext(), n: a.p_name, j: a.p_trade, c: a.p_code, active: a.p_active };
+        d.workers = d.workers.filter(function (w) { return w.id !== a.p_id; }).concat([cw]); out = true;
+      } else if (fn === 'import_company_workers') {
+        wNeed(); out = { added: 0, updated: 0 };
+        a.p_rows.forEach(function (r) {
+          var by = function (f) { return d.workers.filter(f)[0]; }, x = r.c ? by(function (w) { return w.c.toLowerCase() === r.c.toLowerCase(); }) || by(function (w) { return !w.c && w.n === r.n; }) : by(function (w) { return w.n === r.n; });
+          if (x) { x.n = r.n; x.j = r.j || x.j; x.c = r.c || x.c; out.updated++; } else { d.workers.push({ id: wNext(), n: r.n, j: r.j, c: r.c, active: true }); out.added++; }
+        });
       } else if (fn === 'set_job_title') {
         if (!sup && !hrHead) throw new Error('المسمى الوظيفي يكتبه الـ Super Admin أو مدير الموارد البشرية بس');
         var jt = d.users.filter(function (u) { return u.email === String(a.p_email).toLowerCase(); })[0]; if (!jt) throw new Error('الحساب مش موجود');
@@ -280,10 +312,13 @@ var SBMock = {
       } else if (fn === 'labor_day') {
         laborSee(a.p_project);
         var lr = laborRow(a.p_project, a.p_day), kn = {};
-        d.labor.filter(function (l) { return l.project === a.p_project; }).sort(function (x, y) { return x.day < y.day ? -1 : 1; }).forEach(function (l) { l.workers.forEach(function (w) { kn[w.n] = w; }); });
-        out = { saved: !!lr, workers: lr ? lr.workers : [], note: lr ? lr.note : '', by: lr ? find(lr.by).full_name : '', at: lr ? lr.at : null, known: Object.keys(kn).map(function (k) { return kn[k]; }) };
+        d.labor.filter(function (l) { return l.project === a.p_project; }).sort(function (x, y) { return x.day < y.day ? -1 : 1; }).forEach(function (l) { l.workers.forEach(function (w) { kn[w.n + '|' + (w.c || '')] = { n: w.n, j: w.j, c: w.c || '' }; }); });
+        var ll = leadOf(a.p_project);
+        out = { saved: !!lr, workers: lr ? lr.workers : [], note: lr ? lr.note : '', by: lr ? find(lr.by).full_name : '', at: lr ? lr.at : null, can_save: recs(a.p_project), lead: ll ? { id: ll.id, name: ll.full_name } : null,
+          team: runsP(me, a.p_project) ? d.users.filter(function (x) { return inProject(a.p_project, x) && !runsP(x, a.p_project); }).map(function (x) { return { id: x.id, name: x.full_name }; }) : null, known: Object.keys(kn).map(function (k) { return kn[k]; }) };
       } else if (fn === 'save_labor') {
-        if (!act || !runsP(me, a.p_project)) throw new Error('تسجيل العمالة لمدير المشروع بس');
+        if (!recs(a.p_project)) throw new Error('تسجيل العمالة لمدير المشروع أو المسؤول اللي كلّفه بس');
+        a.p_workers.forEach(function (w) { if (w.d === false && !w.s) throw new Error('اختار يوم كامل أو سهرة للعامل: ' + w.n); });
         if (a.p_day > today() || a.p_day < addDays(today(), -7)) throw new Error('التسجيل لآخر 7 أيام بس');
         d.labor = d.labor.filter(function (l) { return !(l.project === a.p_project && l.day === a.p_day); });
         d.labor.push({ project: a.p_project, day: a.p_day, workers: a.p_workers, note: a.p_note || '', by: me.id, at: new Date().toISOString() });
