@@ -207,7 +207,7 @@ function vTabLv(pid, k) {
   if (vR.sup() || vR.head()) return 2;
   if (k === 'perm') return vR.mgr(pid) || vEngToh() ? 1 : 0;
   if (k === 'contract') return vFinOn() && memberOf('finance') ? 1 : 0;
-  if (k === 'cost') return vR.fin() ? 2 : vR.mgr(pid) ? vMgAcc(pid).cost : 0;
+  if (k === 'cost') return vR.fin() ? 2 : Math.max(vR.proc() ? 1 : 0, vR.mgr(pid) ? +vMgAcc(pid).cost || 0 : 0);
   if (vR.mgr(pid)) return vMgAcc(pid)[k] == null ? 2 : vMgAcc(pid)[k];
   var n = +vMyAcc(pid)[k] || 0, up = function (x) { n = Math.max(n, x); };
   if (k === 'buy') { if (vR.proc() || vR.fin()) up(2); return n; }

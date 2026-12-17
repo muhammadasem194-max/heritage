@@ -27,7 +27,13 @@ function vQuote(sup, mat, city, date) {
   var l = vAll('quo').filter(function (q) { return q.mat === mat && (!sup || q.sup === sup) && q.date <= date && (!q.until || q.until >= date); }).sort(function (a, b) { return (b.city === city) - (a.city === city) || (a.date < b.date ? 1 : -1); });
   return l[0];
 }
-function vWagesOf(pid) { return vC('wages:' + pid, function () { var w = {}; vPeople().forEach(function (p) { if (p.k === 'wrk') { w[p.code] = +p.x.wage || 0; w['n:' + p.n] = +p.x.wage || 0; } }); return vSum(vLabP(pid), function (l) { return vSum(l.workers, function (x) { var r = (x.c ? w[x.c] : w['n:' + x.n]) || 0; return laborVal(x) * r + (x.s ? r / 2 : 0); }); }); }); }
+/** إجمالي تكلفة العمالة من السيرفر (الرقم بس، أجر كل عامل للموارد البشرية بس). */
+function vWagesOf(pid) {
+  if (!vR.cost(pid)) return 0;
+  var k = 'wg:' + pid;
+  if (!(k in V.lab)) { V.lab[k] = 0; vRpc('v36_wages', { p_project: pid }).then(function (n) { V.lab[k] = +n || 0; V.c = null; vLater(); }).catch(function () { }); }
+  return V.lab[k];
+}
 /** ملخص تكلفة المشروع. المتوقع = الفعلي + اللي اتعاقدنا عليه ولسه ما اتفوترش. */
 function vFin(pid) {
   return vC('fin:' + pid, function () {
