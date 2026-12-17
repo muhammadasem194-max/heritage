@@ -70,22 +70,32 @@ document.addEventListener('keydown', function (e) {
 });
 
 // ---------- مين يعدّل أو يحذف توثيق متسجّل ----------
-var ENTRY_LOCK = 'التعديل والحذف للي وثّق الشغل في نفس اليوم بس. بعد كده كلّم الإدارة الهندسية.';
+var ENTRY_LOCK = 'التعديل للي وثّق الشغل خلال أسبوع بس. بعد كده كلّم الإدارة الهندسية.';
+var ENTRY_DEL_LOCK = 'الحذف للي وثّق الشغل في نفس اليوم بس. بعد كده كلّم الإدارة الهندسية.';
+/** اللي وثّق يعدّل لمدة أسبوع من يوم التوثيق (اليوم نفسه + 6 أيام)، ويحذف في نفس اليوم بس. */
+var EDIT_DAYS = 7;
 function myUid() { return SB.signedIn() && PROF ? PROF.id || '' : ''; }
 /** أنا اللي وثّقت ده النهارده؟ التوثيق القديم مفيهوش رقم الحساب، فبنقارن بالاسم. */
-function myEntryToday(e) {
-  var me = myUid(); if (!me || !e.created || ymd(new Date(e.created)) !== today()) return false;
+function myEntryWithin(e, days) {
+  var me = myUid(); if (!me || !e.created) return false;
+  var age = Math.round((new Date(today()) - new Date(ymd(new Date(e.created)))) / 864e5);
+  if (!(age >= 0 && age < days)) return false;
   return e.uid ? e.uid === me : !!e.by && (e.by === PROF.full_name || e.by === PROF.email);
 }
 /** مدير المشروع بيشوف التوثيق وينزّله بس. لو ليه وظيفة بتشوف كل المشروعات (مدير قطاع أو إدارة، أو الإدارة الهندسية) بيوثّق ويعدّل بحكم وظيفته. */
 function canDocument(pid) { return seesAllProjects() || !runsProject(pid); }
 /** اللي بيشوفوا كل المشروعات في أي وقت، واللي وثّق لحد آخر اليوم. الصور اللي لسه بتترفع مالهاش دعوة بالقفل ده. */
-function canEditEntry(pid, e) { return seesAllProjects() || canDocument(pid) && myEntryToday(e); }
+function canEditEntry(pid, e) { return seesAllProjects() || canDocument(pid) && myEntryWithin(e, EDIT_DAYS); }
+function canDeleteEntry(pid, e) { return seesAllProjects() || canDocument(pid) && myEntryWithin(e, 1); }
 function entryById(id) { return S.project.during.entries.filter(function (x) { return x.id === id; })[0]; }
 /** بعد نص الليل والشاشة لسه مفتوحة: نقول السبب ونشيل الزراير. */
 function entryOpen(id) {
   var e = entryById(id); if (e && canEditEntry(S.project.id, e)) return true;
   toast(ENTRY_LOCK, 4500); if ($('workEntries')) drawWorkEntries(); if (PX) photoDraw(); return false;
+}
+function entryDelOpen(id) {
+  var e = entryById(id); if (e && canDeleteEntry(S.project.id, e)) return true;
+  toast(ENTRY_DEL_LOCK, 4500); if ($('workEntries')) drawWorkEntries(); if (PX) photoDraw(); return false;
 }
 
 // ---------- سجل التوثيق: بحث وتعديل ----------

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
 <script>try { if (localStorage.getItem('hc_night')) document.documentElement.classList.add('night'); } catch (e) { }</script>
-<script src="i18n.js?v=35"></script>
-<script src="icons.js?v=35"></script>
+<script src="i18n.js?v=35.1"></script>
+<script src="icons.js?v=35.1"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -428,30 +428,30 @@
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=35"></script>
-<script src="coding.js?v=35"></script>
-<script src="drive.js?v=35"></script>
-<script src="attend-core.js?v=35"></script>
-<script src="attend.js?v=35"></script>
-<script src="sb.js?v=35"></script>
-<script src="accounts.js?v=35"></script>
-<script src="sector.js?v=35"></script>
-<script src="push.js?v=35"></script>
-<script src="chat.js?v=35"></script>
-<script src="refresh.js?v=35"></script>
-<script src="upload.js?v=35"></script>
-<script src="xlsx.js?v=35"></script>
-<script src="pdf.js?v=35"></script>
-<script src="plan.js?v=35"></script>
-<script src="boq.js?v=35"></script>
-<script src="photos.js?v=35"></script>
-<script src="labor.js?v=35"></script>
-<script src="safety.js?v=35"></script>
-<script src="posts.js?v=35"></script>
-<script src="sheets.js?v=35"></script>
-<script src="payroll.js?v=35"></script>
-<script src="projrep.js?v=35"></script>
-<script src="ui.js?v=35"></script>
+<script src="config.js?v=35.1"></script>
+<script src="coding.js?v=35.1"></script>
+<script src="drive.js?v=35.1"></script>
+<script src="attend-core.js?v=35.1"></script>
+<script src="attend.js?v=35.1"></script>
+<script src="sb.js?v=35.1"></script>
+<script src="accounts.js?v=35.1"></script>
+<script src="sector.js?v=35.1"></script>
+<script src="push.js?v=35.1"></script>
+<script src="chat.js?v=35.1"></script>
+<script src="refresh.js?v=35.1"></script>
+<script src="upload.js?v=35.1"></script>
+<script src="xlsx.js?v=35.1"></script>
+<script src="pdf.js?v=35.1"></script>
+<script src="plan.js?v=35.1"></script>
+<script src="boq.js?v=35.1"></script>
+<script src="photos.js?v=35.1"></script>
+<script src="labor.js?v=35.1"></script>
+<script src="safety.js?v=35.1"></script>
+<script src="posts.js?v=35.1"></script>
+<script src="sheets.js?v=35.1"></script>
+<script src="payroll.js?v=35.1"></script>
+<script src="projrep.js?v=35.1"></script>
+<script src="ui.js?v=35.1"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 function api(fn) {
@@ -573,8 +573,13 @@ function openProject(id, mode) {
   busy('بفتح المشروع…');
   api('getProject', id).then(function (p) {
     S.project = p; S.view = 'project'; S.tab = isAdmin() ? 'plans' : 'site'; S.dtab = 'log'; S.level = p.levels[0] ? p.levels[0].code : null;
-    S.space = null; S.zone = ''; S.capture = null; W = null; done(); render();
+    S.space = null; S.zone = ''; S.capture = null; W = null; done(); render(); sortDaysBg(p);
   }).catch(fail);
+}
+/** الصور القديمة بتتنقل لفولدرات الأيام في الخلفية، من غير ما توقف الشغل. */
+function sortDaysBg(p) {
+  if (!p || !p.during || p.during.daysSorted || !canDocument(p.id)) return;
+  api('sortDays', p.id).then(function (r) { if (r && r.more) setTimeout(function () { sortDaysBg(p); }, 2000); }).catch(function () { });
 }
 
 // ================= الرئيسية =================
@@ -757,7 +762,7 @@ function deletePhotoAsk(rowId, fid) {
   api('deletePhoto', S.project.id, rowId, fid).then(function (p) { S.project = p; done(); toast('اتحذفت الصورة'); render(); }).catch(fail);
 }
 function deleteEntryPhotoAsk(entryId, fid) {
-  if (!entryOpen(entryId)) return;
+  if (!entryDelOpen(entryId)) return;
   if (!confirm('حذف الصورة دي من التوثيق؟\nهتروح سلة مهملات الدرايف.')) return;
   busy('بحذف الصورة…');
   api('deleteEntryPhoto', S.project.id, entryId, fid).then(function (p) { S.project = p; done(); toast('اتحذفت الصورة'); rr(); }).catch(fail);
@@ -1536,7 +1541,7 @@ function entryWhereHtml(e) {
     w.more.map(function (c) { return '<span class="chip code">' + esc(c) + '</span>'; }).join('');
 }
 function entryHtml(e) {
-  var it = boqItem(e.boq) || {}, withDelete = canEditEntry(S.project.id, e);
+  var it = boqItem(e.boq) || {}, withEdit = canEditEntry(S.project.id, e), withDelete = canDeleteEntry(S.project.id, e);
   var adding = upFor(S.project.id).filter(function (j) { return j.add && j.entry.id === e.id; }).map(function (j) { return '<span class="chip warn">' + (j.failed ? '⚠ ما اترفعش' : '⬆ بيترفع') + '</span><span class="muted">' + j.n + ' صورة</span>'; }).join('');
   return '<div class="entry"><div class="row"><div class="grow"><span class="code">' + esc(e.boq) + '</span> <b>' + esc(it.title || '') + '</b></div>' +
     '<span class="chip stage-' + e.stage + '">' + STAGE_LABEL[e.stage] + '</span>' + (e.percent != null ? '<span class="chip">' + e.percent + '%</span>' : '') + '</div>' +
@@ -1546,13 +1551,13 @@ function entryHtml(e) {
       return '<span class="ph-wrap"><button class="ph-open" aria-label="فتح الصورة" onclick="photoOpen(\'' + e.id + '\',\'' + f.f + '\')"><img data-fid="' + (f.t || f.f) + '" alt=""></button>' + (f.o ? '<span class="ph-ed">معدّلة</span>' : '') +
         (withDelete && e.photos.length > 1 ? '<button class="ph-x" title="حذف الصورة" onclick="deleteEntryPhotoAsk(\'' + e.id + '\',\'' + f.f + '\')">✕</button>' : '') + '</span>';
     }).join('') + '</div>' +
-    (withDelete ? '<div class="row" style="margin:6px 0"><span class="muted">+ صور لنفس البند:</span>' +
+    (withEdit ? '<div class="row" style="margin:6px 0"><span class="muted">+ صور لنفس البند:</span>' +
       '<label class="btn secondary small" style="margin:0">📷 كاميرا<input type="file" accept="image/*" capture="environment" class="hide" onchange="addEntryPhotosPick(\'' + e.id + '\',this)"></label>' +
       '<label class="btn ghost small" style="margin:0">🖼 من المعرض<input type="file" accept="image/*" multiple class="hide" onchange="addEntryPhotosPick(\'' + e.id + '\',this)"></label>' +
       adding + '</div>' : adding ? '<div class="row" style="margin:6px 0">' + adding + '</div>' : '') +
     '<div class="row muted"><span class="grow">' + (e.by ? 'وثّقه: ' + esc(e.by) : '') + '</span>' +
-    (withDelete ? '<button class="btn ghost small" onclick="editWork(\'' + e.id + '\')">✏ تعديل</button><button class="btn ghost small" onclick="delWork(\'' + e.id + '\')">🗑 حذف</button>' : '') + '</div>' +
-    (withDelete && !seesAllProjects() ? '<div class="muted">تقدر تعدّل أو تحذف لحد آخر النهارده بس.</div>' : '') + '</div>';
+    (withEdit ? '<button class="btn ghost small" onclick="editWork(\'' + e.id + '\')">✏ تعديل</button>' : '') + (withDelete ? '<button class="btn ghost small" onclick="delWork(\'' + e.id + '\')">🗑 حذف</button>' : '') + '</div>' +
+    (withEdit && !seesAllProjects() ? '<div class="muted">' + (withDelete ? 'تقدر تعدّل لمدة أسبوع من يوم التوثيق، وتحذف لحد آخر النهارده بس.' : 'تقدر تعدّل لمدة أسبوع من يوم التوثيق. الحذف كان في نفس اليوم بس.') + '</div>' : '') + '</div>';
 }
 function sortEntries(list, desc) {
   return list.slice().sort(function (a, b) {
@@ -1575,7 +1580,7 @@ function renderEntries() {
   return h + '</div>';
 }
 function delWork(id) {
-  if (!entryOpen(id)) return;
+  if (!entryDelOpen(id)) return;
   if (!confirm('حذف التوثيق ده؟\nصوره هتتنقل لسلة مهملات الدرايف (تقدر ترجّعها من هناك خلال 30 يوم).')) return;
   busy('بحذف التوثيق…');
   api('deleteWorkEntry', S.project.id, id).then(function (p) { S.project = p; done(); toast('اتحذف'); rr(); }).catch(fail);
@@ -1874,7 +1879,7 @@ function start() {
     busy('بفتح المشروع…');
     api('getProject', ui.projectId).then(function (p) {
       S.project = p; S.view = 'project'; S.mode = ui.mode || 'before'; S.dtab = ui.dtab || 'log'; S.tab = ui.tab || 'plans'; S.level = ui.level || (p.levels[0] && p.levels[0].code);
-      S.space = ui.space || null; S.zone = ui.zone || ''; done(); render();
+      S.space = ui.space || null; S.zone = ui.zone || ''; done(); render(); sortDaysBg(p);
     }).catch(function (e) { fail(e); loadProjects(); });
   } else loadProjects();
 }

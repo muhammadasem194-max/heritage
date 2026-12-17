@@ -471,6 +471,19 @@ var SERVER = (function () {
   function mkFolder(p, name, parent) {
     return D.createFolder(name, parent).then(function (fid) { p.folders.names[fid] = name; return fid; });
   }
+  /** صور التوثيق: 02 - توثيق أثناء الأعمال / البند / فولدر لكل يوم باسم التاريخ. */
+  function boqFolder(p, no) {
+    var fs = p.during.folders, it = boqOf(p, no);
+    if (fs.boq[no]) return Promise.resolve(fs.boq[no]);
+    return mkFolder(p, safeName(no) + ' - ' + safeName(it ? it.title : '').slice(0, 60), fs.root).then(function (f) { fs.boq[no] = f; return f; });
+  }
+  function dayFolder(p, no, date) {
+    var fs = p.during.folders, k = no + '|' + date; fs.day = fs.day || {};
+    if (fs.day[k]) return Promise.resolve(fs.day[k]);
+    return boqFolder(p, no).then(function (b) { return mkFolder(p, date, b); }).then(function (f) { fs.day[k] = f; return f; });
+  }
+  /** الفولدر اللي فيه الصورة فعلًا. الصور القديمة (قبل فولدرات الأيام) في فولدر البند. */
+  function photoDir(p, e, ph) { return ph && ph.d || p.during.folders.boq[e.boq] || p.during.folders.root; }
 
   /** فولدر «توثيق قبل الأعمال»: كل الأدوار جواه. المشروعات القديمة الفولدر بتاعها اتعمل وقت الترتيب، فبندوّر عليه الأول. */
   function beforeFolder(p) {
@@ -574,7 +587,7 @@ var SERVER = (function () {
   function workCsv(p) {
     var d = p.during || { entries: [], boq: [] }, out = [['التاريخ', 'رقم البند', 'البند', 'الأكواد', 'الفراغ المعماري', 'العنصر المعماري', 'مرحلة العمل', 'نسبة التنفيذ %', 'ملاحظات', 'عدد الصور', 'فولدر الصور', 'بواسطة']];
     d.entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.created < b.created ? -1 : 1); }).forEach(function (e) {
-      var item = boqOf(p, e.boq) || {}, fid = d.folders.boq[e.boq];
+      var item = boqOf(p, e.boq) || {}, fid = e.photos[0] && e.photos[0].d || d.folders.boq[e.boq];
       out.push([e.date, e.boq, item.title || '', (e.codes || []).join(' ، '), entrySpace(p, e), entryElem(p, e), STAGE_AR[e.stage] || '', e.percent == null ? '' : e.percent, e.note || '', e.photos.length, fid ? folderUrl(fid) : '', e.by || '']);
     });
     return '﻿' + out.map(csvLine).join('\n');
@@ -585,6 +598,7 @@ var SERVER = (function () {
   function whoAmI() { var k = upWho(); return meCache[k] ? Promise.resolve(meCache[k]) : D.me().then(function (u) { return (meCache[k] = u.displayName || u.emailAddress || ''); }, function () { return ''; }); }
   /** القفل على آخر نسخة من الدرايف: ممكن اليوم يخلص والشاشة لسه مفتوحة. */
   function mayEdit(p, e) { if (!canEditEntry(p.id, e)) throw new Error(ENTRY_LOCK); }
+  function mayDelete(p, e) { if (!canDeleteEntry(p.id, e)) throw new Error(ENTRY_DEL_LOCK); }
   var imgCache = {};
 
   function writeSheet(p) {
@@ -725,7 +739,7 @@ var SERVER = (function () {
       return mutate(id, function (p) {
         var e = (p.during && p.during.entries || []).filter(function (x) { return x.id === entryId; })[0];
         if (!e) throw new Error('التوثيق مش موجود');
-        mayEdit(p, e);
+        mayDelete(p, e);
         var ph = e.photos.filter(function (x) { return x.f === fid; })[0];
         if (!ph) throw new Error('الصورة مش موجودة');
         if (e.photos.length === 1) throw new Error('دي آخر صورة في التوثيق — احذف التوثيق كله بدلها.');
@@ -778,7 +792,7 @@ var SERVER = (function () {
     workFolder: function (id, entry) {
       function out(p, item) {
         var where = (entry.codes && entry.codes[0]) || safeName(entry.place || 'عام').slice(0, 40);
-        return { folder: p.during.folders.boq[item.no], thumbs: p.during.folders.thumbs, base: safeName(item.no) + '_' + where + '_' + entry.date.replace(/-/g, '') + '_' + entry.time };
+        return { folder: p.during.folders.day[item.no + '|' + entry.date], thumbs: p.during.folders.thumbs, base: safeName(item.no) + '_' + where + '_' + entry.date.replace(/-/g, '') + '_' + entry.time };
       }
       function find(p) {
         if (!p.during) throw new Error('المشروع لسه ما اتنقلش لمرحلة أثناء الأعمال');
@@ -786,13 +800,14 @@ var SERVER = (function () {
         if (!item) throw new Error('البند ' + entry.boq + ' مش موجود في المقايسة');
         return item;
       }
+      function has(p, it) { return p.during.folders.day && p.during.folders.day[it.no + '|' + entry.date]; }
       return loadProject(id, true).then(function (e) {
         var item = find(e.p);
-        if (e.p.during.folders.boq[item.no]) return out(e.p, item);
+        if (has(e.p, item)) return out(e.p, item);
         return mutate(id, function (p) {
           var it = find(p);
-          if (p.during.folders.boq[it.no]) return { __noSave: true, value: out(p, it) };
-          return mkFolder(p, safeName(it.no) + ' - ' + safeName(it.title).slice(0, 60), p.during.folders.root).then(function (f) { p.during.folders.boq[it.no] = f; return out(p, it); });
+          if (has(p, it)) return { __noSave: true, value: out(p, it) };
+          return dayFolder(p, it.no, entry.date).then(function () { return out(p, it); });
         });
       });
     },
@@ -800,7 +815,7 @@ var SERVER = (function () {
     moveWorkPhotos: function (id, files, folder) {
       return loadProject(id).then(function (e) {
         return pool(files, 3, function (x) {
-          var old = e.p.during.folders.boq[x.from];
+          var old = x.d || e.p.during.folders.boq[x.from];
           return D.patch(x.f, { name: x.name }, old && old !== folder ? folder : '', old && old !== folder ? old : '');
         });
       });
@@ -986,7 +1001,7 @@ var SERVER = (function () {
       }
       return Promise.all([whoAmI(), loadProject(id, true)]).then(function (r) {
         var x = find(r[1].p), base = String(x.ph.name || safeName(x.e.boq) + '_' + x.e.date).replace(/\.\w{3,4}$/, '').replace(/_معدلة_\w+$/, '') + '_معدلة_' + Date.now().toString(36), d = r[1].p.during;
-        return D.uploadFile(base + '.jpg', d.folders.boq[x.e.boq] || d.folders.root, b64Blob(b64, 'image/jpeg')).then(function (f) {
+        return D.uploadFile(base + '.jpg', photoDir(r[1].p, x.e, x.ph), b64Blob(b64, 'image/jpeg')).then(function (f) {
           up.f = f; return D.uploadFile(base + '_t.jpg', d.folders.thumbs, b64Blob(thumb, 'image/jpeg'));
         }).then(function (t) {
           up.t = t;
@@ -1024,11 +1039,13 @@ var SERVER = (function () {
           if (!e) throw new Error('التوثيق مش موجود');
           mayEdit(p, e);
           var it = boqOf(p, n.boq); if (!it) throw new Error('اختار بند من المقايسة');
-          var fs = p.during.folders.boq, from = fs[e.boq], was = e.boq;
-          return (was === n.boq ? Promise.resolve() : (fs[n.boq] ? Promise.resolve(fs[n.boq]) : mkFolder(p, safeName(it.no) + ' - ' + safeName(it.title).slice(0, 60), p.during.folders.root)).then(function (to) {
-            fs[n.boq] = to; var mv = [];
-            e.photos.forEach(function (ph) { mv.push(ph.f); if (ph.o) mv.push(ph.o); });
-            return pool(mv, 3, function (f) { return D.patch(f, {}, to, from && from !== to ? from : ''); });
+          // البند أو التاريخ اتغيّر: الصور تتنقل لفولدر اليوم الجديد جوه البند الجديد
+          return (e.boq === it.no && e.date === n.date ? Promise.resolve() : dayFolder(p, it.no, n.date).then(function (to) {
+            return pool(e.photos, 2, function (ph) {
+              var from = photoDir(p, e, ph);
+              if (from === to) return;
+              return pool([ph.f, ph.o].filter(Boolean), 2, function (f) { return D.patch(f, {}, to, from); }).then(function () { ph.d = to; });
+            });
           })).then(function () {
             e.boq = it.no; e.date = n.date; e.codes = n.codes || []; e.stage = n.stage; e.percent = n.percent == null || n.percent === '' ? null : +n.percent; e.note = n.note || '';
             ['level', 'place', 'elem', 'elemNote'].forEach(function (k) { if (n[k]) e[k] = n[k]; else delete e[k]; });
@@ -1074,11 +1091,32 @@ var SERVER = (function () {
       });
     },
 
+    /** مرة واحدة لكل مشروع: الصور القديمة تتنقل لفولدر يومها جوه فولدر بندها، على دفعات صغيرة. */
+    sortDays: function (id) {
+      return mutate(id, function (p) {
+        var d = p.during; if (!d || d.daysSorted) return { __noSave: true, value: null };
+        var todo = [];
+        d.entries.forEach(function (e) { e.photos.forEach(function (ph) { if (ph.d === undefined) todo.push({ e: e, ph: ph }); }); });
+        var now = todo.slice(0, 8), ok = 0;
+        return pool(now, 1, function (x) {
+          return dayFolder(p, x.e.boq, x.e.date).then(function (to) {
+            var from = d.folders.boq[x.e.boq] || d.folders.root;
+            if (from === to) { x.ph.d = to; ok++; return; }
+            return pool([x.ph.f, x.ph.o].filter(Boolean), 2, function (f) { return D.patch(f, {}, to, from); }).then(function () { x.ph.d = to; ok++; });
+          }).catch(function () { x.ph.d = ''; }); // الصورة دي ما اتنقلتش: تفضل في فولدر البند
+        }).then(function () {
+          if (now.length && !ok) throw new Error('ما قدرتش أنقل الصور لفولدرات الأيام');
+          if (todo.length <= now.length) d.daysSorted = true;
+          return { more: !d.daysSorted };
+        });
+      });
+    },
+
     deleteWorkEntry: function (id, entryId) {
       return mutate(id, function (p) {
         var e = p.during.entries.filter(function (x) { return x.id === entryId; })[0];
         if (!e) throw new Error('التوثيق مش موجود');
-        mayEdit(p, e);
+        mayDelete(p, e);
         p.during.entries = p.during.entries.filter(function (x) { return x.id !== entryId; });
         var ids = []; e.photos.forEach(function (f) { ids.push(f.f); if (f.t) ids.push(f.t); if (f.o) ids.push(f.o); if (f.ot) ids.push(f.ot); });
         return pool(ids, 4, function (fid) { return D.patch(fid, { trashed: true }).catch(function () { }); }).then(function () { return clientView(p); });

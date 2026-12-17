@@ -137,7 +137,7 @@ function upJob(job) {
           if (!ph) throw new Error('الصورة مش موجودة على الموبايل');
           var name = (job.kind === 'work' ? dst.base : job.id) + '_' + pad(k + 1, 2);
           return api('uploadPhoto', name + '.jpg', dst.folder, ph.data, again).then(function (f) {
-            return (ph.thumb && dst.thumbs ? api('uploadPhoto', name + '_t.jpg', dst.thumbs, ph.thumb, again) : Promise.resolve('')).then(function (t) { return { f: f, t: t, name: name + '.jpg' }; });
+            return (ph.thumb && dst.thumbs ? api('uploadPhoto', name + '_t.jpg', dst.thumbs, ph.thumb, again) : Promise.resolve('')).then(function (t) { var r = { f: f, t: t, name: name + '.jpg' }; if (job.kind === 'work') r.d = dst.folder; return r; });
           });
         }).then(function (r) {
           job.up[k] = r; job.tries = 0;
@@ -146,10 +146,10 @@ function upJob(job) {
       }
       return next();
     }).then(function () {
-      var mv = job.up.map(function (x, i) { return x.from ? { f: x.f, from: x.from, name: base + '_' + pad(i + 1, 2) + '.jpg' } : null; }).filter(Boolean);
+      var mv = job.up.map(function (x, i) { return x.from ? { f: x.f, from: x.from, d: x.d || '', name: base + '_' + pad(i + 1, 2) + '.jpg' } : null; }).filter(Boolean);
       if (!mv.length) return;
       return api('moveWorkPhotos', job.pid, mv, folder).then(function () {
-        job.up.forEach(function (x, i) { if (x.from) { x.name = base + '_' + pad(i + 1, 2) + '.jpg'; delete x.from; } });
+        job.up.forEach(function (x, i) { if (x.from) { x.name = base + '_' + pad(i + 1, 2) + '.jpg'; x.d = folder; delete x.from; } });
         return UPDB.save(job);
       }, function (e) { if (/^AUTH:/.test(String(e && e.message)) || UP_NET.test(String(e && e.message))) throw e; job.up.forEach(function (x) { delete x.from; }); }); // ما اتنقلتش: التوثيق يتسجّل برضو والصورة تفضل في فولدرها القديم
     }).then(function () {
