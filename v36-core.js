@@ -584,3 +584,34 @@ function vTasks() {
     return o;
   });
 }
+
+/* ================= بحث في قوايم الاختيار =================
+   أي قايمة اختيار فيها أكتر من 8 اختيارات بيظهر فوقها مربع بحث بيصفّي الاختيارات.
+   الاختيار المتحدد بيفضل موجود وانت بتبحث، والبحث مش بيفرّق بين أ/إ/ا ولا ة/ه ولا ى/ي. */
+var VSRCH_MIN = 8;
+function vSrchAdd(sel) {
+  if (sel.dataset.srch || sel.multiple || sel.disabled || sel.options.length <= VSRCH_MIN || !sel.parentNode) return;
+  sel.dataset.srch = '1';
+  sel._srchAll = sel.innerHTML;
+  var box = document.createElement('input');
+  box.type = 'search'; box.className = 'vsrch'; box.placeholder = 'ابحث…'; box.setAttribute('autocomplete', 'off'); box.style.cssText = 'margin-bottom:6px;padding:7px 12px;font-size:.92em';
+  box.addEventListener('input', function () { vSrchRun(sel, box.value); });
+  sel.parentNode.insertBefore(box, sel);
+}
+function vSrchRun(sel, q) {
+  var cur = sel.value, words = vNorm(q).split(/\s+/).filter(Boolean), tpl = document.createElement('select');
+  tpl.innerHTML = sel._srchAll;
+  Array.prototype.slice.call(tpl.options).forEach(function (o) {
+    var keep = !words.length || o.value === '' || o.value === cur || words.every(function (w) { return vNorm(o.textContent).indexOf(w) >= 0; });
+    if (!keep) o.parentNode.removeChild(o);
+  });
+  Array.prototype.slice.call(tpl.querySelectorAll('optgroup')).forEach(function (g) { if (!g.children.length) g.parentNode.removeChild(g); });
+  sel.innerHTML = tpl.innerHTML; sel.value = cur;
+}
+function vSrchScan(root) { Array.prototype.forEach.call((root || document).querySelectorAll('select:not([data-srch])'), vSrchAdd); }
+(function () {
+  var t = null;
+  function go() { t = null; vSrchScan(document); }
+  new MutationObserver(function () { if (!t) t = setTimeout(go, 60); }).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('DOMContentLoaded', go);
+})();
