@@ -1,5 +1,5 @@
 /**
- * تقارير المشروع (من كارت المشروع في «المشروعات»): لمدير المشروع، ومدير القطاع، والـ Super Admin.
+ * تقارير المشروع (من كارت المشروع في «المشروعات»): لمدير المشروع، ورئيس القطاع، والـ Super Admin.
  * نوع جديد من التقارير = سطر في PR_TYPES ودالة بترسمه جوه prBody.
  */
 var PR_TYPES = [
@@ -21,7 +21,7 @@ function openPrep(pid) { PR = prNew(); PR.pid = pid; S.view = 'prep'; render(); 
 function prRR() { var y = window.scrollY; renderPrep(); window.scrollTo(0, y); }
 function prProject() { return S.projects.filter(function (p) { return p.id === PR.pid; })[0]; }
 function renderPrep() {
-  if (!canProjRep(PR.pid)) { $('app').innerHTML = '<div class="empty">تقارير المشروع لمدير المشروع ومدير القطاع بس.</div>'; return; }
+  if (!canProjRep(PR.pid)) { $('app').innerHTML = '<div class="empty">تقارير المشروع لمدير المشروع ورئيس القطاع بس.</div>'; return; }
   if (!secReady()) return;
   var p = prProject(); if (!p) { $('app').innerHTML = '<div class="empty">المشروع ده مش موجود.</div>'; return; }
   $('app').innerHTML = '<div class="card no-print"><h2 class="nt" style="margin:0">' + esc(p.name) + '</h2>' + (p.site ? '<div class="muted nt">' + esc(p.site) + '</div>' : '') + '</div>' +

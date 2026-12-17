@@ -1,5 +1,5 @@
 /**
- * العمالة اليومية: مدير المشروع (أو اللي بيكلّفه) بيسجّل كل يوم أسماء العمال الموجودين في موقعه، ومدير القطاع والموارد البشرية بيشوفوا ويحمّلوا التقرير.
+ * العمالة اليومية: مدير المشروع (أو اللي بيكلّفه) بيسجّل كل يوم أسماء العمال الموجودين في موقعه، ورئيس القطاع والموارد البشرية بيشوفوا ويحمّلوا التقرير.
  * ومعاها المسميات الوظيفية، وقايمة عمال الشركة. القواعد الحقيقية على السيرفر (supabase/phase5_labor_titles.sql و phase8_labor_lead.sql).
  */
 var JOB_TITLES = ['مهندس موقع', 'مهندس مكتب فني', 'أخصائي ترميم', 'مشرف ترميم', 'مدير مشروعات', 'رئيس قطاع', 'مدير إدارة'];
@@ -57,7 +57,7 @@ function laborTaskHtml() {
 }
 function openLabor(pid) { if (!laborLeave()) return; LB = laborNew(pid); S.from = HR_VIEWS[S.view] ? 'hr' : S.view === 'hr' || S.view === 'home' || S.view === 'teams' ? S.view : S.from; S.view = 'labor'; render(); }
 function laborLeave() { if (!LB.dirty) return true; if (!confirm('فيه أسماء لسه ما اتحفظتش. تسيبها؟')) return false; LB.dirty = false; return true; }
-/** السيرفر بيرجّع المشروعات اللي اتعيّن عليها حد بس. مدير القطاع والـ Super Admin بنكمّلهم بباقي المشروعات، واللي من غير مدير في الآخر. */
+/** السيرفر بيرجّع المشروعات اللي اتعيّن عليها حد بس. رئيس القطاع والـ Super Admin بنكمّلهم بباقي المشروعات، واللي من غير مدير في الآخر. */
 function laborLoadProjects() {
   if (!sectorHead()) return SB.rpc('labor_projects').then(function (l) { return l || []; });
   var miss = function (e) { if (/^AUTH:/.test(e.message)) throw e; toast('قايمة المشروعات ما اتحمّلتش كلها. افتح الصفحة تاني.', 4000); return []; };
@@ -137,7 +137,7 @@ function laborLeadHtml(d) {
     '<button class="btn secondary small" aria-expanded="' + LB.leadOpen + '" onclick="LB.leadOpen=!LB.leadOpen;laborRR()">' + (LB.leadOpen ? 'إلغاء' : d.lead ? 'تغيير' : 'تكليف موظف') + '</button>';
   if (LB.leadOpen) h += '<div class="lb-full">' + (d.team.length ? '<label>اختار من موظفين المشروع</label><select class="nt" id="lb_lead" aria-label="مسؤول تسجيل العمالة"><option value="">' + I18N.tr('أنا بسجّل بنفسي (من غير تكليف)') + '</option>' + d.team.map(function (u) { return '<option value="' + esc(u.id) + '"' + (d.lead && d.lead.id === u.id ? ' selected' : '') + '>' + esc(u.name) + '</option>'; }).join('') + '</select>' +
       '<button class="btn block" style="margin-top:8px" onclick="laborSetLead()">حفظ التكليف</button><div class="muted" style="margin-top:6px">التكليف لمرة واحدة، وبيفضل لنهاية المشروع أو لحد ما تغيّره. وإنت تقدر تسجّل وتعدّل في أي وقت.</div>'
-      : '<div class="alert warn">مفيش موظفين متعيّنين على المشروع غيرك. التعيين عند مدير القطاع أو مدير الإدارة.</div>') + '</div>';
+      : '<div class="alert warn">مفيش موظفين متعيّنين على المشروع غيرك. التعيين عند رئيس القطاع أو مدير الإدارة.</div>') + '</div>';
   return h + '</div>';
 }
 function laborSetLead() {

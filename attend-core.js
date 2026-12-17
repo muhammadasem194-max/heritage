@@ -7,7 +7,7 @@ var ATT_DEFAULTS = { start: '08:00', end: '17:00', grace: 15, weekend: '5', maxA
 var LEAVE_TYPES = { annual: 'اعتيادية', casual: 'عارضة', sick: 'مرضية', unpaid: 'بدون أجر', other: 'أخرى' };
 var LEAVE_STATUS = { pending: 'مستنية الموافقة', approved: 'اتوافق عليها', rejected: 'اترفضت', cancelled: 'اتلغت' };
 var SECTOR_DEPTS = ['restoration', 'siteeng', 'techoffice']; // أقسام قطاع المشروعات (الإدارة الهندسية مستقلة)
-var ENG_DEPTS = ['eng_heritage', 'eng_arch']; // أقسام الإدارة الهندسية: مديرهم مدير الإدارة الهندسية
+var ENG_DEPTS = ['eng_heritage', 'eng_arch']; // أقسام الإدارة الهندسية: مديرهم رئيس الإدارة الهندسية
 var ATT_DOW =['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 function attMins(hhmm) { var p = String(hhmm || '0:0').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); }
@@ -396,9 +396,9 @@ function attHandle(store, email, action, p, now, extra) {
   function needAdmin() { if (!isAdmin) throw new Error('الصفحة دي للإدارة بس.'); }
   var settings = attSettings(store.settings());
   var ownDepts = (extra.deptAdmin || []).filter(function (d) { return d !== 'hr'; });
-  // مدير قطاع المشروعات بيوافق مكان أي مدير قسم في القطاع
+  // رئيس قطاع المشروعات بيوافق مكان أي مدير قسم في القطاع
   var deptAdmin = ownDepts.indexOf('projects') >= 0 ? ownDepts.concat(SECTOR_DEPTS) : ownDepts.filter(function (d) { return d !== 'techoffice'; });
-  if (ownDepts.indexOf('engineering') >= 0) deptAdmin = deptAdmin.concat('techoffice', ENG_DEPTS); // المكتب الفني كمان بيتبع مدير الإدارة الهندسية
+  if (ownDepts.indexOf('engineering') >= 0) deptAdmin = deptAdmin.concat('techoffice', ENG_DEPTS); // المكتب الفني كمان بيتبع رئيس الإدارة الهندسية
   var pmProjects = (extra.projects || []).filter(function (x) { return x.role === 'manager'; }).map(function (x) { return x.id; });
   var isSuper = !!extra.super, isApprover = isAdmin || deptAdmin.length > 0 || pmProjects.length > 0;
 
@@ -512,7 +512,7 @@ function attHandle(store, email, action, p, now, extra) {
     var ap = attApprovers(inSector && bosses.indexOf('projects') < 0 ? bosses.concat('projects') : bosses, nl.projects ? nl.projects.split(',') : [], true);
     var notMine = function (a) { return a.email !== email; };
     var dAp = ap.dept.filter(function (a) { return notMine(a) && bosses.indexOf(a.dept) >= 0; });
-    if (!dAp.length && inSector) { // مدير قسم، أو قسم لسه مالوش مدير: الموافقة عند مدير القطاع
+    if (!dAp.length && inSector) { // مدير قسم، أو قسم لسه مالوش مدير: الموافقة عند رئيس القطاع
       dAp = ap.dept.filter(function (a) { return notMine(a) && a.dept === 'projects'; });
       if (dAp.length && rDepts.indexOf('projects') < 0) rDepts.push('projects');
     }
@@ -562,10 +562,10 @@ function attHandle(store, email, action, p, now, extra) {
     }); } catch (e) { if (store.dropSelfie) try { store.dropSelfie(selfieId); } catch (x) { } throw e; }
   }
 
-  // مين حضر في موقع المشروع في يوم: لمدير المشروع ده، ومدير القطاع، والموارد البشرية
+  // مين حضر في موقع المشروع في يوم: لمدير المشروع ده، ورئيس القطاع، والموارد البشرية
   if (action === 'projectDay') {
     var pj = String(p.project || ''), pd = p.date || now.date;
-    if (!pj || !isAdmin && !isSuper && ownDepts.indexOf('projects') < 0 && pmProjects.indexOf(pj) < 0) throw new Error('التقرير ده لمدير المشروع ومدير القطاع بس.');
+    if (!pj || !isAdmin && !isSuper && ownDepts.indexOf('projects') < 0 && pmProjects.indexOf(pj) < 0) throw new Error('التقرير ده لمدير المشروع ورئيس القطاع بس.');
     if (!attValidDate(pd) || pd > now.date) throw new Error('اختار تاريخ النهارده أو قبله');
     var pSt = store.sites().filter(function (s) { return s.project === pj; }), ids = pSt.map(function (s) { return String(s.id); }), who = {}, seen = {};
     if (ids.length) store.recs(pd, pd).forEach(function (r) { (who[r.email] = who[r.email] || []).push(r); if (ids.indexOf(String(r.siteId)) >= 0) seen[r.email] = 1; });

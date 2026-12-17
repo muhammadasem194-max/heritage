@@ -82,7 +82,7 @@ function myEntryWithin(e, days) {
   if (!(age >= 0 && age < days)) return false;
   return e.uid ? e.uid === me : !!e.by && (e.by === PROF.full_name || e.by === PROF.email);
 }
-/** مدير المشروع بيشوف التوثيق وينزّله بس. لو ليه وظيفة بتشوف كل المشروعات (مدير قطاع أو إدارة، أو الإدارة الهندسية) بيوثّق ويعدّل بحكم وظيفته. */
+/** مدير المشروع بيشوف التوثيق وينزّله بس. لو ليه وظيفة بتشوف كل المشروعات (رئيس قطاع أو إدارة، أو الإدارة الهندسية) بيوثّق ويعدّل بحكم وظيفته. */
 function canDocument(pid) { return seesAllProjects() || !runsProject(pid); }
 /** اللي بيشوفوا كل المشروعات في أي وقت، واللي وثّق لحد آخر اليوم. الصور اللي لسه بتترفع مالهاش دعوة بالقفل ده. */
 function canEditEntry(pid, e) { return seesAllProjects() || canDocument(pid) && myEntryWithin(e, EDIT_DAYS); }

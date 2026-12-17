@@ -1,6 +1,6 @@
 /**
  * الإدارة الهندسية (قسم التراث والقسم المعماري) وقطاع المشروعات (المشروعات، والأقسام، والمكتب الفني لكل مشروع)،
- * وتعيين الموظفين على المشروعات (من الموارد البشرية: Super Admin ومدير القطاع بس).
+ * وتعيين الموظفين على المشروعات (من الموارد البشرية: Super Admin ورئيس القطاع بس).
  * القواعد الحقيقية على السيرفر (supabase/phase3_sector.sql و driveOp_ في Code.gs) — الواجهة بتعرض بس.
  */
 var SECTIONS = [
@@ -33,7 +33,7 @@ function canDept(k) {
 }
 function deptLocked(v) { var k = deptOf(v); return !!k && signedIn() && !canDept(k); }
 function sectorHead() { return isSuper() || adminDepts().indexOf('projects') >= 0; }
-/** يعيّن على المشروعات: مدير القطاع والـ Super Admin للكل، ومدير الإدارة لموظفين إدارته (can_assign في phase6_positions.sql). */
+/** يعيّن على المشروعات: رئيس القطاع والـ Super Admin للكل، ومدير الإدارة لموظفين إدارته (can_assign في phase6_positions.sql). */
 var ASSIGN_DEPTS = ['engineering', 'restoration', 'siteeng'];
 function canProj() { return SB.signedIn() && (sectorHead() || adminDepts().some(function (d) { return ASSIGN_DEPTS.indexOf(d) >= 0; })); }
 /** أسماء الموظفين بتظهر للمديرين بس (مدير قسم، أو مدير مشروع). */
@@ -70,7 +70,7 @@ function secReady() {
 }
 function secRR() { var y = window.scrollY; render(); window.scrollTo(0, y); }
 function secErr() { return SEC.err ? '<div class="alert err">' + esc(SEC.err) + '</div>' : ''; }
-function secNoProjects() { return seesAllProjects() ? 'لسه مفيش مشروعات.' : 'إنت لسه مش متعيّن على مشروع. كلّم مدير القطاع.'; }
+function secNoProjects() { return seesAllProjects() ? 'لسه مفيش مشروعات.' : 'إنت لسه مش متعيّن على مشروع. كلّم رئيس القطاع.'; }
 
 // ================= الإدارة الهندسية =================
 function renderDocs() {
@@ -120,7 +120,7 @@ function renderTeams() {
   });
   $('app').innerHTML = h + secErr();
 }
-/** إدارة الترميم والصيانة، والإدارة الهندسية للمشروعات: مشروعاتي، وموظفين القسم للمديرين. */
+/** إدارة الترميم والصيانة، وإدارة التنفيذ والإشراف: مشروعاتي، وموظفين القسم للمديرين. */
 function renderSection(dept) {
   if (!secReady()) return;
   var h = '<h3 class="section-head">المشروعات</h3>' + (S.projects.length ? S.projects.map(function (p) {
@@ -141,7 +141,7 @@ function secProjChips(u) {
   return u.projects.length ? u.projects.map(function (p) { return '<span class="chip' + (p.role === 'manager' ? ' sel' : '') + '"><span class="nt">' + esc(p.name) + '</span>' + (p.role === 'manager' ? ' <span>(مدير المشروع)</span>' : '') + '</span>'; }).join('')
     : secNeedsProject(u) ? '<span class="chip stage-during">مش متعيّن على مشروع</span>' : '';
 }
-/** كل موظف في القطاع لازم يبقى على مشروع واحد على الأقل (ما عدا مدير القطاع). */
+/** كل موظف في القطاع لازم يبقى على مشروع واحد على الأقل (ما عدا رئيس القطاع). */
 function secNeedsProject(u) { return !u.projects.length && roleIn(u, 'projects') !== 'admin' && u.departments.some(function (d) { return inSector(d.id); }); }
 
 // ================= المكتب الفني لكل مشروع (التوثيق أثناء الأعمال) =================
@@ -163,7 +163,7 @@ function renderTechOffice() {
 
 // ================= الموارد البشرية ← تعيين الموظفين على المشروعات =================
 function renderAssign() {
-  if (!canProj()) { $('app').innerHTML = '<div class="empty">التعيين على المشروعات لمدير القطاع ومديرين الإدارات بس.</div>'; return; }
+  if (!canProj()) { $('app').innerHTML = '<div class="empty">التعيين على المشروعات لرئيس القطاع ومديرين الإدارات بس.</div>'; return; }
   if (!secReady()) return;
   var list = SEC.people.filter(function (u) { return u.can_assign; }), free = list.filter(secNeedsProject);
   var h = free.length ? '<div class="alert warn">موظفين لسه مش متعيّنين على مشروع: <b>' + free.length + '</b></div>' : '';
@@ -175,8 +175,8 @@ function renderAssign() {
     if (open) {
       h += '<div class="acc-box">' + (S.projects.length ? '<table>' + S.projects.map(function (p) {
         var r = projRole(u, p.id);
-        return '<tr><td class="nt">' + esc(p.name) + '</td><td><select onchange="secAssign(\'' + p.id + '\',\'' + u.id + '\',this.value||null)">' + [['', '—'], ['member', 'موظف في المشروع'], ['manager', 'مدير المشروع']].map(function (o) {
-          return '<option value="' + o[0] + '"' + (r === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+        return '<tr><td class="nt">' + esc(p.name) + '</td><td><select onchange="secAssign(\'' + p.id + '\',\'' + u.id + '\',this.value||null)">' + [['', '—']].concat(vAsgOpts(), [['manager', 'مدير المشروع']]).map(function (o) {
+          return '<option value="' + o[0] + '"' + (vAsgVal(r, u.id, p.id) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
         }).join('') + '</select></td></tr>';
       }).join('') + '</table>' : '<div class="muted">لسه مفيش مشروعات.</div>') + '</div>';
     }
@@ -188,7 +188,7 @@ function secAssign(pid, uid, role) { projAssign(pid, uid, role, secRR); }
 function projAssign(pid, uid, role, redraw) {
   var u0 = SEC.people.filter(function (u) { return u.id === uid; })[0], p = S.projects.filter(function (x) { return x.id === pid; })[0] || u0 && u0.projects.filter(function (x) { return x.id === pid; })[0];
   var old = role === 'manager' ? SEC.people.filter(function (u) { return u.id !== uid && projRole(u, pid) === 'manager'; }) : [];
-  if (old.length && !sectorHead()) { alert('المشروع ليه مدير بالفعل. تبديله عند مدير القطاع أو الـ Super Admin.'); return redraw(); }
+  if (old.length && !sectorHead()) { alert('المشروع ليه مدير بالفعل. تبديله عند رئيس القطاع أو الـ Super Admin.'); return redraw(); }
   if (old.length && !confirm('المشروع ليه مدير واحد بس.\nالمدير الحالي: ' + old.map(secName).join('، ') + '\nهيبقى موظف في المشروع بدل مدير. تكمّل؟')) return redraw();
   busy('بحفظ…');
   SB.rpc('set_project_member', { p_project: pid, p_name: p ? p.name : '', target: uid, new_role: role })

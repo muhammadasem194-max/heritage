@@ -10,7 +10,7 @@ var STATUS_CHIP = { unverified: '', pending: 'stage-during', active: 'stage-afte
 
 function deptName(id) { return DEPT_AR[id] || id; }
 /** اسم دور المدير في القسم ده. */
-function adminRole(id) { return id === 'projects' ? 'مدير القطاع' : id === 'engineering' ? 'مدير الإدارة الهندسية' : 'مدير الإدارة'; }
+function adminRole(id) { return id === 'projects' ? 'رئيس القطاع' : id === 'engineering' ? 'رئيس الإدارة الهندسية' : id === 'eng_heritage' || id === 'eng_arch' ? 'مدير القسم' : 'مدير الإدارة'; }
 function isSuper() { return !!(PROF && PROF.status === 'active' && PROF.is_super_admin); }
 function adminDepts() { return PROF && PROF.status === 'active' ? PROF.departments.filter(function (d) { return d.role === 'admin'; }).map(function (d) { return d.id; }) : []; }
 function canAccounts() { return isSuper() || adminDepts().length > 0; }
@@ -157,7 +157,7 @@ function renderAccounts() {
   var pend = list.filter(function (u) { return u.status === 'pending'; });
   var rest = list.filter(function (u) { return u.status !== 'pending' && u.status !== 'unverified'; });
   var unv = list.filter(function (u) { return u.status === 'unverified'; });
-  var deps = isSuper() ? SBMock.DEPTS.map(function (d) { return d.id; }) : SBMock.DEPTS.map(function (d) { return d.id; }).filter(function (id) { return deptBosses(id).some(function (b) { return mine.indexOf(b) >= 0; }); });
+  var deps = isSuper() ? SBMock.DEPTS.filter(function (d) { return !d.closed; }).map(function (d) { return d.id; }) : SBMock.DEPTS.filter(function (d) { return !d.closed; }).map(function (d) { return d.id; }).filter(function (id) { return deptBosses(id).some(function (b) { return mine.indexOf(b) >= 0; }); });
   var h = '<div class="tabs no-print">' + [['pending', 'طلبات التسجيل' + (pend.length ? ' (' + pend.length + ')' : '')], ['all', 'الحسابات']].map(function (t) {
     return '<button class="' + (ACC.tab === t[0] ? 'on' : '') + '" onclick="ACC.tab=\'' + t[0] + '\';accRR()">' + t[1] + '</button>';
   }).join('') + '</div>';
@@ -277,14 +277,14 @@ function pnlHtml(email) {
   h += '</div><div class="acc-box emp"><h3>المشروع التابع ليه</h3>';
   var mine = (s || a).projects || [];
   if (!canProj() || s && !s.can_assign) return h + (mine.map(function (p) { return '<div class="emp-row"><b class="grow nt">' + esc(p.name) + '</b><span class="chip' + (p.role === 'manager' ? ' sel' : '') + '">' + (p.role === 'manager' ? 'مدير المشروع' : 'موظف في المشروع') + '</span></div>'; }).join('') || '<div>مش متعيّن على مشروع</div>') +
-    '<div class="muted">المشاريع يحددها الـ Super Admin ومدير القطاع ومدير إدارته.</div></div>';
+    '<div class="muted">المشاريع يحددها الـ Super Admin ورئيس القطاع ومدير إدارته.</div></div>';
   if (!s) return h + '<div class="alert warn">' + (a && a.status !== 'active' ? 'الحساب لازم يكون مفعّل الأول.' : 'علشان يتعيّن على مشروع، لازم يكون في قطاع المشروعات أو الإدارة الهندسية. ضيفه للإدارة من فوق الأول.') + '</div></div>';
   var left = (S.projects || []).filter(function (p) { return !projRole(s, p.id); });
   h += s.projects.map(function (p) {
-    return '<div class="emp-row"><b class="grow nt">' + esc(p.name) + '</b><select aria-label="دوره في المشروع" onchange="pnlProj(\'' + s.id + '\',\'' + jsArg(p.id) + '\',this.value)">' + [['manager', 'مدير المشروع'], ['member', 'موظف في المشروع'], ['', 'شيله من المشروع']].map(function (o) { return opt(o, p.role); }).join('') + '</select></div>';
+    return '<div class="emp-row"><b class="grow nt">' + esc(p.name) + '</b><select aria-label="دوره في المشروع" onchange="pnlProj(\'' + s.id + '\',\'' + jsArg(p.id) + '\',this.value)">' + [['manager', 'مدير المشروع']].concat(vAsgOpts(), [['', 'شيله من المشروع']]).map(function (o) { return opt(o, vAsgVal(p.role, s.id, p.id)); }).join('') + '</select></div>';
   }).join('') || '<div>مش متعيّن على مشروع</div>';
   if (left.length) h += '<div class="emp-add"><label>اسم المشروع</label><select class="nt" id="pp_' + s.id + '" aria-label="اسم المشروع"><option value="">' + I18N.tr(s.projects.length ? '+ مشروع تاني' : 'اختار المشروع') + '</option>' + left.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join('') + '</select>' +
-    '<label>دوره في المشروع</label><div class="row"><select class="grow" id="pr_' + s.id + '" aria-label="دوره في المشروع"><option value="member">موظف في المشروع</option><option value="manager">مدير المشروع</option></select><button class="btn small" onclick="pnlAdd(\'' + s.id + '\')">تعيين</button></div></div>';
+    '<label>دوره في المشروع</label><div class="row"><select class="grow" id="pr_' + s.id + '" aria-label="دوره في المشروع">' + vAsgOpts().map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === 'member:' + vPRole('', s.id) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '<option value="manager">مدير المشروع</option></select><button class="btn small" onclick="pnlAdd(\'' + s.id + '\')">تعيين</button></div></div>';
   else if (!S.projectsLoaded) h += '<div class="muted">قايمة المشروعات ما اتحمّلتش. افتح الصفحة تاني.</div>';
   return h + '<div class="muted" style="margin-top:8px">مدير المشروع بيسجّل العمالة ويوافق على إجازات فريقه في المشروع ده بس. بيشوف التوثيق من غير ما يعدّل فيه.</div></div>';
 }

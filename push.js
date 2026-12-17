@@ -82,7 +82,7 @@ function renderNotif() {
   var h = '<div class="card"><h2>إشعارات التليفون</h2>' + st + '</div><h3 class="section-head">آخر الإشعارات</h3>';
   if (!NT.list.length) h += '<div class="empty">مفيش إشعارات لسه.</div>';
   NT.list.forEach(function (n) {
-    var v = /^(leaves|accounts|projects|teams|labor|posts|safety)$/.test(n.view) ? n.view : '';
+    var v = /^(leaves|accounts|projects|teams|labor|posts|safety|x:[\w\/.-]+)$/.test(n.view) ? n.view : '';
     h += '<div class="entry"' + (v ? ' style="cursor:pointer" onclick="go(\'' + v + '\')"' : '') + '><div class="row"><b class="grow">' + esc(n.title) + '</b>' + (n.read_at ? '' : '<span class="chip on">جديد</span>') + '</div>' +
       '<div style="white-space:pre-line">' + esc(n.body) + '</div><div class="muted" dir="ltr" style="text-align:right;font-size:12px">' + new Date(n.created_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) + '</div></div>';
   });

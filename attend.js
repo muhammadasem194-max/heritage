@@ -456,7 +456,7 @@ function attEmps() {
 }
 function attPnl() {
   var el = $('empPnl'), e = A.edit; if (!el) return;
-  if (!canPanel()) { el.innerHTML = '<div class="acc-box"><b>الوظيفة والمشاريع</b>' + (staffLine(e.v.email) || '<div class="muted">—</div>') + '<div class="muted">يحددهم الـ Super Admin ومدير القطاع.</div></div>'; return; }
+  if (!canPanel()) { el.innerHTML = '<div class="acc-box"><b>الوظيفة والمشاريع</b>' + (staffLine(e.v.email) || '<div class="muted">—</div>') + '<div class="muted">يحددهم الـ Super Admin ورئيس القطاع.</div></div>'; return; }
   if ((!canProj() || SEC.people) && (!isSuper() || ACC.users) && (!canPos() || STAFF.list)) { el.innerHTML = pnlHtml(e.v.email); return; }
   el.innerHTML = '<div class="muted">بيتحمّل…</div>';
   Promise.all([isSuper() ? SB.rpc('admin_users') : null, pnlLoad()]).then(function (r) { if (r[0]) ACC.users = r[0]; if ($('empPnl') && A.edit === e) $('empPnl').innerHTML = pnlHtml(e.v.email); }).catch(fail);
