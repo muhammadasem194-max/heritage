@@ -141,7 +141,7 @@ function renderHome() {
   V.c = null;
   var tk = vTasks(), name = PROF ? PROF.full_name.split(' ')[0] : 'عضو مجلس إدارة', ps = canDept('projects') || vR.fin() || vR.proc() ? vProjects() : [];
   var k = vR.sup() || vR.head() ? vKpiSector() : vR.hr() ? vKpiHr() : vR.fin() && vFinOn() ? vKpiFin() : vR.proc() ? vKpiProc() : vKpiMine();
-  var h = '<div class="v36">' + vHero('<span>أهلًا</span> <span class="nt">' + esc(name) + '</span>', new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + esc(vRoleName())) + vPinsHtml() + accStatusCard() + postsHomeHtml() + caseTaskHtml() + laborTaskHtml() + k +
+  var h = '<div class="v36">' + vHero('<span>أهلًا</span> <span class="nt">' + esc(name) + '</span>', new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + esc(vRoleName())) + vPinsHtml() + accStatusCard() + postsHomeHtml() + caseTaskHtml() + laborTaskHtml() + k + vEfuMissingHtml() +
     '<div class="vtwo"><div>' + (tk.length ? vSec('مطلوب مني', tk.slice(0, 5).map(vTaskRow).join(''), tk.length > 5 ? vLink('tasks', 'عرض الكل (' + tk.length + ')') : '<em class="vcnt">' + tk.length + '</em>') : vSec('مطلوب مني', '<div class="muted">' + ic('check') + ' مفيش حاجة مستنياك دلوقتي.</div>')) + '</div><div>' + attFeature() + '</div></div>';
   if (ps.length) h += '<div class="vch big"><h3>المشروعات</h3>' + vLink('projects', 'عرض الكل') + '</div><div class="vcards">' + ps.slice(0, 3).map(vPCard).join('') + '</div>';
   h += '<div class="vch big"><h3>الإدارات</h3></div>' + vNavs([

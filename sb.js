@@ -266,7 +266,6 @@ var SBMock = {
           if (t.is_super_admin) throw new Error('وظيفة الـ Super Admin يغيّرها Super Admin بس');
         }
         if (a.dept === 'techoffice' && a.new_role === 'admin') throw new Error('المكتب الفني بيتبع رئيس الإدارة الهندسية ومدير المشروع، فمالوش مدير قسم لوحده');
-        if (a.new_role === 'admin' && /^eng_/.test(a.dept)) throw new Error('القسم ده بيتبع رئيس الإدارة الهندسية على طول');
         t.departments = t.departments.filter(function (x) { return x.id !== a.dept; });
         if (a.new_role) t.departments.push({ id: a.dept, role: a.new_role });
       } else if (fn === 'set_super_admin') {

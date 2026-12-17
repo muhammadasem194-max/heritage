@@ -8,7 +8,7 @@ var V = { d: null, T: {}, P: {}, p: 'home', stack: [], ret: null, flt: {}, pg: {
 
 // ================= البيانات =================
 /** كل اللي الحساب ده يقدر يشوفه بيتحمّل مرة لما يدخل، وبيتحمّل تاني بعد كل حفظ. */
-function vEmptyDb() { return { flow: {}, rdef: {}, pdef: {}, mgacc: {}, dopen: {}, pins: {}, prole: {}, pacc: {} }; }
+function vEmptyDb() { return { flow: {}, rdef: {}, pdef: {}, mgacc: {}, dopen: {}, pins: {}, prole: {}, pacc: {}, npl: [], efum: {}, sbxm: {} }; }
 function vDb() { return V.d || (V.d = vEmptyDb()); }
 /** الكاش بس. الحفظ نفسه بيروح للسيرفر (vDo). */
 function vSave() { V.c = null; }
@@ -19,8 +19,8 @@ function vLoad(fresh) {
   var me = vMe();
   V.loading = Promise.all([vRpc('v36_load'), vRpc('v36_people'), vRpc('v36_proj_list')]).then(function (x) {
     var L = x[0] || {}, s = L.settings || {}, d = vEmptyDb();
-    d.flow = s.flow || {}; d.rdef = s.rdef || {}; d.dopen = s.dopen || {}; d.pins[me || 'x'] = s['pins:' + me] || [];
-    Object.keys(s).forEach(function (k) { if (k.indexOf('pdef:') === 0) d.pdef[k.slice(5)] = s[k]; else if (k.indexOf('mgacc:') === 0) d.mgacc[k.slice(6)] = s[k]; });
+    d.flow = s.flow || {}; d.rdef = s.rdef || {}; d.dopen = s.dopen || {}; d.npl = (s.np || {}).ids || []; d.efum = {}; d.sbxm = {}; d.pins[me || 'x'] = s['pins:' + me] || [];
+    Object.keys(s).forEach(function (k) { if (k.indexOf('pdef:') === 0) d.pdef[k.slice(5)] = s[k]; else if (k.indexOf('mgacc:') === 0) d.mgacc[k.slice(6)] = s[k]; else if (k.indexOf('efu:') === 0) d.efum[k.slice(4)] = s[k].u; else if (k.indexOf('sbx:') === 0) d.sbxm[k.slice(4)] = s[k].u; });
     (L.access || []).forEach(function (a) { var k = a.project + ':' + a.user; d.prole[k] = a.role; if (a.acc && Object.keys(a.acc).length) d.pacc[k] = a.acc; });
     (L.records || []).forEach(function (r) { (d[r._k] = d[r._k] || []).push(r); });
     V.d = d; V.ppl = x[1] || { users: [], workers: [] }; V.prj = x[2] || []; V.ready = true; V.err = ''; V.c = null; V.lab = {}; V.pay = {};
@@ -70,12 +70,13 @@ function vPName(id) { var p = vPerson(id); return p ? p.n : id || '—'; }
 /** المشروعات اللي الحساب ده يشوفها (من السيرفر). والبيانات الزيادة (العميل، العقد، الميزانية) في pinfo. */
 function vProjects(all) {
   var l = vC('projects', function () {
-    return (V.prj || []).map(function (s) { var i = vGet('pinfo', s.id) || {}; return Object.assign({ code: '', short: s.name, status: 'قيد التجهيز', plan: 0 }, i, { id: s.id, name: s.name }); });
+    var np = vDb().npl || [];
+    return (V.prj || []).filter(function (s) { return np.indexOf(s.id) < 0; }).map(function (s) { var i = vGet('pinfo', s.id) || {}; return Object.assign({ code: '', short: s.name, status: 'قيد التجهيز', plan: 0 }, i, { id: s.id, name: s.name }); });
   });
   return all ? l : l.filter(function (p) { return vR.seesP(p.id); });
 }
 function vProj(id) { return vProjects(true).filter(function (p) { return p.id === id; })[0]; }
-function vProjName(id) { var p = vProj(id); return p ? p.short || p.name : 'عام'; }
+function vProjName(id) { var p = vProj(id) || (V.prj || []).filter(function (s) { return s.id === id; })[0]; return p ? p.short || p.name : 'عام'; }
 /** ملف التوثيق بتاع المشروع (المقايسة والصور) من الدرايف. بيتحمّل أول مرة يتطلب، وبعدها الصفحة بتترسم تاني. cached = من غير تحميل. */
 function vFile(pid, cached) {
   if (!pid) return null;
@@ -161,6 +162,10 @@ var vR = {
   mayRec: function (pid) { return pid ? vR.head() || vR.mgr(pid) && vMgAcc(pid).buy > 0 || vR.proc() || !!vMyAcc(pid).rec : vR.sup() || vR.proc() || vProjects(true).some(function (p) { return vR.mayRec(p.id); }); },
   stk: function (pid) { return vR.buys(pid) || vR.mayRec(pid); },
   runs: function (pid) { return isSuper() || vR.head() || vR.mgr(pid); },
+  /** مستخلصات مقاولين الباطن: رئيس القطاع، والشخص اللي حدده للمشروع ده (v36_subx). */
+  subx: function (pid) { return !!pid && (vR.head() || (vDb().sbxm || {})[pid] === vMe()); },
+  /** يعيّن مهندس المتابعة: رئيس الإدارة الهندسية أو رئيس القطاع (v36_set_efu). */
+  efuSet: function () { return vR.head() || vR.adm('engineering'); },
   money: function () { return isSuper() || vR.hr() || vR.finA(); }
 };
 // ---------- الأدوار جوه المشروع ----------
@@ -501,7 +506,7 @@ function vForm(c, id, def) {
 function vFormFields() { var t = V.T[V.fm.c], r = V.fm.r; return t.fields.filter(function (f) { return !f.calc && !f.ro && (!f.show || f.show(r)) && (!f.price || vR.price(r.project)); }); }
 function vInput(f, r, path, i) {
   var v = r[f.k], id = 'vf_' + path + f.k + (i == null ? '' : '_' + i), set = 'vSet(\'' + f.k + '\',this.value,' + (f.re ? 1 : 0) + (i == null ? '' : ',\'' + path + '\',' + i) + ')';
-  var opts = { proj: function () { return vProjects().filter(function (p) { return !f.can || f.can(p.id); }).map(function (p) { return [p.id, p.short || p.name]; }); }, person: function () { return (f.list ? f.list(r) : vPeople().filter(function (p) { return p.on; })).map(function (p) { return [p.id, p.n + (p.job ? ' — ' + p.job : '')]; }); }, ref: function () { return vAll(f.to).filter(function (x) { return !f.only || f.only(x, r) || x.id === v; }).map(function (x) { return [x.id, V.T[f.to].name(x) + ' (' + x.id + ')']; }); }, boq: function () { return vBoq(r.project).map(function (b) { return [b.no, b.no + ' — ' + boqShort(b.title)]; }); }, sel: function () { return vOpts(f, r); }, dept: function () { return (f.opt || Object.keys(DEPT_AR)).map(function (d) { return [d, DEPT_AR[d]]; }); } }[f.t];
+  var opts = { proj: function () { return vProjects().filter(function (p) { return !f.can || f.can(p.id); }).map(function (p) { return [p.id, p.short || p.name]; }); }, person: function () { return (f.list ? f.list(r) : vPeople().filter(function (p) { return p.on; })).map(function (p) { return [p.id, p.n + (p.job ? ' — ' + p.job : '')]; }); }, ref: function () { return vAll(f.to).filter(function (x) { return !f.only || f.only(x, r) || x.id === v; }).map(function (x) { return [x.id, V.T[f.to].name(x) + ' (' + x.id + ')']; }); }, boq: function () { return vBoq(r.project || V.fm && V.fm.r.project).map(function (b) { return [b.no, b.no + ' — ' + boqShort(b.title)]; }); }, sel: function () { return vOpts(f, r); }, dept: function () { return (f.opt || Object.keys(DEPT_AR)).map(function (d) { return [d, DEPT_AR[d]]; }); } }[f.t];
   if (opts) { var l = opts(), lock = f.lock && V.fm.old; if (v && !l.some(function (o) { return String(o[0]) === String(v); })) l.unshift([v, f.t === 'proj' ? vProjName(v) : f.t === 'person' ? vPName(v) : v]); return '<select id="' + id + '" ' + (lock ? 'disabled ' : '') + 'onchange="' + set + '"><option value="">— اختار —</option>' + l.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; }
   if (f.t === 'area') return '<textarea id="' + id + '" maxlength="800" oninput="' + set + '">' + esc(v || '') + '</textarea>';
   if (f.t === 'photos') return '<div class="thumbs" id="' + id + '">' + (v || []).map(function (p, n) { return '<span class="ph-wrap"><img src="' + esc(p) + '" alt=""><button class="ph-x" type="button" onclick="V.fm.r.' + f.k + '.splice(' + n + ',1);V.fm.dirty=true;vFormDraw()">✕</button></span>'; }).join('') + '</div><label class="btn secondary small" style="margin:0;width:fit-content">' + ic('camera') + '<span>إضافة صور</span><input type="file" accept="image/*" multiple class="hide" onchange="vPhotos(\'' + f.k + '\',this)"></label>';

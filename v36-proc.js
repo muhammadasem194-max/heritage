@@ -34,6 +34,13 @@ function vWagesOf(pid) {
   if (!(k in V.lab)) { V.lab[k] = 0; vRpc('v36_wages', { p_project: pid }).then(function (n) { V.lab[k] = +n || 0; V.c = null; vLater(); }).catch(function () { }); }
   return V.lab[k];
 }
+/** المدفوع لمقاولين الباطن من السيرفر (الرقم بس، المستخلصات نفسها لرئيس القطاع والمسؤول عنها بس). */
+function vSubPaid(pid) {
+  if (!vR.cost(pid) && !vR.subx(pid)) return 0;
+  var k = 'sp:' + pid;
+  if (!(k in V.lab)) { V.lab[k] = 0; vRpc('v36_subpaid', { p_project: pid }).then(function (n) { V.lab[k] = +n || 0; V.c = null; vLater(); }).catch(function () { }); }
+  return V.lab[k];
+}
 /** ملخص تكلفة المشروع. المتوقع = الفعلي + اللي اتعاقدنا عليه ولسه ما اتفوترش. */
 function vFin(pid) {
   return vC('fin:' + pid, function () {
@@ -41,8 +48,9 @@ function vFin(pid) {
     VCAT.forEach(function (c) { o.cat[c] = { bud: b ? vSum(b.lines.filter(function (x) { return x.cat === c; }), function (x) { return x.amount; }) : 0, act: 0 }; });
     o.budget = b ? vSum(b.lines, function (x) { return x.amount; }) : 0; o.bud = b;
     o.order = vSum(po, vPoTotal); o.invoiced = vSum(on('inv', 'معتمد'), function (i) { return i.amount; }); o.direct = vSum(on('exp', 'معتمد'), function (e) { return e.amount; }); o.wages = vWagesOf(pid);
-    o.cat['مواد'].act += o.invoiced; o.cat['عمالة'].act += o.wages; on('exp', 'معتمد').forEach(function (e) { (o.cat[e.cat] || o.cat['مصروفات أخرى']).act += e.amount; });
-    o.actual = o.invoiced + o.direct + o.wages; o.committed = vSum(po, function (x) { return Math.max(0, vPoTotal(x) - vPoInv(x.id, true)); }); o.forecast = o.actual + o.committed;
+    o.subs = vSubPaid(pid);
+    o.cat['مواد'].act += o.invoiced; o.cat['عمالة'].act += o.wages; o.cat['مقاولو باطن'].act += o.subs; on('exp', 'معتمد').forEach(function (e) { (o.cat[e.cat] || o.cat['مصروفات أخرى']).act += e.amount; });
+    o.actual = o.invoiced + o.direct + o.wages + o.subs; o.committed = vSum(po, function (x) { return Math.max(0, vPoTotal(x) - vPoInv(x.id, true)); }); o.forecast = o.actual + o.committed;
     o.paid = vSum(on('pay'), function (p) { return p.amount; }); o.owed = Math.max(0, o.invoiced - o.paid); o.received = vSum(po, vPoRecVal);
     o.pending = vSum(on('po', 'قيد المراجعة'), vPoTotal) + vSum(on('inv', 'قيد المراجعة'), function (i) { return i.amount; }) + vSum(on('exp', 'قيد المراجعة'), function (e) { return e.amount; });
     return o;
