@@ -82,9 +82,22 @@ function vFile(pid, cached) {
   var f = V.files[pid];
   if (f === undefined && !cached) {
     V.files[pid] = null;
-    if (canDocs()) api('getProject', pid).then(function (p) { V.files[pid] = p || false; V.c = null; vLater(); }).catch(function () { V.files[pid] = false; });
+    if (canDocs()) api('getProject', pid).then(function (p) { V.files[pid] = p || false; V.c = null; vFileDone(); }).catch(function () { V.files[pid] = false; vFileDone(); });
   }
   return f || null;
+}
+/** ملف المشروع وصل: لو فيه فورم مفتوح نرسمه تاني علشان قايمة البنود تظهر، وإلا نحدّث الصفحة. */
+function vFileDone() { if (V.fm && $('vm') && !$('vm').classList.contains('hide') && document.querySelector('.vm-c .vfm')) vFormDraw(); else vLater(); }
+/** سطر يوضّح ليه قايمة البنود أو النشاطات فاضية في الفورم. */
+function vEmptyHint(f, r) {
+  if (!r.project) return '';
+  if (f.t === 'boq') {
+    if (vBoq(r.project, 1).length) return '';
+    if (!canDocs()) return 'حسابك مش بيشوف ملفات المشروعات على الدرايف، فمفيش بنود تظهر.';
+    return V.files[r.project] == null ? 'بحمّل المقايسة…' : 'المشروع ده ملوش مقايسة على الدرايف.';
+  }
+  if (f.t === 'ref' && f.to === 'act' && !vAll('act').some(function (a) { return !f.only || f.only(a, r); })) return 'مفيش أنشطة للمشروع ده — بتتضاف من البرنامج الزمني.';
+  return '';
 }
 function vBoq(pid, cached) { var f = vFile(pid, cached); return (f && f.during && f.during.boq || []).filter(function (b) { return !b.section; }); }
 function vBoqItem(pid, no) { return vBoq(pid).filter(function (b) { return b.no === no; })[0]; }
@@ -512,7 +525,7 @@ function vFormDraw(first) {
       return '<div class="vfull"><label>' + f.l + (f.req ? ' <span class="vq">*</span>' : '') + '</label>' + (f.hint ? '<small class="muted">' + f.hint + '</small>' : '') + (r[f.k] || []).map(function (x, i) { return '<div class="vln">' + sub.map(function (s) { return '<div class="' + (s.wide ? 'w' : '') + '"><small>' + s.l + '</small>' + (s.ro ? '<b>' + vShow(s, Object.assign({}, x, { project: r.project, _r: r })) + '</b>' : vInput(s, x, f.k, i)) + '</div>'; }).join('') + (f.fixed ? '' : '<button type="button" class="round" aria-label="حذف السطر" onclick="V.fm.r.' + f.k + '.splice(' + i + ',1);V.fm.dirty=true;vFormDraw()">' + ic('x') + '</button>') + '</div>'; }).join('') +
         (f.fixed ? ((r[f.k] || []).length ? '' : '<div class="muted">' + (f.none || 'اختار المستند الأول.') + '</div>') : '<button type="button" class="btn ghost small" onclick="V.fm.r.' + f.k + '.push({});V.fm.dirty=true;vFormDraw()">' + ic('plus') + '<span>إضافة سطر</span></button>') + (f.sum && vR.price(r.project) ? '<div class="vtot">الإجمالي: <b id="vlt_' + f.k + '">' + vMoney(f.sum(vClean(JSON.parse(JSON.stringify(r)), t))) + '</b></div>' : '') + '</div>';
     }
-    return '<div class="' + (f.full || f.t === 'area' || f.t === 'photos' ? 'vfull' : '') + '"><label for="vf_' + f.k + '">' + f.l + (f.req ? ' <span class="vq">*</span>' : '') + '</label>' + vInput(f, r, '') + (f.hint ? '<small class="muted">' + (typeof f.hint === 'function' ? f.hint(r) : f.hint) + '</small>' : '') + '</div>';
+    return '<div class="' + (f.full || f.t === 'area' || f.t === 'photos' ? 'vfull' : '') + '"><label for="vf_' + f.k + '">' + f.l + (f.req ? ' <span class="vq">*</span>' : '') + '</label>' + vInput(f, r, '') + (f.hint ? '<small class="muted">' + (typeof f.hint === 'function' ? f.hint(r) : f.hint) + '</small>' : '') + (vEmptyHint(f, r) ? '<small class="muted">' + vEmptyHint(f, r) + '</small>' : '') + '</div>';
   }).join('') + '<button type="submit" class="hide"></button></form><div id="v_err"></div>';
   if (first) vModalForm((V.fm.old ? 'تعديل ' : 'إضافة ') + t.one, h); else { document.querySelector('.vm-c').innerHTML = h; document.querySelector('.vm-c').scrollTop = y; if (act && $(act)) $(act).focus(); }
 }
