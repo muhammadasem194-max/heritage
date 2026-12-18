@@ -280,12 +280,12 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
 
 /**
  * الشيت الشهري لموظف: emp من attRangeReport للشهر كله. بيتحسب لحد آخر يوم خلص.
- * o = {eng: من الإدارة الهندسية (سبتين في الشهر من غير خصم)، toBalance: الغياب يتخصم من الرصيد بدل الراتب، balance: المتبقي من رصيده}
+ * o = {eng: من الإدارة الهندسية (سبتين في الشهر من غير خصم)، sat: أيام إجازته من خطة السبت المعتمدة (لو موجودة بتاخد مكان السبتين)، toBalance: الغياب يتخصم من الرصيد بدل الراتب، balance: المتبقي من رصيده}
  * يوم الإجازة أو الغياب بيتشال من المستهدف، فالعجز بييجي من ساعات ناقصة في أيام حضرها بس. يوم الإجازة اللي اشتغله = يوم زيادة، وساعاته بره الإضافي.
  */
 function attSheet(emp, month, today, settings, o) {
   o = o || {};
-  var st = attSettings(settings), wk = attWeekend(st), day = attDayMins(emp, st), by = {}, sats = o.eng ? 2 : 0, left = Math.max(0, +o.balance || 0), all = attMonthDays(month);
+  var st = attSettings(settings), wk = attWeekend(st), day = attDayMins(emp, st), by = {}, plan = Array.isArray(o.sat) ? o.sat : null, sats = o.eng && !plan ? 2 : 0, left = Math.max(0, +o.balance || 0), all = attMonthDays(month);
   var r = { day: day, rows: [], target: 0, actual: 0, over: 0, short: 0, official: 0, balance: 0, salary: 0, free: 0, extra: 0, full: 0, upto: '' };
   emp.days.forEach(function (d) { by[d.date] = d; });
   all.forEach(function (date) {
@@ -297,13 +297,15 @@ function attSheet(emp, month, today, settings, o) {
       if (d.present) {
         x.present = true; x.in = d.firstIn; x.out = d.lastOut; x.mins = d.mins; x.pairs = d.pairs.length;
         if (off) { r.extra++; x.note.push('اشتغل: يوم زيادة'); }
+        else if (plan && plan.indexOf(date) >= 0) { r.extra++; x.note.push('اشتغل يوم إجازته (خطة السبت): يوم زيادة'); }
         else { x.target = day; r.target += day; r.actual += d.mins; if (d.late) x.note.push('تأخير ' + d.late + ' دقيقة'); if (d.leave) x.note.push('متسجّل إجازة ' + LEAVE_TYPES[d.leave] + ' وحضر'); }
         if (d.missingOut) x.note.push('ما سجّلش انصراف');
       } else if (!off) {
         if (d.leave) { x.off = d.leave === 'annual' || d.leave === 'casual' ? 'balance' : d.leave === 'unpaid' ? 'salary' : 'free'; x.note.push('إجازة ' + LEAVE_TYPES[d.leave]); }
         else {
           x.absent = true;
-          if (sats && dow === 6) { sats--; x.off = 'free'; x.note.push('سبت إجازة (الإدارة الهندسية)'); }
+          if (plan && plan.indexOf(date) >= 0) { x.off = 'free'; x.note.push('إجازة حسب خطة السبت (الإدارة الهندسية)'); }
+          else if (sats && dow === 6) { sats--; x.off = 'free'; x.note.push('سبت إجازة (الإدارة الهندسية)'); }
           else if (o.toBalance && left > 0) { left--; x.off = 'balance'; x.note.push('غياب: من الرصيد'); }
           else { x.off = 'salary'; x.note.push('غياب: من الراتب'); }
         }

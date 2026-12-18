@@ -162,3 +162,128 @@ function vEfuMissingHtml() {
   var l = vProjects(true).filter(function (p) { return !vEfu(p.id) && p.status !== 'مكتمل'; });
   return l.length ? vSec('مشروعات من غير مهندس متابعة من الإدارة الهندسية', '<div class="muted">كل مشروع لازم يبقى فيه حد من الإدارة الهندسية بيتابعه.</div>' + l.map(function (p) { return '<div class="vpr"><span class="grow"><b class="nt">' + esc(p.short || p.name) + '</b></span>' + vBtn('تعيين', 'vEfuSet(\'' + p.id + '\')', 'user', 'ghost') + '</div>'; }).join('')) : '';
 }
+
+// ================= إجازات السبت للإدارة الهندسية =================
+/** الخطة على السيرفر (v36_sat_*). كل موظف ليه سبتين في الشهر: مجموعة أ الأول والتالت، ومجموعة ب التاني والرابع. */
+var VSAT = { m: '', d: null, err: '', edit: null, em: '', dirty: 0, home: '', hs: undefined };
+function vSatSee() { return canDept('docs') || vR.hr(); }
+function vSatBoss() { return !!PROF && adminDepts().indexOf('engineering') >= 0 || isSuper(); }
+function vMonthAdd(m, n) { var d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1)); return d.toISOString().slice(0, 7); }
+function vSatMonthAr(m) { return new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).toLocaleDateString('ar-EG', { month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+function vSatDays(m) { var n = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate(), o = []; for (var i = 1; i <= n; i++) { var d = m + '-' + (i < 10 ? '0' : '') + i; o.push({ d: d, dow: new Date(d + 'T00:00:00Z').getUTCDay() }); } return o; }
+function vSatSats(m) { return vSatDays(m).filter(function (x) { return x.dow === 6; }).map(function (x) { return x.d; }); }
+function vSatFmt(d) { return ATT_DOW[attDow(d)] + ' ' + (+d.slice(8)) + '/' + (+d.slice(5, 7)); }
+function vSatLoad(m) {
+  VSAT.m = m; VSAT.d = null; VSAT.err = '';
+  return vRpc('v36_sat_get', { p_month: m }).then(function (d) { if (VSAT.m === m) { VSAT.d = d; vRR(); } }, function (e) { if (VSAT.m === m) { VSAT.err = e.message; vRR(); } });
+}
+/** توزيع تلقائي: مجموعتين متساويتين، واللي على نفس المشروع أو نفس القسم يتفرّقوا قدر الإمكان. */
+function vSatAuto(team, m) {
+  var s = vSatSats(m), A = [], B = [], days = {};
+  function shared(p, g) { return g.reduce(function (n, q) { return n + p.projects.filter(function (x) { return q.projects.indexOf(x) >= 0; }).length; }, 0); }
+  function same(p, g) { return g.filter(function (q) { return q.dept === p.dept; }).length; }
+  team.slice().sort(function (a, b) { return b.projects.length - a.projects.length || a.name.localeCompare(b.name, 'ar'); }).forEach(function (p) {
+    var sa = shared(p, A) * 100 + same(p, A) * 10 + A.length, sb = shared(p, B) * 100 + same(p, B) * 10 + B.length;
+    (Math.abs(A.length - B.length) >= 2 ? (A.length < B.length ? A : B) : sa <= sb ? A : B).push(p);
+  });
+  A.forEach(function (p) { days[p.id] = [s[0], s[2]]; }); B.forEach(function (p) { days[p.id] = [s[1], s[3]]; });
+  return days;
+}
+/** اتنين على نفس المشروع إجازة في نفس اليوم. */
+function vSatClash(team, days) {
+  var out = [];
+  for (var i = 0; i < team.length; i++) for (var j = i + 1; j < team.length; j++) {
+    var a = team[i], b = team[j], pr = a.projects.filter(function (x) { return b.projects.indexOf(x) >= 0; });
+    if (!pr.length) continue;
+    (days[a.id] || []).forEach(function (d) { if ((days[b.id] || []).indexOf(d) >= 0) out.push({ d: d, a: a.name, b: b.name, p: pr.map(vProjName).join('، ') }); });
+  }
+  return out;
+}
+function vSatGroup(m, l) { var s = vSatSats(m), k = (l || []).slice().sort().join(); return k === [s[0], s[2]].join() ? 'أ' : k === [s[1], s[3]].join() ? 'ب' : 'خاص'; }
+function vSatChips(l) { return (l || []).length ? l.slice().sort().map(function (d) { return '<span class="chip' + (attDow(d) === 6 ? '' : ' warn') + '">' + vSatFmt(d) + '</span>'; }).join(' ') : '<span class="muted">مفيش أيام</span>'; }
+function vSatDept(d) { return d === 'eng_heritage' ? 'التراث' : d === 'eng_arch' ? 'المعماري' : 'الإدارة'; }
+V.P.sat = function (m) {
+  V.title = 'إجازات السبت';
+  if (!vSatSee()) return vDeny();
+  var today = ymd(new Date()), cur = today.slice(0, 7);
+  m = /^\d{4}-\d{2}$/.test(m || '') ? m : +today.slice(8) >= 20 ? vMonthAdd(cur, 1) : cur;
+  var head = vHero('إجازات السبت — الإدارة الهندسية', 'الجمعة إجازة للكل، وكل موظف ليه سبتين في الشهر. اللي على نفس المشروع ما ينزلوش مع بعض قدر الإمكان.',
+    vBtn('الشهر اللي قبله', 'vgo(\'sat/' + vMonthAdd(m, -1) + '\',1)', 'right', 'ghost') + vBtn('الشهر اللي بعده', 'vgo(\'sat/' + vMonthAdd(m, 1) + '\',1)', 'left', 'ghost'));
+  if (VSAT.m !== m) { vSatLoad(m); return head + vSec(vSatMonthAr(m), '<div class="muted">بحمّل الخطة…</div>'); }
+  if (VSAT.err) return head + '<div class="alert err">' + esc(VSAT.err) + '</div>';
+  if (!VSAT.d) return head + vSec(vSatMonthAr(m), '<div class="muted">بحمّل الخطة…</div>');
+  var d = VSAT.d, team = d.team || [], boss = !!d.boss, h = head, me = vMe(), ok = d.status === 'معتمد';
+  var st = ok ? '<span class="chip stage-after">معتمدة' + (d.at ? ' · ' + vDate(d.at) : '') + '</span>' : d.status ? '<span class="chip warn">مسودة</span>' : '<span class="chip warn">لسه ما اتعملتش</span>';
+  if (boss) {
+    if (VSAT.em !== m) { VSAT.em = m; VSAT.dirty = 0; VSAT.edit = d.status ? JSON.parse(JSON.stringify(d.days)) : vSatAuto(team, m); }
+    var ed = VSAT.edit, cl = vSatClash(team, ed), none = team.filter(function (t) { return !(ed[t.id] || []).length; });
+    h += vSec('خطة ' + vSatMonthAr(m), '<div class="row" style="gap:6px;flex-wrap:wrap">' + st + (VSAT.dirty || !d.status ? '<span class="chip">' + (d.status ? 'فيه تعديل لسه ما اتحفظش' : 'توزيع مقترح، لسه ما اتحفظش') + '</span>' : '') + '</div>' +
+      (team.length ? vTable(['الموظف', 'القسم', 'المجموعة', 'أيام الإجازة', ''], team.map(function (t) {
+        var g = vSatGroup(m, ed[t.id]);
+        return { c: ['<b class="nt">' + esc(t.name) + '</b>' + (t.projects.length ? '<small class="muted"> · ' + t.projects.length + ' مشروع</small>' : ''), vSatDept(t.dept), g, vSatChips(ed[t.id]),
+          '<span class="row" style="gap:4px">' + vBtn('أ', 'vSatSet(\'' + t.id + '\',\'a\')', '', g === 'أ' ? '' : 'ghost') + vBtn('ب', 'vSatSet(\'' + t.id + '\',\'b\')', '', g === 'ب' ? '' : 'ghost') + vBtn('أيام تانية', 'vSatPick(\'' + t.id + '\')', 'edit', 'ghost') + '</span>'] };
+      })) : '<div class="muted">مفيش موظفين في الإدارة الهندسية مطلوب منهم بصمة.</div>') +
+      (cl.length ? '<div class="alert warn" style="margin-top:8px">' + ic('warn') + ' اتنين على نفس المشروع إجازة في نفس اليوم:<br>' + cl.map(function (c) { return vSatFmt(c.d) + ': <span class="nt">' + esc(c.a) + '</span> و<span class="nt">' + esc(c.b) + '</span> (<span class="nt">' + esc(c.p) + '</span>)'; }).join('<br>') + '</div>' : team.length ? '<div class="muted" style="margin-top:8px">' + ic('check') + ' مفيش اتنين على نفس المشروع إجازة في نفس اليوم.</div>' : '') +
+      (none.length ? '<div class="alert warn" style="margin-top:8px">من غير أيام إجازة: <span class="nt">' + none.map(function (t) { return esc(t.name); }).join('، ') + '</span></div>' : ''),
+      '<span class="row" style="gap:6px;flex-wrap:wrap">' + vBtn('توزيع تلقائي من جديد', 'vSatReAuto()', 'refresh', 'ghost') + (ok ? '' : vBtn('حفظ مسودة', 'vSatSave(false)', 'check', 'secondary')) +
+        vBtn(ok ? 'اعتماد التعديل' : 'اعتماد وإرسال الإشعارات', 'vSatSave(true)', 'check', '') + '</span>');
+    var pend = (d.reqs || []).filter(function (r) { return r.status === 'مستني'; });
+    h += vSec('طلبات تغيير يوم الإجازة' + (pend.length ? ' (' + pend.length + ')' : ''), (d.reqs || []).length ? (d.reqs || []).map(function (r) {
+      var t = team.filter(function (x) { return x.id === r.user; })[0];
+      return '<div class="vpr"><span class="grow"><b class="nt">' + esc(t ? t.name : vPName(r.user)) + '</b><small class="muted">' + vSatFmt(r.from) + ' ← ' + vSatFmt(r.to) + (r.note ? ' · <span class="nt">' + esc(r.note) + '</span>' : '') + (r.reply ? ' · الرد: <span class="nt">' + esc(r.reply) + '</span>' : '') + '</small></span>' +
+        (r.status === 'مستني' ? vBtn('موافقة', 'vSatDecide(' + r.id + ',\'ok\')', 'check', '') + vBtn('رفض', 'vSatDecide(' + r.id + ',\'no\')', 'x', 'ghost') : '<span class="chip">' + esc(r.status) + '</span>') + '</div>';
+    }).join('') : '<div class="muted">مفيش طلبات.</div>');
+    return h;
+  }
+  var mine = team.filter(function (t) { return t.id === me; })[0];
+  if (!ok) h += vSec(vSatMonthAr(m), '<div class="muted">' + ic('clock') + ' خطة الشهر ده لسه ما اتعتمدتش من رئيس الإدارة الهندسية. أول ما تتعتمد هيوصلك إشعار بأيامك.</div>');
+  if (ok && mine) {
+    var my = (d.days[me] || []).slice().sort(), fut = my.filter(function (x) { return x >= today; });
+    h += vSec('أيام إجازتي — ' + vSatMonthAr(m), vSatChips(my) +
+      (fut.length ? '<h4 style="margin:14px 0 6px">طلب تغيير يوم</h4><div class="row" style="gap:8px;flex-wrap:wrap"><label class="grow">بدل يوم<select id="vs_from">' + fut.map(function (x) { return '<option value="' + x + '">' + vSatFmt(x) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="grow">ياخد يوم<input id="vs_to" type="date" min="' + (today > m + '-01' ? today : m + '-01') + '" max="' + vSatDays(m).slice(-1)[0].d + '"></label></div><label>السبب (اختياري)<input id="vs_note" maxlength="300"></label>' +
+        '<div class="muted">ممكن تختار أي يوم شغل في نفس الشهر، مش لازم سبت. الطلب بيروح لرئيس الإدارة الهندسية.</div>' + vBtn('ابعت الطلب', 'vSatReq()', 'check', '') : ''));
+    var myr = (d.reqs || []).filter(function (r) { return r.user === me; });
+    if (myr.length) h += vSec('طلباتي', myr.map(function (r) { return '<div class="vpr"><span class="grow">' + vSatFmt(r.from) + ' ← ' + vSatFmt(r.to) + (r.reply ? '<small class="muted"> · الرد: <span class="nt">' + esc(r.reply) + '</span></small>' : '') + '</span><span class="chip">' + esc(r.status) + '</span>' + (r.status === 'مستني' ? vBtn('إلغاء', 'vSatDecide(' + r.id + ',\'cancel\')', 'x', 'ghost') : '') + '</div>'; }).join(''));
+  }
+  var others = team.filter(function (t) { return t.id !== me; });
+  if (ok && others.length) h += vSec('توزيعة ' + (vR.hr() ? 'الإدارة الهندسية' : 'القسم'), vTable(['الموظف', 'القسم', 'أيام الإجازة'], others.map(function (t) { return { c: ['<b class="nt">' + esc(t.name) + '</b>', vSatDept(t.dept), vSatChips(d.days[t.id])] }; })));
+  if (!mine && !others.length && ok) h += vSec(vSatMonthAr(m), '<div class="muted">إنت مش في توزيعة إجازات السبت.</div>');
+  return h;
+};
+function vSatSet(id, g) { var s = vSatSats(VSAT.m); VSAT.edit[id] = g === 'a' ? [s[0], s[2]] : [s[1], s[3]]; VSAT.dirty = 1; vRR(); }
+function vSatReAuto() { VSAT.edit = vSatAuto(VSAT.d.team || [], VSAT.m); VSAT.dirty = 1; vRR(); }
+function vSatPick(id) {
+  var t = (VSAT.d.team || []).filter(function (x) { return x.id === id; })[0], cur = VSAT.edit[id] || [];
+  vModal('أيام إجازة ' + esc(t ? t.name : ''), '<div class="muted">علّم على أيام إجازته في الشهر ده (السبت متعلّم بلون مختلف).</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:4px;margin-top:8px">' +
+    vSatDays(VSAT.m).filter(function (x) { return x.dow !== 5; }).map(function (x) { return '<label class="vchk"' + (x.dow === 6 ? ' style="font-weight:700"' : '') + '><input type="checkbox" class="vs_pk" value="' + x.d + '"' + (cur.indexOf(x.d) >= 0 ? ' checked' : '') + '> ' + vSatFmt(x.d) + '</label>'; }).join('') + '</div>',
+    '<button class="btn" onclick="vSatPickOk(\'' + id + '\')">' + ic('check') + '<span>تمام</span></button>');
+}
+function vSatPickOk(id) { VSAT.edit[id] = [].slice.call(document.querySelectorAll('.vs_pk:checked')).map(function (i) { return i.value; }); VSAT.dirty = 1; vClose(); vRR(); }
+function vSatDone(d) { done(); VSAT.d = d; VSAT.edit = JSON.parse(JSON.stringify(d.days)); VSAT.dirty = 0; VSAT.em = d.month; if (d.month === VSAT.home) VSAT.hs = d.status; vRR(); }
+function vSatFail(e) { done(); if (/^AUTH:/.test(e.message)) return fail(e); toast(e.message, 5000); }
+function vSatSave(ok) {
+  var go1 = function () { busy('بحفظ الخطة…'); vRpc('v36_sat_save', { p_month: VSAT.m, p_days: VSAT.edit, p_ok: !!ok }).then(function (d) { vSatDone(d); toast(ok ? '✔ الخطة اتعتمدت، والإشعارات اتبعتت' : '✔ اتحفظت مسودة', 4000); }, vSatFail); };
+  if (!ok) return go1();
+  askBox({ icon: 'calendar', title: 'اعتماد خطة ' + vSatMonthAr(VSAT.m) + '؟', text: 'كل موظف في الخطة هيوصله إشعار بأيام إجازته.', ok: 'اعتماد', cancel: 'لسه' }).then(function (y) { if (y) go1(); });
+}
+function vSatReq() {
+  var f = $('vs_from').value, t = $('vs_to').value, n = $('vs_note').value;
+  if (!t) return toast('اختار اليوم اللي عايزه بداله.', 3500);
+  busy('ببعت الطلب…'); vRpc('v36_sat_swap', { p_month: VSAT.m, p_from: f, p_to: t, p_note: n }).then(function (d) { vSatDone(d); toast('✔ الطلب اتبعت لرئيس الإدارة الهندسية', 4000); }, vSatFail);
+}
+function vSatDecide(id, step) {
+  var reply = '';
+  if (step === 'no') { reply = prompt('سبب الرفض (اختياري):', ''); if (reply === null) return; }
+  if (step === 'cancel' && !confirm('تلغي الطلب ده؟')) return;
+  busy('بحفظ…'); vRpc('v36_sat_decide', { p_id: id, p_step: step, p_reply: reply }).then(function (d) { vSatDone(d); toast('✔ اتحفظ'); }, vSatFail);
+}
+/** تنبيه في الرئيسية لرئيس الإدارة الهندسية: من يوم 20، لو خطة الشهر الجاي لسه ما اتعتمدتش. */
+function vSatHomeHtml() {
+  if (!PROF || adminDepts().indexOf('engineering') < 0) return '';
+  var t = ymd(new Date()); if (+t.slice(8) < 20) return '';
+  var nm = vMonthAdd(t.slice(0, 7), 1);
+  if (VSAT.home !== nm) { VSAT.home = nm; vRpc('v36_sat_get', { p_month: nm }).then(function (d) { VSAT.hs = d.status; if (d.status !== 'معتمد' && S.view === 'home') render(); }, function () { }); return ''; }
+  if (VSAT.hs === undefined || VSAT.hs === 'معتمد') return '';
+  return vSec('إجازات السبت لشهر ' + vSatMonthAr(nm), '<div class="alert warn">' + ic('calendar') + ' خطة الشهر الجاي ' + (VSAT.hs ? 'محفوظة مسودة ولسه' : 'لسه') + ' ما اتعتمدتش. لازم تتعتمد قبل أول الشهر علشان المهندسين يعرفوا أيامهم.</div>', vBtn('افتح الخطة', 'vgo(\'sat/' + nm + '\')', 'calendar', ''));
+}

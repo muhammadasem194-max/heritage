@@ -54,14 +54,16 @@ function shMonthAr(m) { return MONTHS_AR[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 
 function shLoad() {
   var m = SH.month, end = ymd(new Date(+m.slice(0, 4), +m.slice(5, 7), 0));
   busy('بجهّز الشيت…');
-  return Promise.all([ATT.call('report', { from: m + '-01', to: end }), ATT.call('leaves', { year: m.slice(0, 4) }), staffLoad()]).then(function (r) {
+  return Promise.all([ATT.call('report', { from: m + '-01', to: end }), ATT.call('leaves', { year: m.slice(0, 4) }), staffLoad(), SB.rpc('v36_sat_get', { p_month: m }).catch(function () { return null; })]).then(function (r) {
     done(); if (SH.month !== m) return;
-    SH.data = r[0]; SH.bal = {}; r[1].balances.forEach(function (b) { SH.bal[b.email] = b.remaining; });
+    SH.data = r[0]; SH.sat = r[3]; SH.bal = {}; r[1].balances.forEach(function (b) { SH.bal[b.email] = b.remaining; });
     if (S.view === 'hrsheet' || S.view === 'hrpay') attRR();
   }).catch(fail);
 }
 function shIsEng(email) { var u = staffOf(email); return !!u && u.departments.some(isEng); }
-function shCalc(e) { return attSheet(e, SH.month, A.me.now.date, SH.data.settings, { eng: shIsEng(e.email), toBalance: SH.toBal, balance: SH.bal[e.email] || 0 }); }
+/** أيام الموظف في خطة السبت المعتمدة للشهر، أو undefined لو مفيش خطة أو مش في الفريق. */
+function shSat(email) { var s = SH.sat; if (!s || s.month !== SH.month || s.status !== 'معتمد') return undefined; var t = (s.team || []).filter(function (x) { return x.email === email; })[0]; return t ? (s.days[t.id] || []) : undefined; }
+function shCalc(e) { return attSheet(e, SH.month, A.me.now.date, SH.data.settings, { eng: shIsEng(e.email), sat: shSat(e.email), toBalance: SH.toBal, balance: SH.bal[e.email] || 0 }); }
 function shList() { return SH.data.employees.filter(function (e) { return !(e.since && e.since.slice(0, 7) > SH.month) && fltHit(SH, e.email, e.name); }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); }); }
 function shPick(m) { if (!/^\d{4}-\d{2}$/.test(m || '') || m > A.me.now.date.slice(0, 7)) m = A.me.now.date.slice(0, 7); SH.month = m; SH.data = null; SH.open = ''; PY.open = ''; attRR(); }
 /** الشهر والفلتر فوق الشيت والمرتبات. draw = اللي بيرسم تحتهم. */
