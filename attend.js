@@ -447,9 +447,6 @@ function attEmps() {
       '<div class="muted">لأفراد الأمن: الشيفت 12 ساعة، والتأخير بيتحسب من بدايته. المسائي: بصمة الصبح بتقفل شيفت الليلة اللي فاتت.</div>' +
       (A.edit.existing ? '<label style="margin-top:8px;display:block">لو غيّرت الشيفت: يبدأ من يوم</label><input id="ae_sfrom" type="date" value="' + esc(e.shiftFrom || '') + '">' +
         '<div class="muted">الأيام اللي قبل التاريخ ده بتفضل محسوبة على الشيفت القديم. لو سبته فاضي، التغيير بيبدأ من النهارده.' + (e.shiftFrom ? ' آخر تغيير: من ' + esc(e.shiftFrom) + '، وقبله كان ' + (SHIFTS[e.shiftPrev] ? 'شيفت ' + SHIFTS[e.shiftPrev].name : 'على مواعيد الشركة') + '.' : '') + '</div>' : '') +
-      '<label style="margin-top:8px;display:block">المدير المباشر (قائد الفريق مثلًا)</label><select id="ae_lead"><option value="">— مفيش —</option>' +
-      ad.employees.filter(function (x) { return x.active !== false && x.email !== e.email; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); }).map(function (x) { return '<option value="' + esc(x.email) + '"' + (x.email === e.lead ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>' +
-      '<div class="muted">أول واحد يوافق على إجازاته. بعده: الإدارة الهندسية ← مدير القسم ← رئيس الإدارة الهندسية، وقطاع المشروعات ← مدير المشروع ← رئيس القطاع، وباقي الإدارات ← مدير الإدارة.</div>' +
       '<label class="row" style="margin-top:8px"><input id="ae_act" type="checkbox" style="width:auto" ' + (e.active !== false ? 'checked' : '') + '> شغال (لو اتشال، ما يقدرش يسجّل)</label>' +
       '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveEmp()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
   } else if (A.bulk) {

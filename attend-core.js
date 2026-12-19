@@ -623,18 +623,18 @@ function attHandle(store, email, action, p, now, extra) {
     var checkL = function () { return attCheckLeave({ emp: emp, leave: p.leave, settings: settings, leaves: leaves(), now: now, hasReport: !!rf }); };
     var nl = checkL();
     // المسار حسب التدرج الوظيفي. أي مرحلة مالهاش حد (أو صاحب الطلب هو نفسه) بتتعدّى
-    //   الإدارة الهندسية: المدير المباشر (قائد الفريق) ← مدير القسم ← رئيس الإدارة الهندسية
-    //   قطاع المشروعات: المدير المباشر ← مدير المشروع ← رئيس القطاع
-    //   باقي الإدارات: المدير المباشر ← مدير الإدارة. ومالوش حد = مجلس الإدارة
+    //   الإدارة الهندسية: مدير القسم ← رئيس الإدارة الهندسية (قائد الفريق مش في المسار)
+    //   قطاع المشروعات: مدير المشروع ← رئيس القطاع
+    //   باقي الإدارات: مدير الإدارة ← عضو مجلس الإدارة. ومالوش حد = مجلس الإدارة
     var dps = extra.depts || [], adm = extra.deptAdmin || [];
     var isEngP = dps.some(function (d) { return d === 'engineering' || ENG_DEPTS.indexOf(d) >= 0; });
     var isSecP = !isEngP && dps.some(function (d) { return d === 'projects' || SECTOR_DEPTS.indexOf(d) >= 0; });
     nl.projects = (extra.projects || []).filter(function (x) { return x.role !== 'manager'; }).map(function (x) { return x.id; }).join(',');
     nl.lead = emp && emp.lead && emp.lead !== email ? emp.lead : '';
     var chain;
-    if (isEngP) { chain = adm.indexOf('engineering') >= 0 ? ['board'] : ['lead', 'dept', 'eng']; nl.depts = dps.filter(function (d) { return ENG_DEPTS.indexOf(d) >= 0 && adm.indexOf(d) < 0; }).join(','); nl.projects = ''; }
-    else if (isSecP) { chain = adm.indexOf('projects') >= 0 ? ['board'] : ['lead', 'pm', 'sector']; nl.depts = ''; }
-    else { chain = ['lead', 'dept']; nl.depts = dps.filter(function (d) { return adm.indexOf(d) < 0; }).join(','); nl.projects = ''; }
+    if (isEngP) { chain = adm.indexOf('engineering') >= 0 ? ['board'] : ['dept', 'eng']; nl.depts = dps.filter(function (d) { return ENG_DEPTS.indexOf(d) >= 0 && adm.indexOf(d) < 0; }).join(','); nl.projects = ''; }
+    else if (isSecP) { chain = adm.indexOf('projects') >= 0 ? ['board'] : ['pm', 'sector']; nl.depts = ''; }
+    else { chain = ['dept', 'board']; nl.depts = dps.filter(function (d) { return adm.indexOf(d) < 0; }).join(','); nl.projects = ''; }
     var ap = chainAp(nl, true);
     chain = chain.filter(function (k) { return stageAp(nl, k, ap).length; });
     if (!chain.length) chain = ['board'];
