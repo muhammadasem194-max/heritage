@@ -727,7 +727,30 @@
     'فتح التقرير الطبي': 'Open medical report', 'التقرير الطبي مرفق': 'Medical report attached', 'بجهّز التقرير…': 'Preparing the report…', 'بفتح التقرير…': 'Opening the report…',
     'التقرير نزل على جهازك': 'The report was downloaded', 'اختار صورة أو ملف PDF.': 'Choose a photo or a PDF file.', 'ملف التقرير كبير. أقصى حجم 5 ميجا.': 'The report file is too large. Maximum 5 MB.',
     'مش قادر أقرا الملف.': 'The file could not be read.', 'التقرير الطبي لازم يكون صورة أو ملف PDF.': 'The medical report must be a photo or a PDF file.', 'تقرير طبي': 'Medical report',
-    'التقرير الطبي بيفتحه صاحبه والموارد البشرية بس.': 'Only its owner and HR can open the medical report.', 'الطلب ده مفيهوش تقرير طبي.': 'This request has no medical report.'
+    'التقرير الطبي بيفتحه صاحبه والموارد البشرية بس.': 'Only its owner and HR can open the medical report.', 'الطلب ده مفيهوش تقرير طبي.': 'This request has no medical report.',
+    // ===== استيراد الأنشطة =====
+    'استيراد الأنشطة': 'Import activities',
+    'الصق الأنشطة كلها مرة واحدة من Excel أو JSON بدل ما تدخلها نشاط نشاط، وهتشوف معاينة قبل الحفظ.': 'Paste all activities at once from Excel or JSON instead of entering them one by one. You will see a preview before saving.',
+    'من Excel: حدد الـ 12 عمود بالترتيب ده وانسخهم والصقهم هنا (سطر العناوين بيتشال لوحده):': 'From Excel: select the 12 columns in this order, copy and paste them here (a header row is removed automatically):',
+    'أو الصق JSON (مصفوفة أنشطة). النشاط اللي مالوش بند مقايسة وحدته % وكميته 100.': 'Or paste JSON (an array of activities). An activity with no BOQ item gets unit % and quantity 100.',
+    'كود النشاط': 'Activity code', 'منفذ قبل التسجيل': 'Done before recording', 'وصف العمل': 'Work description',
+    'نشاط جديد': 'new activities', 'هيتحدّث': 'to update', 'فيه أخطاء': 'with errors', 'غلط': 'Error', 'السطر': 'Row',
+    'المنفذ زي ما هو': 'Done quantity kept', 'التنبيهات دي ما بتمنعش الحفظ.': 'These warnings do not block saving.',
+    'الصق الأنشطة الأول': 'Paste the activities first', 'مالقيتش أنشطة — اتأكد من ترتيب الأعمدة': 'No activities found — check the column order',
+    'اسم النشاط فاضي': 'Activity name is empty', 'الإدارة المسؤولة فاضية': 'Responsible department is empty', 'تاريخ البداية غلط': 'Invalid start date', 'تاريخ النهاية غلط': 'Invalid end date',
+    'النهاية قبل البداية': 'End is before start', 'الكمية المخططة لازم تبقى رقم أكبر من صفر': 'Planned quantity must be a number above zero', 'الوحدة فاضية': 'Unit is empty',
+    '«منفذ قبل التسجيل» لازم يبقى رقم': '“Done before recording” must be a number', 'المنفذ قبل التسجيل أكبر من الكمية المخططة': 'Done before recording is more than the planned quantity',
+    'الـ JSON مش سليم': 'The JSON is not valid', 'الإدارة مش من القايمة': 'Department is not in the list', 'الحالة مش من القايمة': 'Status is not in the list',
+    'بند المقايسة مش موجود في مقايسة المشروع': 'BOQ item is not in the project BOQ', 'النشاط متكرر في اللي لصقته، أول مرة في سطر': 'Activity repeated in the pasted rows, first seen in row',
+    'الكمية المخططة أقل من المنفذ المتسجل': 'Planned quantity is less than the recorded done quantity', 'مجموع الكميات المخططة مش زي كمية المقايسة': 'Total planned quantity differs from the BOQ quantity', 'بحمّل مقايسة المشروع…': 'Loading the project BOQ…', 'مقايسة المشروع ما اتحمّلتش. جرّب المعاينة تاني.': 'The project BOQ did not load. Try the preview again.',
+    // ===== رفع المقايسة من تبويب الكميات =====
+    'رفع المقايسة وتحديثها بقى من تبويب «المقايسة والكميات» في ملف المشروع، وبتظهر هنا لوحدها علشان تختار البند.': 'The BOQ is now uploaded and updated from the «BOQ & Quantities» tab in the project file. It shows here automatically so you can pick the item.',
+    'فتح المقايسة والكميات': 'Open BOQ & Quantities',
+    'المقايسة لسه ما اترفعتش': 'The BOQ has not been uploaded yet',
+    'السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف CSV.': 'A row with no number becomes a group. Or upload a CSV file.',
+    'وانسخها والصقها هنا.': 'then copy and paste them here.',
+    'رفع المقايسة': 'Upload BOQ',
+    'النشاط': 'Activity', 'المكان': 'Location', 'البداية': 'Start', 'الإدارة المسؤولة': 'Responsible department', 'الكمية المخططة': 'Planned quantity', 'بند المقايسة': 'BOQ item', 'النهاية': 'End'
   };
 
   var AR = /[؀-ۿ]/;

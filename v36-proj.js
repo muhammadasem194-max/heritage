@@ -135,7 +135,104 @@ function vTabTeam(p) {
     vSec('الموظفين', vTable(['الاسم', 'الوظيفة', 'الإدارة', 'الدور', 'النهارده'], f.staff.sort(function (a, b) { return (b.projs.some(function (x) { return x.id === p.id && x.role === 'manager'; }) ? 1 : 0) - (a.projs.some(function (x) { return x.id === p.id && x.role === 'manager'; }) ? 1 : 0); }).map(function (x) { return { go: open(x) ? 'emp/' + x.id : '', c: ['<b class="nt">' + esc(x.n) + '</b>', '<span class="nt">' + esc(x.job) + '</span>', vDeps(x), x.projs.some(function (y) { return y.id === p.id && y.role === 'manager'; }) ? vB('مدير المشروع') : VPR[vPRole(p.id, x.id)].n, vTodayOf(x)] }; })), (canProj() ? vBtn('التعيين', 'go(\'assign\')', 'edit', 'ghost') : '') + (vR.tab(p.id, 'perm') ? vBtn('الصلاحيات', 'vgo(\'p/' + p.id + '/perm\')', 'shield', 'ghost') : '')) +
     vSec('العمالة النهارده', l.length ? vTable(['العامل', 'الحرفة', 'اليوم'], l.map(function (x) { var q = vPeople().filter(function (y) { return y.k === 'wrk' && (x.c ? y.code === x.c : y.n === x.n); })[0]; return { go: q && open(q) ? 'emp/' + q.id : '', c: ['<b class="nt">' + esc(x.n) + '</b>', '<span class="nt">' + esc(x.j || '') + '</span>', laborVal(x) === 1 ? 'يوم كامل' : laborVal(x) ? 'نص يوم' : 'سهرة'] }; })) : vEmpty('كشف عمالة النهارده لسه ما اتسجّلش.'), canLabor() && (laborRuns(p.id) || laborViewer()) ? vBtn(laborRuns(p.id) ? 'تسجيل العمالة' : 'كشف العمالة', 'vOut(\'openLabor\',\'' + p.id + '\')', 'helmet', '') : '');
 }
-function vTabPlan(p) { var l = vRows('act', { project: p.id }); return (l.length ? vSec('الخط الزمني', vGantt(l)) : '') + vListBox('act', { project: p.id }, 'act_p'); }
+function vTabPlan(p) { var l = vRows('act', { project: p.id }); return (vR.tab(p.id, 'plan') >= 2 ? vActImpHtml(p.id) : '') + (l.length ? vSec('الخط الزمني', vGantt(l)) : '') + vListBox('act', { project: p.id }, 'act_p'); }
+
+// ================= استيراد الأنشطة (لصق من Excel أو JSON) =================
+/** VAI[pid] = {open, text, pv}. كل صف بيتحفظ نشاط عادي (v36_save)، والموجود بيتحدّث بالكود أو الاسم، ومفيش حاجة بتتمسح. */
+var VAI = {}, VACT_ST = ['لم يبدأ', 'قيد التنفيذ', 'متوقف', 'مكتمل'];
+var VACT_COLS = ['كود النشاط', 'النشاط', 'الإدارة المسؤولة', 'بند المقايسة', 'المكان', 'الوحدة', 'الكمية المخططة', 'منفذ قبل التسجيل', 'البداية', 'النهاية', 'الحالة', 'وصف العمل'];
+function vActCode(note) { var m = /^\s*\[([^\]]+)\]/.exec(note || ''); return m ? m[1].trim() : ''; }
+function vActDep(v) { v = String(v || '').trim(); return VDEPS.indexOf(v) >= 0 ? v : VDEPS.filter(function (k) { return DEPT_AR[k] === v; })[0] || ''; }
+/** التاريخ: 2027-01-10 أو 2027/1/10 أو 10/1/2027 (يوم/شهر/سنة). */
+function vActDate(s) {
+  s = String(s == null ? '' : s).trim().replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 0x660; }).replace(/[T\s].*$/, '');
+  var m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/.exec(s), y, mo, d;
+  if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; } else if ((m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(s))) { y = +m[3]; mo = +m[2]; d = +m[1]; } else return '';
+  var t = new Date(Date.UTC(y, mo - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d ? y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0') : '';
+}
+function vActParse(pid, text) {
+  text = String(text || '').replace(/^\uFEFF/, '').trim();
+  var raw = [], out = { rows: [], errs: [], warn: [], add: 0, upd: 0, bad: 0 };
+  if (!text) { out.errs.push({ n: '', m: 'الصق الأنشطة الأول' }); return out; }
+  if (/^[\[{]/.test(text)) {
+    try { var j = JSON.parse(text), a = Array.isArray(j) ? j : (j.activities || j.acts || []); a.forEach(function (x, i) { x = x || {}; raw.push({ n: i + 1, code: x.code, name: x.name, dept: x.dept, boq: x.boq, area: x.area, unit: x.unit, total: x.total, base: x.base, start: x.start, end: x.end, status: x.status, note: x.note }); }); }
+    catch (e) { out.errs.push({ n: '', m: 'الـ JSON مش سليم', v: e.message }); return out; }
+  } else {
+    var first = text.split('\n')[0], delim = text.indexOf('\t') >= 0 ? '\t' : (first.split(';').length > first.split(',').length ? ';' : ',');
+    parseDelim(text, delim).forEach(function (c, i) {
+      c = c.map(function (x) { return String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); });
+      if (!c.some(Boolean)) return;
+      if (!raw.length && (/^(النشاط|اسم النشاط|name)$/i.test(c[1] || '') || /^(كود النشاط|الكود|code)$/i.test(c[0] || ''))) return; // سطر العناوين
+      raw.push({ n: i + 1, code: c[0], name: c[1], dept: c[2], boq: c[3], area: c[4], unit: c[5], total: c[6], base: c[7], start: c[8], end: c[9], status: c[10], note: c[11] });
+    });
+  }
+  if (!raw.length) { out.errs.push({ n: '', m: 'مالقيتش أنشطة — اتأكد من ترتيب الأعمدة' }); return out; }
+  var acts = vAll('act').filter(function (a) { return a.project === pid; }), seen = {}, used = {};
+  raw.forEach(function (x) {
+    var e = [], str = function (v) { return String(v == null ? '' : v).trim(); };
+    var code = str(x.code), name = str(x.name), boq = str(x.boq), note = str(x.note), st = str(x.status) || 'لم يبدأ', dep = vActDep(x.dept), b = boq ? vBoqItem(pid, boq) : null;
+    if (!name) e.push('اسم النشاط فاضي');
+    if (!dep) e.push(str(x.dept) ? ['الإدارة مش من القايمة', str(x.dept)] : 'الإدارة المسؤولة فاضية');
+    if (VACT_ST.indexOf(st) < 0) e.push(['الحالة مش من القايمة', st]);
+    if (boq && !b) e.push(['بند المقايسة مش موجود في مقايسة المشروع', boq]);
+    var s = vActDate(x.start), en = vActDate(x.end);
+    if (!s) e.push('تاريخ البداية غلط'); if (!en) e.push('تاريخ النهاية غلط'); if (s && en && en < s) e.push('النهاية قبل البداية');
+    var unit = boq ? str(x.unit) || (b && b.unit) || '' : '%', tot = boq ? vNum(x.total) : 100, base = vNum(x.base);
+    if (boq && tot === null && b) tot = vNum(b.qty);
+    if (boq && (tot === null || isNaN(tot) || tot <= 0)) e.push('الكمية المخططة لازم تبقى رقم أكبر من صفر');
+    if (boq && !unit) e.push('الوحدة فاضية');
+    if (base === null) base = 0; if (isNaN(base) || base < 0) e.push('«منفذ قبل التسجيل» لازم يبقى رقم'); else if (base > tot) e.push('المنفذ قبل التسجيل أكبر من الكمية المخططة');
+    var key = code ? 'c:' + code : 'n:' + name; if (seen[key]) e.push(['النشاط متكرر في اللي لصقته، أول مرة في سطر', seen[key]]); seen[key] = x.n;
+    if (code && note.indexOf('[' + code + ']') < 0) note = ('[' + code + '] ' + note).trim();
+    var old = (code ? acts.filter(function (a) { return vActCode(a.note) === code; })[0] : null) || acts.filter(function (a) { return a.name === name && (!code || !vActCode(a.note)); })[0];
+    if (old && used[old.id]) old = null; if (old) used[old.id] = 1;
+    var hasMov = old && vAll('mov').some(function (m) { return m.act === old.id; });
+    if (hasMov) { base = +old.base || 0; if (!isNaN(tot) && tot < vActDone(old)) e.push(['الكمية المخططة أقل من المنفذ المتسجل', vActDone(old)]); }
+    var rec = Object.assign({}, old || {}, { project: pid, name: name, dept: dep, boq: boq, area: str(x.area), unit: unit, total: tot, base: base, start: s, end: en, status: st, note: note });
+    delete rec._k; delete rec._v; if (!old) delete rec.id;
+    if (e.length) { out.bad++; e.forEach(function (m) { out.errs.push(Array.isArray(m) ? { n: x.n, m: m[0], v: m[1] } : { n: x.n, m: m }); }); } else if (old) out.upd++; else out.add++;
+    out.rows.push({ n: x.n, code: code, rec: rec, old: old || null, bad: e.length > 0, mov: !!hasMov });
+  });
+  // تنبيه: مجموع الكميات المخططة لكل بند (بعد الاستيراد) مقارنة بكمية المقايسة
+  var sum = {}, mine = {}; out.rows.forEach(function (r) { if (r.old) mine[r.old.id] = 1; if (r.rec.boq && !r.bad) sum[r.rec.boq] = (sum[r.rec.boq] || 0) + (+r.rec.total || 0); });
+  acts.forEach(function (a) { if (!mine[a.id] && a.boq && sum[a.boq] != null) sum[a.boq] += +a.total || 0; });
+  Object.keys(sum).forEach(function (no) { var b = vBoqItem(pid, no), q = b ? vNum(b.qty) : null; if (q != null && !isNaN(q) && Math.abs(sum[no] - q) > 1e-6) out.warn.push({ no: no, v: (Math.round(sum[no] * 100) / 100) + ' / ' + q + (b.unit ? ' ' + b.unit : '') }); });
+  return out;
+}
+function vActImpHtml(pid) {
+  var s = VAI[pid] = VAI[pid] || {}, P = jsArgP(pid);
+  if (!s.open) return vSec('استيراد الأنشطة', '<div class="muted">الصق الأنشطة كلها مرة واحدة من Excel أو JSON بدل ما تدخلها نشاط نشاط، وهتشوف معاينة قبل الحفظ.</div>', vBtn('استيراد', 'VAI[\'' + P + '\'].open=1;vRR()', 'upload', 'secondary'));
+  var h = '<div class="muted">من Excel: حدد الـ 12 عمود بالترتيب ده وانسخهم والصقهم هنا (سطر العناوين بيتشال لوحده):<br><b>' + VACT_COLS.map(function (c) { return '<span>' + c + '</span>'; }).join(' · ') + '</b><br>أو الصق JSON (مصفوفة أنشطة). النشاط اللي مالوش بند مقايسة وحدته % وكميته 100.</div>' +
+    '<textarea id="vai_t" style="min-height:130px;margin-top:10px;font-size:13px" dir="auto" oninput="VAI[\'' + P + '\'].text=this.value;VAI[\'' + P + '\'].pv=null">' + esc(s.text || '') + '</textarea>' +
+    '<div class="row" style="margin-top:8px"><button class="btn ghost small" onclick="VAI[\'' + P + '\']={};vRR()">إلغاء</button><div class="grow"></div><button class="btn secondary" onclick="vActImpPv(\'' + P + '\')">معاينة</button></div>';
+  var pv = s.pv;
+  if (pv) {
+    h += '<div class="alert ' + (pv.errs.length ? 'err' : 'ok') + '">' + pv.add + ' نشاط جديد · ' + pv.upd + ' هيتحدّث · ' + pv.bad + ' فيه أخطاء</div>';
+    if (pv.errs.length) h += '<div class="alert err">' + pv.errs.slice(0, 40).map(function (e) { return '✕ ' + (e.n ? '<span>سطر</span> <span class="nt">' + e.n + '</span>: ' : '') + '<span>' + esc(e.m) + '</span>' + (e.v != null && e.v !== '' ? ' <span class="nt">«' + esc(e.v) + '»</span>' : ''); }).join('<br>') + (pv.errs.length > 40 ? '<br>… و' + (pv.errs.length - 40) + ' غلطة كمان' : '') + '</div>';
+    if (pv.warn.length) h += '<div class="alert warn">' + pv.warn.map(function (w) { return '⚠ <span>بند</span> <span class="nt">' + esc(w.no) + '</span>: <span>مجموع الكميات المخططة مش زي كمية المقايسة</span> <span class="nt" dir="ltr">(' + esc(w.v) + ')</span>'; }).join('<br>') + '<br><small>التنبيهات دي ما بتمنعش الحفظ.</small></div>';
+    if (pv.rows.length) h += '<div style="max-height:50vh;overflow:auto">' + vTable(['السطر', 'الكود', 'النشاط', 'الإدارة', 'البند', 'الكمية', 'البداية', 'النهاية', 'الحالة', ''], pv.rows.map(function (r) {
+      var x = r.rec; return { c: [r.n, x && r.code ? '<span class="code">' + esc(r.code) + '</span>' : '', '<b class="nt">' + esc(x.name) + '</b>', x.dept ? esc(DEPT_AR[x.dept]) : '', x.boq ? '<span class="code">' + esc(x.boq) + '</span>' : '', isNaN(x.total) || x.total === null ? '' : vN(x.total) + ' <small class="nt">' + esc(x.unit) + '</small>', x.start ? vDate(x.start) : '', x.end ? vDate(x.end) : '', vB(x.status), r.bad ? vB('غلط') : r.old ? vB('تحديث') + (r.mov ? ' <small class="muted">المنفذ زي ما هو</small>' : '') : vB('جديد')] };
+    })) + '</div>';
+    if (!pv.errs.length && pv.rows.length) h += '<div class="row" style="margin-top:10px"><button class="btn block" onclick="vActImpSave(\'' + P + '\')">✔ حفظ ' + pv.rows.length + ' نشاط</button></div>';
+  }
+  return vSec('استيراد الأنشطة', h);
+}
+/** المعاينة بتستنى مقايسة المشروع تتحمّل الأول، علشان البنود ما تطلعش «مش موجودة» غلط. */
+function vActImpPv(pid) {
+  var s = VAI[pid]; if ($('vai_t')) s.text = $('vai_t').value;
+  var go = function () { s.pv = vActParse(pid, s.text); vRR(); };
+  if (V.files[pid] || V.files[pid] === false) return go();
+  vFile(pid); busy('بحمّل مقايسة المشروع…');
+  var n = 0, t = setInterval(function () { var g = V.files[pid]; if (g || g === false || ++n > 120) { clearInterval(t); done(); if (g === undefined || g === null) return toast('مقايسة المشروع ما اتحمّلتش. جرّب المعاينة تاني.', 4000); go(); } }, 150);
+}
+function vActImpSave(pid) {
+  var s = VAI[pid], pv = s && s.pv; if (!pv || pv.errs.length || !pv.rows.length || V.saving) return;
+  var ok = 0;
+  var run = pv.rows.reduce(function (p, r) { return p.then(function () { return vRpc('v36_save', { p_kind: 'act', p_rec: r.rec, p_ver: r.old ? r.old._v : null }).then(function () { ok++; }); }); }, Promise.resolve())
+    .catch(function (e) { throw new Error((ok ? 'اتحفظ ' + ok + ' نشاط بس، ووقف عند سطر ' + pv.rows[ok].n + ': ' : '') + e.message); });
+  vDo(run, function () { VAI[pid] = {}; toast('✔ اتحفظ ' + ok + ' نشاط', 4000); vRR(); }, function () { s.pv = null; vRR(); });
+}
 function vGantt(l) {
   var a = l.reduce(function (m, x) { return x.start < m ? x.start : m; }, l[0].start), b = l.reduce(function (m, x) { return x.end > m ? x.end : m; }, l[0].end), n = Math.max(1, vDays(a, b)), pos = function (d) { return Math.max(0, Math.min(100, vDays(a, d) / n * 100)); }, ms = [], d = a.slice(0, 7) + '-01';
   while (d <= b) { if (d >= a) ms.push(d); d = ymd(new Date(+d.slice(0, 4), +d.slice(5, 7), 1)); }
@@ -146,9 +243,54 @@ function vBoqStat(pid, no) { var a = vAll('act').filter(function (x) { return x.
 function vTabBoq(p) {
   var full = vR.full(p.id), l = vBoq(p.id), H = ['البند', 'البيان', 'الوحدة', 'الكمية'].concat(full ? ['المنفذ', 'الإنجاز', 'الصور'] : []), rows = l.map(function (b) { if (!full) return { go: 'boq/' + p.id + '/' + b.no, c: ['<span class="code">' + esc(b.no) + '</span>', '<b class="nt">' + esc(boqShort(b.title)) + '</b>', '<span class="nt">' + esc(b.unit || '') + '</span>', vN(b.qty)] }; var s = vBoqStat(p.id, b.no), q = +b.qty || 0; return { go: 'boq/' + p.id + '/' + b.no, c: ['<span class="code">' + esc(b.no) + '</span>', '<b class="nt">' + esc(boqShort(b.title)) + '</b>', '<span class="nt">' + esc(b.unit || '') + '</span>', vN(q), s.acts.length ? vN(s.done) : '—', '<span class="vpw">' + vPct(q ? s.done / q * 100 : 0) + '<b class="nt">' + Math.round(q ? Math.min(100, s.done / q * 100) : 0) + '%</b></span>', s.ph || '—'] }; });
   V.x1 = function () { vCsv('مقايسة ' + p.short, H, rows.map(function (r) { return r.c; })); };
-  return vSec('بنود المقايسة', l.length ? vTable(H, rows) : vEmpty('المقايسة لسه ما اترفعتش.'), (l.length ? vBtn('Excel', 'V.x1()', 'download', 'ghost') : '') + (vR.tab(p.id, 'boq') >= 2 && vFile(p.id) ? vBtn(l.length ? 'تحديث المقايسة' : 'رفع المقايسة', 'vOpenBoq(\'' + p.id + '\')', 'upload', 'secondary') : '')) + (full ? vListBox('mov', { project: p.id }, 'mov_p') : '');
+  return (vBoqUpOk(p.id) && (VBI[p.id] || {}).open ? vBoqUpHtml(p.id) : '') + vSec('بنود المقايسة', l.length ? vTable(H, rows) : vEmpty('المقايسة لسه ما اترفعتش.'), (l.length ? vBtn('Excel', 'V.x1()', 'download', 'ghost') : '') + (vBoqUpOk(p.id) && !(VBI[p.id] || {}).open ? vBtn(l.length ? 'تحديث المقايسة' : 'رفع المقايسة', 'VBI[\'' + jsArgP(p.id) + '\']={open:1};vRR()', 'upload', 'secondary') : '')) + (full ? vListBox('mov', { project: p.id }, 'mov_p') : '');
 }
 function vOpenBoq(pid) { vOpenDoc(pid, 'during'); var n = 0, t = setInterval(function () { if (S.view === 'project' && S.project && S.project.id === pid && $('overlay').style.display === 'none') { clearInterval(t); goDTab('boq'); } else if (++n > 40) clearInterval(t); }, 100); }
+// ================= رفع المقايسة من تبويب «المقايسة والكميات» =================
+/** نفس مقايسة التوثيق أثناء الأعمال (during.boq في ملف المشروع)، فاللي يترفع هنا بيظهر هناك وانت بتختار البند. VBI[pid] = {open, text, pv} */
+var VBI = {};
+function vBoqUpOk(pid) { var f = vFile(pid); return vR.tab(pid, 'boq') >= 2 && !!(f && f.during); }
+function vBoqUpHtml(pid) {
+  var s = VBI[pid], P = jsArgP(pid), has = vBoq(pid).length;
+  var h = '<div class="muted">من Excel: حدد الأعمدة بالترتيب <b><span>رقم البند</span> · <span>البيان</span> · <span>الوحدة</span> · <span>الكمية</span></b> وانسخها والصقها هنا. السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف CSV.</div>' +
+    '<textarea id="vbi_t" style="min-height:130px;margin-top:10px;font-size:13px" dir="auto" placeholder="1-1	إزالة البياض المتهالك للحوائط حتى طبقة الحجر	م2	350" oninput="VBI[\'' + P + '\'].text=this.value;VBI[\'' + P + '\'].pv=null">' + esc(s.text || '') + '</textarea>' +
+    '<div class="row" style="margin-top:8px"><label class="btn ghost small" style="margin:0">ملف CSV<input type="file" accept=".csv,.txt,.json,.xlsx,.xls" class="hide" onchange="vBoqUpFile(\'' + P + '\',this)"></label><button class="btn ghost small" onclick="VBI[\'' + P + '\']={};vRR()">إلغاء</button><div class="grow"></div><button class="btn secondary" onclick="vBoqUpPv(\'' + P + '\')">معاينة</button></div>';
+  var pv = s.pv;
+  if (pv) {
+    var items = pv.items.filter(function (x) { return !x.section; }), grp = pv.items.length - items.length;
+    pv.errors.forEach(function (e) { h += '<div class="alert err">✕ ' + esc(e) + '</div>'; });
+    h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '"><span class="nt">' + items.length + '</span> <span>بند</span> · <span class="nt">' + grp + '</span> <span>مجموعة</span></div>';
+    if (pv.items.length) h += '<div style="max-height:50vh;overflow:auto">' + vTable(['رقم البند', 'البيان', 'الوحدة', 'الكمية'], pv.items.slice(0, 400).map(function (x) {
+      return x.section ? { c: ['', '<b class="nt">' + esc(x.title) + '</b>', '', ''] } : { c: ['<span class="code">' + esc(x.no) + '</span>', '<span class="nt">' + esc(x.title) + '</span>', '<span class="nt">' + esc(x.unit || '') + '</span>', esc(x.qty || '')] };
+    })) + (pv.items.length > 400 ? '<div class="muted">… و' + (pv.items.length - 400) + ' سطر كمان</div>' : '') + '</div>';
+    if (!pv.errors.length) h += '<div class="row" style="margin-top:10px">' + (has
+      ? '<button class="btn" onclick="vBoqUpSave(\'' + P + '\',\'merge\')">✔ تحديث وإضافة</button><button class="btn ghost" onclick="vBoqUpSave(\'' + P + '\',\'replace\')">استبدال المقايسة كلها</button>'
+      : '<button class="btn block" onclick="vBoqUpSave(\'' + P + '\',\'replace\')">✔ اعتماد المقايسة</button>') + '</div>';
+  }
+  return vSec(has ? 'تحديث المقايسة' : 'رفع المقايسة المعتمدة', h);
+}
+function vBoqUpPv(pid) { var s = VBI[pid]; if ($('vbi_t')) s.text = $('vbi_t').value; s.pv = parseBoq(s.text); vRR(); }
+function vBoqUpFile(pid, input) {
+  var f = input.files[0]; if (!f) return;
+  if (/\.xlsx?$/i.test(f.name)) { input.value = ''; return alert('ملف Excel مش بيتقري مباشرة.\nافتحه في Excel وانسخ الأعمدة (رقم البند، البيان، الوحدة، الكمية) والصقها هنا، أو احفظه CSV UTF-8.'); }
+  var r = new FileReader();
+  r.onload = function () { var s = VBI[pid]; s.text = String(r.result); s.pv = parseBoq(s.text); vRR(); };
+  r.readAsText(f, 'utf-8');
+}
+function vBoqUpSave(pid, mode, force) {
+  var s = VBI[pid]; if (!s || !s.pv || s.pv.errors.length) return;
+  if (!force && mode === 'replace' && vBoq(pid).length && !confirm('استبدال المقايسة الحالية كلها بالجديدة؟')) return;
+  busy('بحفظ المقايسة…');
+  api('saveBoq', pid, s.pv.items, mode, !!force).then(function (p) {
+    V.files[pid] = p; V.c = null; if (S.project && S.project.id === pid) S.project = p; if (typeof BQ !== 'undefined') BQ.open = {};
+    VBI[pid] = {}; done(); toast('✔ اتحفظت المقايسة: ' + vBoq(pid).length + ' بند', 4000); vRR();
+  }).catch(function (e) {
+    var m = /^BOQ_PENDING:(.*)/.exec(e && e.message || '');
+    if (!m) return fail(e);
+    done();
+    if (confirm('البنود دي بدأ عليها رفع صور ومش موجودة في المقايسة الجديدة:\n' + m[1] + '\nلو كمّلت، اللي صوره لسه بتترفع هيحتاج يختار بند تاني. تكمّل؟')) vBoqUpSave(pid, mode, true);
+  });
+}
 V.P.boq = function (pid, no) {
   var p = vProj(pid); no = decodeURIComponent(no || ''); var b = p && vBoqItem(pid, no); if (!p || !vR.tab(pid, 'boq')) return vDeny(); if (!b) return vEmpty('البند ده مش موجود في المقايسة.');
   var full = vR.full(pid), ph = full && vR.tab(pid, 'photos') > 0, s = vBoqStat(pid, no), q = +b.qty || 0, rq = vAll('req').filter(function (r) { return r.project === pid && (r.boq === no || s.acts.some(function (a) { return a.id === r.act; })); }), iss = vAll('iss').filter(function (i) { return i.project === pid && i.boq === no; }), pr = vR.price(pid), cost = pr ? vSum(vAll('po').filter(function (o) { return rq.some(function (r) { return r.id === o.req; }) && o.status === 'معتمد'; }), vPoTotal) : 0;

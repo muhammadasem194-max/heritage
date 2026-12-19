@@ -1734,31 +1734,15 @@ function boqStats() {
   return st;
 }
 function renderBoq() {
-  var d = S.project.during, items = d.boq, has = boqItems().length;
-  if (!has) BI.open = true;
-  var h = '<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">📥 ' + (has ? 'تحديث المقايسة' : 'رفع المقايسة المعتمدة') + '</h2>' +
-    '<div class="muted">من Excel: حدد الأعمدة بالترتيب <b>رقم البند · البيان · الوحدة · الكمية</b> وانسخها والصقها هنا. أو ارفع ملف CSV.</div></div>' +
-    (has ? '<button class="btn small ' + (BI.open ? 'ghost' : '') + '" onclick="BI.open=!BI.open;rr()">' + (BI.open ? 'إخفاء' : 'تحديث') + '</button>' : '') + '</div>';
-  if (BI.open) {
-    h += '<textarea id="boqText" style="min-height:130px;margin-top:10px;font-size:13px" placeholder="1-1	إزالة البياض المتهالك للحوائط حتى طبقة الحجر	م2	350" oninput="BI.text=this.value;BI.parsed=null">' + esc(BI.text) + '</textarea>' +
-      '<div class="row" style="margin-top:8px"><label class="btn ghost small" style="margin:0">ملف CSV<input type="file" accept=".csv,.txt,.json,.xlsx,.xls" class="hide" onchange="loadBoqFile(this)"></label><div class="grow"></div>' +
-      '<button class="btn secondary" onclick="BI.parsed=parseBoq(BI.text);rr()">معاينة</button></div>';
-    var pv = BI.parsed;
-    if (pv) {
-      pv.errors.forEach(function (e) { h += '<div class="alert err">✕ ' + esc(e) + '</div>'; });
-      var n = pv.items.filter(function (x) { return !x.section; }).length;
-      h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '">' + n + ' بند · ' + (pv.items.length - n) + ' مجموعة</div>';
-      h += '<div style="max-height:50vh;overflow:auto"><div class="muted" style="margin-bottom:6px">دي المجموعات زي ما هتظهر للمهندس. افتحها واتأكد قبل الاعتماد.</div>' + boqTreeHtml(pv.items, null) + '</div>';
-      if (!pv.errors.length) h += '<div class="row" style="margin-top:10px">' + (has
-        ? '<button class="btn" onclick="saveBoq(\'merge\')">✔ تحديث وإضافة</button><button class="btn ghost" onclick="saveBoq(\'replace\')">استبدال المقايسة كلها</button>'
-        : '<button class="btn block" onclick="saveBoq(\'replace\')">✔ اعتماد المقايسة</button>') + '</div>';
-    }
-  }
-  h += '</div>';
-
+  // رفع المقايسة وتحديثها بقى من تبويب «المقايسة والكميات» في ملف المشروع. هنا القايمة بس، علشان تختار البند.
+  var has = boqItems().length;
+  var h = '<div class="card"><div class="row"><div class="grow"><b>' + (has ? 'تحديث المقايسة' : 'المقايسة لسه ما اترفعتش') + '</b><div class="muted">رفع المقايسة وتحديثها بقى من تبويب «المقايسة والكميات» في ملف المشروع، وبتظهر هنا لوحدها علشان تختار البند.</div></div>' +
+    '<button class="btn small" onclick="boqToV36()">فتح المقايسة والكميات</button></div></div>';
   if (has) h += boqTabHtml(true);
   $('tab').innerHTML = h;
 }
+/** من شاشة التوثيق لتبويب «المقايسة والكميات» في ملف المشروع. */
+function boqToV36() { var id = S.project.id; if (typeof closeProject === 'function') closeProject(); go('x:p/' + id + '/boq'); }
 function loadBoqFile(input) {
   var f = input.files[0]; if (!f) return;
   if (/\.xlsx?$/i.test(f.name)) { input.value = ''; return alert('ملف Excel مش بيتقري مباشرة.\nافتحه في Excel وانسخ الأعمدة (رقم البند، البيان، الوحدة، الكمية) والصقها هنا، أو احفظه CSV UTF-8.'); }
