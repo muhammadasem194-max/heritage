@@ -1939,7 +1939,7 @@ function start() {
   var gq = new URLSearchParams(location.search), gv = gq.get('go');
   if (gv) {
     gq.delete('go'); history.replaceState(null, '', location.pathname + (gq.toString() ? '?' + gq : ''));
-    if (signedIn() && NOTIF_VIEWS.indexOf(gv) >= 0) { localStorage.removeItem('hc_ui'); PUSH.sync(); return go(gv); }
+    if (signedIn() && notifView(gv)) { localStorage.removeItem('hc_ui'); PUSH.sync(); return go(gv); }
   }
   if (SB.signedIn()) { PUSH.sync(); openHashLink(); }
   if (!signedIn()) { localStorage.removeItem('hc_ui'); S.view = 'home'; return render(); }
@@ -1959,11 +1959,13 @@ function start() {
 }
 document.addEventListener('click', function (e) { if (e.target && e.target.type === 'file') window._pickedAt = Date.now(); }, true);
 var NOTIF_VIEWS = ['leaves', 'accounts', 'projects', 'teams', 'notif', 'labor', 'posts', 'safety'];
+/** صفحات V36 في الإشعار بتيجي x:مسار (زي x:sat/2027-01). */
+function notifView(v) { return NOTIF_VIEWS.indexOf(v) >= 0 || /^x:[A-Za-z0-9\/_-]+$/.test(v || ''); }
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js');
   navigator.serviceWorker.addEventListener('message', function (e) { // داس على إشعار والتطبيق مفتوح
     var v = e.data && e.data.go;
-    if (v && NOTIF_VIEWS.indexOf(v) >= 0 && signedIn() && $('overlay').style.display !== 'flex') { A.me = null; go(v); }
+    if (v && notifView(v) && signedIn() && $('overlay').style.display !== 'flex') { A.me = null; go(v); }
   });
 }
 </script>

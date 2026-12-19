@@ -22,10 +22,10 @@ self.addEventListener('push', function (e) {
 });
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
-  var view = String((e.notification.data || {}).view || '').replace(/[^a-z]/g, '');
+  var view = String((e.notification.data || {}).view || '').replace(/[^a-zA-Z0-9:\/_-]/g, '');
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (cs) {
     var c = cs.filter(function (x) { return x.url.indexOf(self.registration.scope) === 0; })[0];
-    if (!c) return self.clients.openWindow('./' + (view ? '?go=' + view : ''));
+    if (!c) return self.clients.openWindow('./' + (view ? '?go=' + encodeURIComponent(view) : ''));
     c.postMessage({ go: view });
     return c.focus();
   }));
