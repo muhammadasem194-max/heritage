@@ -376,6 +376,9 @@ function attSites() {
       '<button class="btn ghost small" style="margin-top:6px" onclick="attSiteHere()">📍 مكاني الحالي</button>' +
       '<label style="margin-top:8px;display:block">نصف قطر النطاق (متر)</label><input id="as_r" type="number" inputmode="numeric" value="' + (s.radius || 150) + '">' +
       '<div class="muted">المسافة المسموح للموظف يسجّل منها حوالين النقطة. 100 – 200 متر مناسب لأغلب المواقع.</div>' +
+      '<label style="margin-top:8px;display:block">مواعيد الدوام في الموقع ده</label><div class="row" style="gap:8px"><label class="grow">من<input id="as_t1" type="time" value="' + esc(s.start || '') + '"></label><label class="grow">لـ<input id="as_t2" type="time" value="' + esc(s.end || '') + '"></label></div>' +
+      '<div class="muted">سيبهم فاضيين علشان الموقع ياخد مواعيد الشركة (' + esc(ad.settings.start) + ' لـ ' + esc(ad.settings.end) + '). الموظف بيتحاسب على مواعيد الموقع اللي سجّل فيه أول حضور في اليوم. أفراد الأمن بيفضلوا على شيفتاتهم.</div>' +
+      (s.id ? '<label style="margin-top:8px;display:block">لو غيّرت المواعيد: تبدأ من يوم</label><input id="as_hf" type="date" value="' + esc(s.from || '') + '"><div class="muted">الأيام اللي قبل التاريخ ده بتفضل على المواعيد القديمة. فاضي = من النهارده.' + (s.from ? ' آخر تغيير من ' + esc(s.from) + '، وقبله ' + (s.prevStart ? esc(s.prevStart) + ' لـ ' + esc(s.prevEnd) : 'مواعيد الشركة') + '.' : '') + '</div>' : '') +
       '<label class="row" style="margin-top:8px"><input id="as_act" type="checkbox" style="width:auto" ' + (s.active !== false ? 'checked' : '') + '> الموقع شغال</label>' +
       '<label style="margin-top:8px;display:block">مشروع التوثيق المربوط بالموقع</label><select id="as_proj" disabled><option value="">بيتحمّل…</option></select>' +
       '<div class="muted">كل موقع هنا بيبقى مشروع لوحده في التطبيق. غيّر الربط بس لو الموقع ليه توثيق قديم متسجل باسم مختلف.</div>' +
@@ -384,7 +387,7 @@ function attSites() {
   if (!ad.sites.length) h += '<div class="empty">لسه مفيش مواقع.</div>';
   ad.sites.forEach(function (s, i) {
     h += '<div class="list-item" onclick="A.edit={kind:\'site\',v:Object.assign({},A.admin.sites[' + i + '])};attRR();window.scrollTo(0,0)"><div class="grow"><b>' + esc(s.name) + '</b><div class="muted" dir="ltr" style="text-align:right">' +
-      (+s.lat).toFixed(5) + ', ' + (+s.lng).toFixed(5) + '</div></div><span class="chip">' + s.radius + ' م</span>' + (s.active === false ? '<span class="chip stage-during">موقوف</span>' : '') +
+      (+s.lat).toFixed(5) + ', ' + (+s.lng).toFixed(5) + '</div></div>' + (s.start ? '<span class="chip">' + esc(s.start) + ' – ' + esc(s.end) + '</span>' : '') + '<span class="chip">' + s.radius + ' م</span>' + (s.active === false ? '<span class="chip stage-during">موقوف</span>' : '') +
       '<a class="btn ghost small" target="_blank" onclick="event.stopPropagation()" href="https://www.google.com/maps?q=' + s.lat + ',' + s.lng + '">خريطة</a></div>';
   });
   $('attBody').innerHTML = h;
@@ -416,7 +419,7 @@ function attSiteHere() {
 function attSaveSite() {
   var ll = attParseLL($('as_ll').value);
   if (!ll) return alert('مش قادر أقرا الإحداثيات. اكتبها كده: 31.2001, 29.9187');
-  var s = Object.assign({}, A.edit.v, { name: $('as_name').value, lat: ll.lat, lng: ll.lng, radius: +$('as_r').value, active: $('as_act').checked });
+  var s = Object.assign({}, A.edit.v, { name: $('as_name').value, lat: ll.lat, lng: ll.lng, radius: +$('as_r').value, active: $('as_act').checked, start: $('as_t1').value, end: $('as_t2').value, hoursFrom: $('as_hf') ? $('as_hf').value : '' });
   if (!$('as_proj').disabled) s.project = $('as_proj').value;
   busy('بحفظ الموقع…');
   ATT.call('saveSite', { site: s }).then(function (sites) { A.admin.sites = sites; S.projectsLoaded = false; A.edit = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
@@ -444,6 +447,9 @@ function attEmps() {
       '<div class="muted">لأفراد الأمن: الشيفت 12 ساعة، والتأخير بيتحسب من بدايته. المسائي: بصمة الصبح بتقفل شيفت الليلة اللي فاتت.</div>' +
       (A.edit.existing ? '<label style="margin-top:8px;display:block">لو غيّرت الشيفت: يبدأ من يوم</label><input id="ae_sfrom" type="date" value="' + esc(e.shiftFrom || '') + '">' +
         '<div class="muted">الأيام اللي قبل التاريخ ده بتفضل محسوبة على الشيفت القديم. لو سبته فاضي، التغيير بيبدأ من النهارده.' + (e.shiftFrom ? ' آخر تغيير: من ' + esc(e.shiftFrom) + '، وقبله كان ' + (SHIFTS[e.shiftPrev] ? 'شيفت ' + SHIFTS[e.shiftPrev].name : 'على مواعيد الشركة') + '.' : '') + '</div>' : '') +
+      '<label style="margin-top:8px;display:block">المدير المباشر (قائد الفريق مثلًا)</label><select id="ae_lead"><option value="">— مفيش —</option>' +
+      ad.employees.filter(function (x) { return x.active !== false && x.email !== e.email; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); }).map(function (x) { return '<option value="' + esc(x.email) + '"' + (x.email === e.lead ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>' +
+      '<div class="muted">أول واحد يوافق على إجازاته. بعده: الإدارة الهندسية ← مدير القسم ← رئيس الإدارة الهندسية، وقطاع المشروعات ← مدير المشروع ← رئيس القطاع، وباقي الإدارات ← مدير الإدارة.</div>' +
       '<label class="row" style="margin-top:8px"><input id="ae_act" type="checkbox" style="width:auto" ' + (e.active !== false ? 'checked' : '') + '> شغال (لو اتشال، ما يقدرش يسجّل)</label>' +
       '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveEmp()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
   } else if (A.bulk) {
@@ -495,7 +501,7 @@ function attEditEmp(email) {
 }
 function attEditAcc(email) { var u = staffOf(email); A.edit = { kind: 'acc', v: { email: u.email, name: u.full_name || u.email } }; attRR(); window.scrollTo(0, 0); }
 function attSaveEmp() {
-  var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim(), hours: normDigits($('ae_hours').value).replace(/[,٫]/, '.').trim(), shift: $('ae_shift').value, shiftFrom: $('ae_sfrom') ? $('ae_sfrom').value : '' };
+  var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim(), hours: normDigits($('ae_hours').value).replace(/[,٫]/, '.').trim(), shift: $('ae_shift').value, shiftFrom: $('ae_sfrom') ? $('ae_sfrom').value : '', lead: $('ae_lead') ? $('ae_lead').value : undefined };
   busy('بحفظ الموظف…');
   ATT.call('saveEmployee', { employee: e }).then(function (list) { A.admin.employees = list; A.edit = null; A.day = null; SH.data = null; A.rep = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
 }
@@ -734,7 +740,7 @@ function lvReqList() {
       staffLine(l.email) + '<div class="muted">' + fmtRange(l) + ' · اتطلب ' + esc(l.requested) + '</div>' + (l.note ? '<div>' + esc(l.note) + '</div>' : '') +
       lvStageHtml(l) + lvRepHtml(l) +
       (b && (l.type === 'annual' || l.type === 'casual') ? '<div class="muted">رصيده المتبقي بعد الطلب ده: ' + b.remaining + ' يوم</div>' : '') +
-      '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="lvDecide(\'' + jsArg(l.id) + '\',\'approved\')">✔ ' + (LV_STAGE_OK[l.stage] || 'موافقة نهائية') + '</button>' +
+      '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="lvDecide(\'' + jsArg(l.id) + '\',\'approved\')">✔ ' + (l.chain && l.chain.split(',').slice(-1)[0] === l.stage ? 'موافقة نهائية' : LV_STAGE_OK[l.stage] || 'موافقة نهائية') + '</button>' +
       '<button class="btn ghost grow" onclick="lvDecide(\'' + jsArg(l.id) + '\',\'rejected\')">✕ رفض</button></div></div>';
   });
   if (waiting.length) {
@@ -754,12 +760,18 @@ function lvReqList() {
   return h;
 }
 /** فين الطلب دلوقتي في دورة الموافقة. */
-var LV_STAGE = { dept: 'عند مدير القسم', eng: 'عند رئيس الإدارة الهندسية', pm: 'عند مدير المشروع', board: 'عند مجلس الإدارة', hr: 'عند الموارد البشرية' };
-var LV_STAGE_OK = { dept: 'موافقة مدير القسم', eng: 'موافقة رئيس الإدارة الهندسية', pm: 'موافقة مدير المشروع' };
+var LV_STAGE = { lead: 'عند المدير المباشر', dept: 'عند مدير القسم', eng: 'عند رئيس الإدارة الهندسية', pm: 'عند مدير المشروع', sector: 'عند رئيس قطاع المشروعات', board: 'عند مجلس الإدارة', hr: 'عند الموارد البشرية' };
+var LV_STAGE_OK = { lead: 'موافقة المدير المباشر', dept: 'موافقة مدير القسم', eng: 'موافقة رئيس الإدارة الهندسية', pm: 'موافقة مدير المشروع', sector: 'موافقة رئيس القطاع' };
+var LV_WHO = { lead: 'المدير المباشر', dept: 'مدير القسم', eng: 'رئيس الإدارة الهندسية', pm: 'مدير المشروع', sector: 'رئيس القطاع', board: 'مجلس الإدارة' };
 /** الأيام اللي هتتخصم من الراتب علشان الرصيد ما كفاش. */
 function lvSalHtml(l) { return l.salaryDays && l.status !== 'rejected' && l.status !== 'cancelled' ? '<div><span class="chip stage-during">' + l.salaryDays + ' يوم بخصم من الراتب</span> <span class="muted">' + (l.days - l.salaryDays) + ' من الرصيد</span></div>' : ''; }
 function lvStageHtml(l) {
   if (l.status !== 'pending') return lvSalHtml(l);
+  if (l.chain) { // المسار الجديد: كل المراحل بالترتيب، واللي وافقوا عليهم علامة
+    var done1 = {}; String(l.log || '').split(';').forEach(function (x) { var p = x.split('|'); if (p[0]) done1[p[0]] = p[2] || ''; });
+    var ch = l.chain.split(','), last = ch.indexOf(l.stage) === ch.length - 1;
+    return '<div><span class="chip warn">' + (LV_STAGE[l.stage] || '') + '</span> <span class="muted">' + ch.map(function (k) { return (done1[k] !== undefined ? '✔ ' : k === l.stage ? '⏳ ' : '') + LV_WHO[k]; }).join(' ← ') + '</span></div>' + lvSalHtml(l);
+  }
   var ok = (l.deptBy ? ' <span class="muted">✔ مدير القسم وافق ' + esc(l.deptAt || '') + '</span>' : '') + (l.engBy ? ' <span class="muted">✔ رئيس الإدارة الهندسية وافق ' + esc(l.engAt || '') + '</span>' : '') + (l.pmBy ? ' <span class="muted">✔ مدير المشروع وافق ' + esc(l.pmAt || '') + '</span>' : '');
   return '<div><span class="chip warn">' + (LV_STAGE[l.stage] || LV_STAGE.hr) + '</span>' + ok + '</div>' + lvSalHtml(l);
 }
