@@ -592,7 +592,9 @@ var SERVER = (function () {
     });
     return '﻿' + out.map(csvLine).join('\n');
   }
-  function boqOf(p, no) { var b = (p.during && p.during.boq) || []; for (var i = 0; i < b.length; i++) if (!b[i].section && b[i].no === no) return b[i]; return null; }
+  /** المقايسة: وقت التجهيز (قبل الأعمال) في p.boq، وبعد النقل لمرحلة أثناء الأعمال في p.during.boq. */
+  function boqList(p) { if (p.during) return p.during.boq; if (!Array.isArray(p.boq)) p.boq = []; return p.boq; }
+  function boqOf(p, no) { var b = (p.during ? p.during.boq : p.boq) || []; for (var i = 0; i < b.length; i++) if (!b[i].section && b[i].no === no) return b[i]; return null; }
   function safeName(s) { return String(s).replace(/[\/\\:*?"<>|]+/g, '-').trim(); }
   var meCache = {}; // لكل حساب اسمه: ممكن اتنين يدخلوا ورا بعض من نفس الجهاز
   function whoAmI() { var k = upWho(); return meCache[k] ? Promise.resolve(meCache[k]) : D.me().then(function (u) { return (meCache[k] = u.displayName || u.emailAddress || ''); }, function () { return ''; }); }
@@ -923,7 +925,8 @@ var SERVER = (function () {
     enableDuring: function (id) {
       return mutate(id, function (p) {
         if (p.during) return { __noSave: true, value: clientView(p) };
-        p.during = { started: new Date().toISOString().slice(0, 10), boq: [], entries: [], folders: { boq: {} } };
+        p.during = { started: new Date().toISOString().slice(0, 10), boq: Array.isArray(p.boq) ? p.boq : [], entries: [], folders: { boq: {} } }; // المقايسة اللي اترفعت وقت التجهيز بتنتقل معاه
+        delete p.boq;
         return mkFolder(p, '02 - توثيق أثناء الأعمال', p.id).then(function (f) {
           p.during.folders.root = f;
           return mkFolder(p, '_مصغرات', f);
@@ -953,7 +956,6 @@ var SERVER = (function () {
     /** يحفظ المقايسة المعتمدة. mode: merge (يحدّث ويضيف) أو replace. */
     saveBoq: function (id, items, mode, force) {
       return mutate(id, function (p) {
-        if (!p.during) throw new Error('المشروع لسه ما اتنقلش لمرحلة أثناء الأعمال');
         var seen = {};
         items.forEach(function (it) {
           if (it.section) return;
@@ -962,6 +964,10 @@ var SERVER = (function () {
           if (seen[it.no]) throw new Error('رقم البند متكرر: ' + it.no);
           seen[it.no] = 1;
         });
+        if (!p.during) { // لسه بيتجهز: مفيش توثيق ولا فولدرات بنود
+          if (mode === 'replace') p.boq = items; else boqMerge(boqList(p), items);
+          return clientView(p);
+        }
         if (mode === 'replace') {
           var used = {}; p.during.entries.forEach(function (e) { used[e.boq] = 1; });
           var lost = Object.keys(used).filter(function (n) { return !seen[n]; });
@@ -984,8 +990,7 @@ var SERVER = (function () {
     /** هيكل المقايسة: مجموعة جديدة، أو اسمها، أو مستواها، أو بند جديد جواها، أو نقل بند. */
     editBoq: function (id, op) {
       return mutate(id, function (p) {
-        if (!p.during) throw new Error('المشروع لسه ما اتنقلش لمرحلة أثناء الأعمال');
-        boqStruct(p.during.boq, op);
+        boqStruct(boqList(p), op);
         return clientView(p);
       });
     },

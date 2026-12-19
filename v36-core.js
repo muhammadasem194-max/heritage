@@ -100,7 +100,8 @@ function vEmptyHint(f, r) {
   if (f.t === 'ref' && f.to === 'act' && !vAll('act').some(function (a) { return !f.only || f.only(a, r); })) return 'مفيش أنشطة للمشروع ده — بتتضاف من البرنامج الزمني.';
   return '';
 }
-function vBoq(pid, cached) { var f = vFile(pid, cached); return (f && f.during && f.during.boq || []).filter(function (b) { return !b.section; }); }
+/** المقايسة: وقت التجهيز في boq، وبعد مرحلة أثناء الأعمال في during.boq. */
+function vBoq(pid, cached) { var f = vFile(pid, cached); return ((f && (f.during ? f.during.boq : f.boq)) || []).filter(function (b) { return !b.section; }); }
 function vBoqItem(pid, no) { return vBoq(pid).filter(function (b) { return b.no === no; })[0]; }
 /** كشف العمالة اليومي لكل المشروعات اللي الحساب يقدر يشوف عمالتها، في شهر (أو آخر سنة لمشروع واحد). بيتحمّل أول مرة يتطلب. */
 function vLabRange(key, list, from, to) {

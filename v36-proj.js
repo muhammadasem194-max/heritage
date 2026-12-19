@@ -247,27 +247,15 @@ function vTabBoq(p) {
 }
 function vOpenBoq(pid) { vOpenDoc(pid, 'during'); var n = 0, t = setInterval(function () { if (S.view === 'project' && S.project && S.project.id === pid && $('overlay').style.display === 'none') { clearInterval(t); goDTab('boq'); } else if (++n > 40) clearInterval(t); }, 100); }
 // ================= رفع المقايسة من تبويب «المقايسة والكميات» =================
-/** نفس مقايسة التوثيق أثناء الأعمال (during.boq في ملف المشروع)، فاللي يترفع هنا بيظهر هناك وانت بتختار البند. VBI[pid] = {open, text, pv} */
+/** نفس مقايسة التوثيق أثناء الأعمال (boq وقت التجهيز، وduring.boq بعد مرحلة أثناء الأعمال)، فاللي يترفع هنا بيظهر هناك وانت بتختار البند. VBI[pid] = {open, text, pv} */
 var VBI = {};
-/** الزرار بيظهر لأي حد عنده تعديل على المقايسة (عضو مجلس الإدارة دايمًا)، حتى لو المشروع لسه قبل الأعمال. */
+/** الزرار بيظهر لأي حد عنده تعديل على المقايسة (عضو مجلس الإدارة دايمًا). المقايسة بتترفع وقت تجهيز المشروع، من غير ما يتنقل لمرحلة أثناء الأعمال. */
 function vBoqUpOk(pid) { return vR.tab(pid, 'boq') >= 2 && canDocs(); }
-/** ينقل المشروع لمرحلة أثناء الأعمال (نفس زرار شاشة التوثيق)، وبعدها كارت رفع المقايسة بيفتح. */
-function vBoqEnable(pid) {
-  if (!confirm('نقل المشروع لمرحلة أثناء الأعمال؟\nالتكويد والصور الحالية هيفضلوا زي ما هما، وهيتعمل فولدر للتوثيق وسجل أعمال.')) return;
-  busy('بجهّز فولدر التوثيق أثناء الأعمال…');
-  api('enableDuring', pid).then(function (p) {
-    V.files[pid] = p; V.c = null; if (S.project && S.project.id === pid) S.project = p;
-    var li = (S.projects || []).filter(function (x) { return x.id === pid; })[0]; if (li) li.during = true;
-    VBI[pid] = { open: 1 }; done(); toast('✔ المشروع بقى في مرحلة أثناء الأعمال — ارفع المقايسة المعتمدة', 4500); vRR();
-  }).catch(fail);
-}
 function vBoqUpHtml(pid) {
   var s = VBI[pid], P = jsArgP(pid), has = vBoq(pid).length, f = vFile(pid), x = V.files[pid];
   var cancel = '<button class="btn ghost small" onclick="VBI[\'' + P + '\']={};vRR()">إلغاء</button>';
   if (x === undefined || x === null) return vSec('رفع المقايسة المعتمدة', '<div class="muted">بحمّل ملف المشروع…</div>');
   if (!f) return vSec('رفع المقايسة المعتمدة', '<div class="muted">ملف التوثيق بتاع المشروع مش متاح دلوقتي. جرّب تاني بعد شوية.</div><div class="row" style="margin-top:8px">' + cancel + '</div>');
-  if (!f.during) return vSec('رفع المقايسة المعتمدة', '<div class="muted">المشروع ده لسه في مرحلة قبل الأعمال. المقايسة بتترفع بعد ما المشروع يتنقل لمرحلة أثناء الأعمال (التكويد والصور الحالية بيفضلوا زي ما هما).</div><div class="row" style="margin-top:8px">' +
-    (vR.runs(pid) || runsProject(pid) ? '<button class="btn" onclick="vBoqEnable(\'' + P + '\')">🏗 نقل المشروع لمرحلة أثناء الأعمال</button>' : '<span class="muted">مدير المشروع هو اللي بينقله.</span>') + cancel + '</div>');
   var h = '<div class="muted">من Excel: حدد الأعمدة بالترتيب <b><span>رقم البند</span> · <span>البيان</span> · <span>الوحدة</span> · <span>الكمية</span></b> وانسخها والصقها هنا. السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف CSV.</div>' +
     '<textarea id="vbi_t" style="min-height:130px;margin-top:10px;font-size:13px" dir="auto" placeholder="1-1	إزالة البياض المتهالك للحوائط حتى طبقة الحجر	م2	350" oninput="VBI[\'' + P + '\'].text=this.value;VBI[\'' + P + '\'].pv=null">' + esc(s.text || '') + '</textarea>' +
     '<div class="row" style="margin-top:8px"><label class="btn ghost small" style="margin:0">ملف CSV<input type="file" accept=".csv,.txt,.json,.xlsx,.xls" class="hide" onchange="vBoqUpFile(\'' + P + '\',this)"></label><button class="btn ghost small" onclick="VBI[\'' + P + '\']={};vRR()">إلغاء</button><div class="grow"></div><button class="btn secondary" onclick="vBoqUpPv(\'' + P + '\')">معاينة</button></div>';
