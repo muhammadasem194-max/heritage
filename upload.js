@@ -156,6 +156,7 @@ function upJob(job) {
       if (job.kind === 'safety') return SB.rpc('add_violation', Object.assign({}, job.v, { p_photos: job.up.map(function (x) { return { f: x.f, t: x.t || '' }; }) }));
       return job.add ? api('addEntryPhotos', job.pid, job.entry.id, job.up) : job.kind === 'work' ? api('addWorkEntry', job.pid, job.entry, job.up) : api('addPhotos', job.pid, job.row, job.up.map(function (x) { return x.f; }));
     }).then(function (res) {
+      if (job.kind === 'work') SB.rpc('v36_doc_mark', { p_project: job.pid }).catch(function () {}); // يوم توثيق للمشروع (لإشعارات المكتب الفني)
       UP.jobs = UP.jobs.filter(function (x) { return x !== job; });
       return UPDB.remove(job).then(function () {
         if (job.kind === 'safety') sfSent();
