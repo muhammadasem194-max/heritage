@@ -183,7 +183,7 @@ V.P.hrhome = function () {
 // ================= قايمة الأفراد =================
 function vPplRows() {
   var f = V.flt.ppl = V.flt.ppl || { q: '' }, q = vNorm(f.q);
-  return vPeople().filter(function (p) { return (!q || vNorm([p.n, p.code, p.job, p.email].join(' ')).indexOf(q) >= 0) && (!f.k || p.k === f.k) && (!f.d || p.k === 'emp' && p.deps.some(function (d) { return d.id === f.d; })) && (!f.p || p.projs.some(function (x) { return x.id === f.p; })) && (!f.s || (f.s === 'on') === !!p.on); });
+  return vPeople().filter(function (p) { return (!q || vNorm([p.n, p.code, p.job, p.email].join(' ')).indexOf(q) >= 0) && (!f.k || p.k === f.k) && (!f.d || p.k === 'emp' && p.deps.some(function (d) { return d.id === f.d; })) && (!f.p || (f.p === 'none' ? !p.projs.length : p.projs.some(function (x) { return x.id === f.p; }))) && (!f.s || (f.s === 'on') === !!p.on); });
 }
 var VPPL_H = ['الاسم', 'الكود', 'الوظيفة', 'الإدارة', 'المشروع', 'النهارده', 'العقد', 'المستندات'];
 function vPplRow(p) { return ['<span class="vwho"><span class="vav">' + vIni(p.n) + '</span><b class="nt">' + esc(p.n) + '</b></span>', '<span class="code">' + esc(p.code) + '</span>', '<span class="nt">' + esc(p.job) + '</span>', p.k === 'wrk' ? 'عمالة' : vDeps(p), vProjsOf(p), esc(p.on ? vTodayOf(p) : 'موقوف'), vB(vCState(p)), vDocsOk(p) + ' / ' + VDOCS.length]; }
@@ -196,7 +196,7 @@ function vPplF(k, v) { V.flt.ppl[k] = v; V.pg.ppl = 1; vPplDraw(); }
 V.P.people = function () {
   if (!vHrCheck()) return vDeny(); V.title = 'ملفات الموظفين والعمالة'; V.crumb = [['الرئيسية', 'home'], VHOME_HR, ['ملفات الموظفين والعمالة']];
   vPplRows(); var f = V.flt.ppl, sel = function (k, all, l) { return '<select aria-label="' + all + '" onchange="vPplF(\'' + k + '\',this.value)"><option value="">' + all + '</option>' + l.map(function (o) { return '<option value="' + o[0] + '"' + (f[k] === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
-  return '<div class="vhd"><h2>ملفات الموظفين والعمالة</h2><p class="muted">افتح أي فرد علشان تشوف ملفه كامل.</p></div><section class="card vlist"><div class="vbar no-print"><input data-q type="search" placeholder="🔍 الاسم أو الكود أو الوظيفة" aria-label="بحث" value="' + esc(f.q) + '" oninput="vPplF(\'q\',this.value)">' + sel('k', 'موظفين وعمال', [['emp', 'موظفين'], ['wrk', 'عمال']]) + sel('d', 'كل الإدارات', Object.keys(DEPT_AR).map(function (d) { return [d, DEPT_AR[d]]; })) + sel('p', 'كل المشروعات', vProjects(true).map(function (p) { return [p.id, p.short]; })) + sel('s', 'كل الحالات', [['on', 'نشط'], ['off', 'موقوف']]) +
+  return '<div class="vhd"><h2>ملفات الموظفين والعمالة</h2><p class="muted">افتح أي فرد علشان تشوف ملفه كامل.</p></div><section class="card vlist"><div class="vbar no-print"><input data-q type="search" placeholder="🔍 الاسم أو الكود أو الوظيفة" aria-label="بحث" value="' + esc(f.q) + '" oninput="vPplF(\'q\',this.value)">' + sel('k', 'موظفين وعمال', [['emp', 'موظفين'], ['wrk', 'عمال']]) + sel('d', 'كل الإدارات', Object.keys(DEPT_AR).map(function (d) { return [d, DEPT_AR[d]]; })) + sel('p', 'كل المشروعات', [['none', 'مش متعيّن على أي مشروع']].concat(vProjects(true).map(function (p) { return [p.id, p.short]; }))) + sel('s', 'كل الحالات', [['on', 'نشط'], ['off', 'موقوف']]) +
     '<span class="vbtns">' + vBtn('Excel', 'vCsv(\'ملفات الأفراد\',VPPL_H,vPplRows().map(vPplRow))', 'download', 'ghost') + vBtn('إضافة عامل', 'vForm(\'newp\')', 'plus', '') + '</span></div><div id="ppl">' + vPplBody() + '</div></section>';
 };
 
