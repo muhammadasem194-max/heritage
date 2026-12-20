@@ -45,6 +45,17 @@ function attSiteSt(st, siteId, date) {
 // ================= الإجازات =================
 function attDateAdd(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 function attValidDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !isNaN(new Date(d + 'T00:00:00Z')); }
+/**
+ * إعدادات الموظف ده: الإجازات الرسمية اللي تخصه بس. الإجازة اللي ليها إدارة بيجي معاها emails (أعضاء الإدارة)، والفاضية للشركة كلها.
+ * strip: نشيل قوايم الإيميلات (اللي بيروح لتليفون الموظف).
+ */
+function attStFor(settings, email, strip) {
+  var st = attSettings(settings), hs = st.holidays || [], em = String(email || '').toLowerCase();
+  if (!hs.some(function (h) { return h.emails; })) return st;
+  var o = Object.assign({}, st);
+  o.holidays = hs.filter(function (h) { return !h.emails || h.emails.indexOf(em) >= 0; }).map(function (h) { return strip ? { from: h.from, to: h.to, title: h.title, dept: h.dept || '' } : h; });
+  return o;
+}
 /** اسم الإجازة الرسمية في اليوم ده، أو ''. */
 function attHoliday(settings, date) {
   var h = (settings && settings.holidays || []).filter(function (x) { return x.from <= date && x.to >= date; })[0];
@@ -84,14 +95,14 @@ function attLeaveMap(leaves, settings) {
   var m = {};
   (leaves || []).forEach(function (l) {
     if (l.status !== 'approved') return;
-    var sal = attSalaryDates(l, settings); // الرصيد ما كفاش: آخر الأيام من الراتب
-    attWorkDays(l.from, l.to, settings).forEach(function (d) { (m[l.email] = m[l.email] || {})[d] = sal.indexOf(d) >= 0 ? 'unpaid' : l.type; });
+    var ls = attStFor(settings, l.email), sal = attSalaryDates(l, ls); // الرصيد ما كفاش: آخر الأيام من الراتب
+    attWorkDays(l.from, l.to, ls).forEach(function (d) { (m[l.email] = m[l.email] || {})[d] = sal.indexOf(d) >= 0 ? 'unpaid' : l.type; });
   });
   return m;
 }
 /** رصيد الموظف في سنة: الاعتيادي والعارضة بيتخصموا من نفس الرصيد. */
 function attLeaveBalance(emp, leaves, settings, year) {
-  var st = attSettings(settings), annual = emp && emp.annual !== '' && emp.annual != null && !isNaN(+emp.annual) ? +emp.annual : st.annualDays;
+  var st = attStFor(settings, emp && emp.email), annual = emp && emp.annual !== '' && emp.annual != null && !isNaN(+emp.annual) ? +emp.annual : st.annualDays;
   var b = { year: year, annual: annual, used: 0, pending: 0, casualUsed: 0, casualMax: st.casualMax, sick: 0, unpaid: 0, other: 0 };
   (leaves || []).forEach(function (l) {
     if (!emp || l.email !== emp.email || String(l.from).slice(0, 4) !== String(year)) return;
@@ -147,7 +158,7 @@ function attPublicLeave(l) {
 }
 /** يتحقق من طلب إجازة ويرجّع الإجازة الجاهزة للحفظ، أو يرمي Error. */
 function attCheckLeave(o) {
-  var l = o.leave || {}, emp = o.emp, st = attSettings(o.settings);
+  var l = o.leave || {}, emp = o.emp, st = attStFor(o.settings, emp && emp.email);
   if (!emp || emp.active === false) throw new Error('الموظف مش متسجل في النظام.');
   if (!LEAVE_TYPES[l.type]) throw new Error('اختار نوع الإجازة');
   if (!attValidDate(l.from) || !attValidDate(l.to)) throw new Error('اختار تاريخ البداية والنهاية');
@@ -307,9 +318,9 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
     var recs = byEmp[e.email] || [], byDay = {};
     recs.forEach(function (r) { (byDay[r.date] = byDay[r.date] || []).push(r); });
     var o = { email: e.email, name: e.name, active: e.active !== false, since: e.since || '', hours: e.hours || '', shift: e.shift || '', shiftFrom: e.shiftFrom || '', shiftPrev: e.shiftPrev || '', workDays: 0, present: 0, absent: 0, lateDays: 0, lateMins: 0, earlyMins: 0, mins: 0, missingOut: 0, extraDays: 0, leaveDays: 0, leaves: {}, days: [] };
-    var myLeave = lm[e.email] || {}, lad = {};
+    var myLeave = lm[e.email] || {}, lad = {}, est = attStFor(st, e.email);
     days.forEach(function (d) {
-      var hol = attHoliday(st, d), weekend = wk.indexOf(attDow(d)) >= 0 || !!hol, before = e.since && d < e.since;
+      var hol = attHoliday(est, d), weekend = wk.indexOf(attDow(d)) >= 0 || !!hol, before = e.since && d < e.since;
       var s = attDaySummary(byDay[d] || [], st, d, d < today, attEmpOn(e, d));
       s.weekend = weekend; s.holiday = hol; s.dow = ATT_DOW[attDow(d)];
       if (myLeave[d] === 'excuse') s.excuse = true;
@@ -336,7 +347,7 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
  */
 function attSheet(emp, month, today, settings, o) {
   o = o || {};
-  var st = attSettings(settings), wk = attWeekend(st), day = attDayMins(emp, st), by = {}, plan = Array.isArray(o.sat) ? o.sat : null, sats = o.eng && !plan ? 2 : 0, left = Math.max(0, +o.balance || 0), all = attMonthDays(month);
+  var st = attStFor(settings, emp.email), wk = attWeekend(st), day = attDayMins(emp, st), by = {}, plan = Array.isArray(o.sat) ? o.sat : null, sats = o.eng && !plan ? 2 : 0, left = Math.max(0, +o.balance || 0), all = attMonthDays(month);
   var r = { day: day, rows: [], target: 0, actual: 0, over: 0, short: 0, official: 0, balance: 0, salary: 0, free: 0, extra: 0, full: 0, upto: '' };
   emp.days.forEach(function (d) { by[d.date] = d; });
   all.forEach(function (date) {
@@ -589,7 +600,7 @@ function attHandle(store, email, action, p, now, extra) {
     var pendingCount = isApprover ? leaves().filter(canAct).length : 0;
     return {
       email: email, name: emp ? emp.name : '', role: isAdmin ? 'admin' : emp && emp.active !== false ? 'employee' : 'none',
-      isOwner: isOwner, employee: !!(emp && emp.active !== false), exempt: !!extra.exempt, settings: settings, now: now,
+      isOwner: isOwner, employee: !!(emp && emp.active !== false), exempt: !!extra.exempt, settings: attStFor(settings, email, true), now: now,
       sites: emp ? attOpenSites(sites).map(function (s) { return { id: s.id, name: s.name, lat: +s.lat, lng: +s.lng, radius: +s.radius }; }) : [],
       today: (emp && (emp.shift === 'night' || emp.shiftPrev === 'night') ? shiftToday() : mine.filter(function (r) { return r.date === now.date; })).map(attPublicRec), shift: attShiftOn(emp, now.date),
       month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,
@@ -852,7 +863,7 @@ function attPublicRec(r) {
 
 /** حالة كل موظف في يوم معين (للوحة «النهارده»). */
 function attDayBoard(records, employees, settings, date, leaves) {
-  var st = attSettings(settings), hol = attHoliday(st, date), weekend = attWeekend(st).indexOf(attDow(date)) >= 0 || !!hol, lm = attLeaveMap(leaves, st);
+  var st = attSettings(settings), hol = attHoliday(attStFor(st, ''), date), weekend = attWeekend(st).indexOf(attDow(date)) >= 0 || !!hol, lm = attLeaveMap(leaves, st);
   var byEmp = {}, night = {};
   employees.forEach(function (e) { if (e.shift === 'night' || e.shiftPrev === 'night') night[e.email] = e; });
   records.forEach(function (r) { if (night[r.email]) r = attNightFix(night[r.email], r); if (r.date === date) (byEmp[r.email] = byEmp[r.email] || []).push(r); });
@@ -863,6 +874,7 @@ function attDayBoard(records, employees, settings, date, leaves) {
       s.email = e.email; s.name = e.name;
       var last = (byEmp[e.email] || []).slice(-1)[0];
       s.leave = (lm[e.email] || {})[date] || '';
+      if (!hol && attHoliday(attStFor(st, e.email), date)) s.leave = 'holiday'; // إجازة رسمية لإدارته بس
       s.status = s.open ? 'in' : s.present ? 'out' : s.leave ? 'leave' : 'absent';
       s.site = last ? last.siteName : '';
       return s;

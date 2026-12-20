@@ -231,7 +231,7 @@ function attToday() {
 }
 function attDayRow(e) {
   var h = '<div class="entry" onclick="A.open[\'' + jsArg(e.email) + '\']=!A.open[\'' + jsArg(e.email) + '\'];attRR()" style="cursor:pointer;margin:8px 0 0"><div class="row">' +
-    '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? 'إجازة ' + LEAVE_TYPES[e.leave] : 'لسه') + '</span>' +
+    '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? (e.leave === 'holiday' ? 'إجازة رسمية' : 'إجازة ' + LEAVE_TYPES[e.leave]) : 'لسه') + '</span>' +
     '<b class="grow">' + esc(e.name) + '</b>' + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
     (e.late || e.mins ? '<div class="muted">' + [e.late ? '<span style="color:var(--err)">تأخير ' + minsAr(e.late) + '</span>' : '', e.mins ? minsAr(e.mins) : ''].filter(Boolean).join(' · ') + '</div>' : '');
   if (A.open[e.email] && e.pairs.length) {
@@ -825,7 +825,7 @@ var AttMock = {
       owner: 'owner@example.com',
       sites: function () { return d.sites.slice(); },
       employees: function () { return d.employees.slice(); },
-      settings: function () { return Object.assign({}, d.settings, { holidays: (SBMock.db().posts || []).filter(function (x) { return !x.deleted && x.holiday_from; }).map(function (x) { return { from: x.holiday_from, to: x.holiday_to, title: x.title }; }) }); },
+      settings: function () { return Object.assign({}, d.settings, { holidays: (SBMock.db().posts || []).filter(function (x) { return !x.deleted && x.holiday_from; }).map(function (x) { var dep = x.holiday_dept; return { from: x.holiday_from, to: x.holiday_to, title: x.title, dept: dep || '', emails: dep ? SBMock.db().users.filter(function (u) { return u.status === 'active' && u.departments.some(function (y) { return y.id === dep || dep === 'engineering' && (y.id === 'eng_heritage' || y.id === 'eng_arch'); }); }).map(function (u) { return u.email.toLowerCase(); }) : null }; }) }); },
       recs: function (from, to) { return d.log.filter(function (r) { return r.date >= from && r.date <= to; }); },
       today: function (email, date) { return d.log.filter(function (r) { return r.date === date && r.email === email; }); },
       append: function (r) { d.log.push(r); },
