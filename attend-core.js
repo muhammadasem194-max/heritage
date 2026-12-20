@@ -4,7 +4,9 @@
  * من غير أي اعتماد على المتصفح أو Apps Script: دوال حسابية بس.
  */
 var ATT_DEFAULTS = { start: '08:00', end: '17:00', grace: 15, weekend: '5', maxAcc: 100, annualDays: 21, casualMax: 6 };
-var LEAVE_TYPES = { annual: 'اعتيادية', casual: 'عارضة', sick: 'مرضية', unpaid: 'بدون أجر', other: 'أخرى', excuse: 'عذر تأخير' };
+var LEAVE_TYPES = { annual: 'اعتيادية', casual: 'عارضة', sick: 'مرضية', unpaid: 'بدون أجر', other: 'أخرى', excuse: 'عذر تأخير', mission: 'مأمورية' };
+/** اسم اليوم في التقارير: «مأمورية» لوحدها، والباقي «إجازة …». */
+function attLeaveName(k) { return k === 'mission' ? 'مأمورية' : 'إجازة ' + (LEAVE_TYPES[k] || k); }
 /** إعلان إداري (1): فترة السماح 4 مرات في الشهر، وبعدها أي تأخير مخالفة بجزاء متدرج، والغياب من غير إذن بيومين. بيتطبق من التاريخ ده. */
 var ATT_RULES_FROM = '2026-12-01', ATT_GRACE_MAX = 4;
 var LATE_STEPS = ['', 'تنبيه شفهي', 'تنبيه رسمي من الإدارة', 'إنذار كتابي', 'خصم يوم من الراتب'];
@@ -137,6 +139,10 @@ function attLeaveRule(l, today, settings, hasReport) {
     if (l.from !== l.to) return 'عذر التأخير بيبقى ليوم واحد بس.';
     if (l.from > today) return 'عذر التأخير بيتقدّم في اليوم اللي اتأخرت فيه أو بعده.';
     if (!String(l.note || '').trim()) return 'اكتب سبب التأخير.';
+  }
+  if (l.type === 'mission') {
+    if (l.from < attDateAdd(today, -7)) return 'المأمورية بتتطلب قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام.';
+    if (!String(l.note || '').trim()) return 'اكتب المأمورية فين وليه.';
   }
   if (l.type === 'sick' && !hasReport) return 'الإجازة المرضية لازم معاها تقرير طبي (صورة أو PDF). لو مش لاقي مكان ترفعه، اقفل التطبيق وافتحه تاني علشان يتحدّث.';
   return '';
@@ -324,6 +330,7 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
       var s = attDaySummary(byDay[d] || [], st, d, d < today, attEmpOn(e, d));
       s.weekend = weekend; s.holiday = hol; s.dow = ATT_DOW[attDow(d)];
       if (myLeave[d] === 'excuse') s.excuse = true;
+      else if (myLeave[d] === 'mission') { s.leave = 'mission'; s.excuse = true; s.late = 0; o.leaves.mission = (o.leaves.mission || 0) + 1; } // مأمورية: مش غياب، ولو حضر بعدها التأخير ما يتحسبش
       else if (myLeave[d]) { s.leave = myLeave[d]; o.leaveDays++; o.leaves[myLeave[d]] = (o.leaves[myLeave[d]] || 0) + 1; }
       attLateMark(s, lad, st, weekend);
       if (!weekend && !before) o.workDays++;
@@ -360,10 +367,11 @@ function attSheet(emp, month, today, settings, o) {
         x.present = true; x.in = d.firstIn; x.out = d.lastOut; x.mins = d.mins; x.pairs = d.pairs.length;
         if (off) { r.extra++; x.note.push('اشتغل: يوم زيادة'); }
         else if (plan && plan.indexOf(date) >= 0) { r.extra++; x.note.push('اشتغل يوم إجازته (خطة السبت): يوم زيادة'); }
+        else if (d.leave === 'mission') { x.target = Math.min(d.mins, d.dayMins || attDayMins(attEmpOn(emp, date), st)); r.target += x.target; r.actual += d.mins; x.note.push('مأمورية وحضر بعدها'); } // ساعات المأمورية ما تتحسبش عجز
         else { x.target = d.dayMins || attDayMins(attEmpOn(emp, date), st); r.target += x.target; r.actual += d.mins; if (d.viol) { x.note.push('تأخير ' + d.lateRaw + ' دقيقة — مخالفة ' + d.viol + ': ' + LATE_STEPS[d.step]); if (d.step >= 4) { r.salary++; r.penalty = (r.penalty || 0) + 1; } } else if (d.late) x.note.push('تأخير ' + d.late + ' دقيقة'); else if (d.grace) x.note.push('فترة سماح (' + d.grace + ' من ' + ATT_GRACE_MAX + ')'); if (d.excuse && d.lateRaw) x.note.push('عذر تأخير متوافق عليه'); if (d.leave) x.note.push('متسجّل إجازة ' + LEAVE_TYPES[d.leave] + ' وحضر'); }
         if (d.missingOut) x.note.push('ما سجّلش انصراف');
       } else if (!off) {
-        if (d.leave) { x.off = d.leave === 'annual' || d.leave === 'casual' ? 'balance' : d.leave === 'unpaid' ? 'salary' : 'free'; x.note.push('إجازة ' + LEAVE_TYPES[d.leave]); }
+        if (d.leave) { x.off = d.leave === 'annual' || d.leave === 'casual' ? 'balance' : d.leave === 'unpaid' ? 'salary' : 'free'; x.note.push(attLeaveName(d.leave)); }
         else {
           x.absent = true;
           if (plan && plan.indexOf(date) >= 0) { x.off = 'free'; x.note.push('إجازة حسب خطة السبت (الإدارة الهندسية)'); }

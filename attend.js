@@ -203,7 +203,7 @@ function attMe() {
       '<div class="table-wrap"><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th></th></tr>' +
       m.days.slice().reverse().map(function (d) {
         return '<tr><td>' + fmtDayAr(d.date) + '</td><td>' + (d.firstIn || '—') + '</td><td>' + (d.lastOut || (d.open ? '…' : '—')) + '</td><td>' + minsAr(d.mins) + '</td><td>' +
-          (d.leave ? '<span class="chip stage-before">إجازة ' + LEAVE_TYPES[d.leave] + '</span>' : d.holiday && !d.present ? '<span class="chip stage-before">إجازة رسمية</span>' : d.weekend && !d.present ? '<span class="muted">إجازة</span>' : d.absent ? '<span class="chip stage-during">غياب</span>' : '') + (d.late ?'<span class="chip stage-during">تأخير ' + minsAr(d.late) + '</span>' : '') +
+          (d.leave ? '<span class="chip stage-before">' + attLeaveName(d.leave) + '</span>' : d.holiday && !d.present ? '<span class="chip stage-before">إجازة رسمية</span>' : d.weekend && !d.present ? '<span class="muted">إجازة</span>' : d.absent ? '<span class="chip stage-during">غياب</span>' : '') + (d.late ?'<span class="chip stage-during">تأخير ' + minsAr(d.late) + '</span>' : '') +
           (d.missingOut ? '<span class="chip stage-during">ما سجّلش انصراف</span>' : '') + '</td></tr>';
       }).join('') + '</table></div></div>';
   }
@@ -276,7 +276,7 @@ function attToday() {
 }
 function attDayRow(e) {
   var h = '<div class="entry" onclick="A.open[\'' + jsArg(e.email) + '\']=!A.open[\'' + jsArg(e.email) + '\'];attRR()" style="cursor:pointer;margin:8px 0 0"><div class="row">' +
-    '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? (e.leave === 'holiday' ? 'إجازة رسمية' : 'إجازة ' + LEAVE_TYPES[e.leave]) : 'لسه') + '</span>' +
+    '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? (e.leave === 'holiday' ? 'إجازة رسمية' : attLeaveName(e.leave)) : 'لسه') + '</span>' +
     '<b class="grow">' + esc(e.name) + '</b>' + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
     (e.late || e.mins ? '<div class="muted">' + [e.late ? '<span style="color:var(--err)">تأخير ' + minsAr(e.late) + '</span>' : '', e.mins ? minsAr(e.mins) : ''].filter(Boolean).join(' · ') + '</div>' : '');
   if (A.open[e.email] && e.pairs.length) {
@@ -375,7 +375,7 @@ function attReportHtml(r) {
       return '<h3>' + esc(e.name) + ' — حضر ' + e.present + ' من ' + e.workDays + '</h3><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>الساعات</th><th>الموقع</th><th>ملاحظة</th></tr>' +
         e.days.map(function (d) {
           var note = [];
-          if (d.leave) note.push('إجازة ' + LEAVE_TYPES[d.leave]);
+          if (d.leave) note.push(attLeaveName(d.leave));
           else if (d.holiday) note.push(d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية');
           else if (d.weekend) note.push(d.present ? 'اشتغل في إجازة' : 'إجازة');
           if (d.absent) note.push('غياب');
@@ -404,7 +404,7 @@ function attXlsx(r) {
     sum.push([e.name, e.email, u.departments.map(deptName).join('، '), u.projects.map(function (p) { return p.name; }).join('، '), e.workDays, e.present, e.absent, e.lateDays, e.lateMins, e.earlyMins, hrs(e.mins), e.missingOut || 0, e.extraDays || 0, e.leaveDays || 0, attLeaveSum(e).replace('—', '')]);
     e.days.forEach(function (d) {
       det.push([e.name, d.date, d.dow, d.firstIn || '', d.lastOut || '', hrs(d.mins || 0), d.late || 0, d.early || 0, d.sites.join(' / '),
-        [d.leave ? 'إجازة ' + LEAVE_TYPES[d.leave] : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : ''].filter(Boolean).join(' · ')]);
+        [d.leave ? attLeaveName(d.leave) : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : ''].filter(Boolean).join(' · ')]);
     });
   });
   return xlsxBlob([{ name: 'الملخص', rows: sum, heads: [0, 3], widths: [26, 30, 24, 28, 11, 9, 9, 11, 15, 18, 10, 16, 15, 11, 26] }, { name: 'التفاصيل', rows: det, heads: [0], widths: [26, 12, 11, 9, 9, 10, 14, 18, 30, 24] }]);
@@ -699,13 +699,14 @@ function lvType() {
   if (t === 'annual' && f.value < first) { f.value = first; LV.auto = true; if (to.value < first) to.value = first; }
   else if (t !== 'annual' && LV.auto) { f.value = to.value = today; }
   if (t === 'excuse') { to.value = f.value > today ? (f.value = today) : f.value; }
-  f.min = t === 'annual' ? attDateAdd(today, ANNUAL_AHEAD) : attDateAdd(today, -30);
+  f.min = t === 'annual' ? attDateAdd(today, ANNUAL_AHEAD) : attDateAdd(today, t === 'mission' ? -7 : -30);
   f.max = to.max = t === 'excuse' ? today : '';
   to.disabled = t === 'excuse';
   $('lv_rep').classList.toggle('hide', t !== 'sick');
   $('lv_rule').textContent = t === 'annual' ? 'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح: ' + fmtDayAr(first)
     : t === 'sick' ? 'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.'
-    : t === 'excuse' ? 'لو اتأخرت لظرف طارئ: اختار اليوم واكتب السبب. لو اتوافق عليه، التأخير ده ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك.' : '';
+    : t === 'excuse' ? 'لو اتأخرت لظرف طارئ: اختار اليوم واكتب السبب. لو اتوافق عليه، التأخير ده ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك.'
+    : t === 'mission' ? 'لو طالع مأمورية شغل ومش رايح موقع: اختار اليوم (أو الأيام) واكتب المأمورية فين وليه. اطلبها قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام. لو اتوافق عليها، اليوم ما بيتحسبش غياب ولا بيتخصم من رصيدك، ولو رحت موقع بعدها التأخير ما بيتحسبش.' : '';
   lvCount();
 }
 function lvPick(input) {
@@ -764,7 +765,7 @@ function lvMine() {
   var b = me.balance;
   h += '<div class="card"><h2>رصيدك ' + b.year + '</h2><div class="rep-stats"><div><b>' + Math.max(0, b.remaining) + '</b>متبقي</div><div><b>' + b.used + '</b>اتاخد</div><div><b>' + b.pending + '</b>مستني الموافقة</div><div><b>' + b.annual + '</b>الرصيد السنوي</div></div>' +
     '<div class="muted">العارضة: اتاخد ' + b.casualUsed + ' من ' + b.casualMax + (b.sick ? ' · مرضي: ' + b.sick + ' يوم' : '') + (b.unpaid ? ' · بدون أجر: ' + b.unpaid + ' يوم' : '') + (b.salary ? ' · بخصم من الراتب (الرصيد ما كفاش): ' + b.salary + ' يوم' : '') + '</div></div>';
-  h += LV.form ? lvFormHtml(false) : '<button class="btn block big" onclick="LV.form=true;lvRR();lvCount()">+ طلب إجازة</button>';
+  h += LV.form ? lvFormHtml(false) : '<button class="btn block big" onclick="LV.form=true;lvRR();lvCount()">+ طلب إجازة أو مأمورية</button>';
   h += '<div class="card"><h3>طلباتك</h3>' + (me.leaves.length ? me.leaves.map(function (l) {
     return '<div class="entry"><div class="row"><span class="chip ' + LEAVE_CHIP[l.status] + '">' + LEAVE_STATUS[l.status] + '</span><b class="grow">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</b>' +
       (l.status === 'pending' ? '<button class="btn ghost small" onclick="lvCancel(\'' + jsArg(l.id) + '\')">إلغاء الطلب</button>' : '') + '</div>' +
