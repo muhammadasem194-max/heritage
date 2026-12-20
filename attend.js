@@ -135,6 +135,7 @@ var HR_VIEWS = {
   hrsheet: { ic: '📄', title: 'كشفات الحضور والانصراف', sub: true, fn: function () { attSheets(); } }, // تبويب جوه hrday
   hrpay: { ic: '💰', title: 'كشفات الحضور والانصراف', sub: true, fn: function () { attPay(); } }, // payroll.js
   hremps: { ic: '🗂', title: 'إدارة ملفات الموظفين والعمالة', fn: function () { attEmps(); } },
+  hrdev: { ic: '📱', title: 'إدارة ملفات الموظفين والعمالة', sub: true, fn: function () { attDevReqs(); } }, // تبويب جوه hremps
   hrrep: { ic: '📊', title: 'التقارير', fn: function () { hrReports(); } },
   hrsites: { ic: '🏗', title: 'مواقع الشركة', fn: function () { attSites(); } },
   hrset: { ic: '⚙️', title: 'الإعدادات', fn: function () { attSettingsTab(); } }
@@ -523,14 +524,37 @@ function attDevCard(email) {
   var d = attDevOf(email), q = "'" + jsArg(email) + "'";
   if (!d || !d.has && !d.pend) return '<div class="card"><h3>الجهاز</h3><div class="muted">لسه مالوش جهاز مسجّل. أول جهاز يدخل منه هيتسجّل جهازه.</div></div>';
   return '<div class="card"><h3>الجهاز</h3>' + (d.has ? '<div>📱 <b>' + esc(d.devName || 'جهاز') + '</b> <span class="muted">مسجّل من ' + esc(d.since) + '</span></div>' : '<div class="muted">الربط اتفك. أول جهاز يدخل منه هيتسجّل.</div>') +
-    (d.pend ? '<div class="alert warn" style="margin-top:8px">بيطلب ينقل حسابه لجهاز جديد: <b>' + esc(d.pendName || 'جهاز') + '</b> (' + esc(d.pendAt) + ')</div><button class="btn block" onclick="attDevAct(\'devApprove\',' + q + ')">موافقة على الجهاز الجديد</button>' : '') +
+    (d.pend ? '<div class="alert warn" style="margin-top:8px">بيطلب ينقل حسابه لجهاز جديد: <b>' + esc(d.pendName || 'جهاز') + '</b> (' + esc(d.pendAt) + ')</div><div class="row"><button class="btn grow" onclick="attDevAct(\'devApprove\',' + q + ')">موافقة على الجهاز الجديد</button><button class="btn ghost" onclick="attDevAct(\'devReject\',' + q + ')">رفض</button></div>' : '') +
     (d.has ? '<button class="btn secondary block" style="margin-top:8px" onclick="attDevAct(\'devReset\',' + q + ')">فك ربط الجهاز</button><div class="muted">بعد فك الربط، أول جهاز يدخل منه الموظف هيتسجّل جهازه.</div>' : '') + '</div>';
 }
+var DEV_ASK = {
+  devApprove: ['توافق على الجهاز الجديد؟', 'الجهاز الجديد هيشتغل، والقديم هيتقفل. وافق بس لو متأكد إنه موبايل الموظف نفسه.', 'موافقة'],
+  devReject: ['ترفض طلب تغيير الموبايل؟', 'الموبايل القديم هيفضل هو المسجّل، والموظف هيوصله إن الطلب اترفض.', 'رفض'],
+  devReset: ['تفك ربط الجهاز؟', 'الموظف هيقدر يدخل من أول جهاز يفتح منه بعد كده.', 'فك الربط']
+};
 function attDevAct(act, email) {
-  askBox({ icon: 'lock', title: act === 'devApprove' ? 'توافق على الجهاز الجديد؟' : 'تفك ربط الجهاز؟', text: act === 'devApprove' ? 'الجهاز الجديد هيشتغل، والقديم هيتقفل. وافق بس لو متأكد إنه موبايل الموظف نفسه.' : 'الموظف هيقدر يدخل من أول جهاز يفتح منه بعد كده.', ok: act === 'devApprove' ? 'موافقة' : 'فك الربط', cancel: 'رجوع', warn: act === 'devReset' }).then(function (yes) {
+  var t = DEV_ASK[act];
+  askBox({ icon: 'lock', title: t[0], text: t[1], ok: t[2], cancel: 'رجوع', warn: act !== 'devApprove' }).then(function (yes) {
     if (!yes) return; busy();
-    ATT.call(act, { email: email }).then(function (l) { A.admin.devices = l; done(); toast('✔ اتحفظ'); attRR(); }).catch(fail);
+    ATT.call(act, { email: email }).then(function (l) { A.admin.devices = l; if (A.me) A.me.devPending = l.filter(function (d) { return d.pend; }).length; done(); toast('✔ اتحفظ'); attRR(); }).catch(fail);
   });
+}
+/** عدد طلبات تغيير الموبايل المستنية. */
+function attDevPend() { return A.admin && A.admin.devices ? A.admin.devices.filter(function (d) { return d.pend; }).length : A.me && A.me.devPending || 0; }
+/** تبويب «طلبات تغيير الموبايل»: كل الطلبات المستنية في مكان واحد. */
+function attDevReqs() {
+  var l = (A.admin.devices || []).filter(function (d) { return d.pend; }).sort(function (a, b) { return a.pendAt < b.pendAt ? -1 : 1; });
+  var h = hrTabs() + '<div class="card"><h2>طلبات تغيير الموبايل</h2><div class="muted">الموظف اللي غيّر موبايله بيبعت طلب من الموبايل الجديد. وافق بس لو متأكد إنه موبايله هو. الرفض بيسيب الموبايل القديم شغال.</div></div>';
+  if (!l.length) h += '<div class="empty">مفيش طلبات تغيير موبايل مستنية.</div>';
+  l.forEach(function (d) {
+    var q = "'" + jsArg(d.email) + "'";
+    h += '<div class="card"><div class="row"><b class="grow">' + esc(d.name || d.email) + '</b><span class="chip warn">' + esc(d.pendAt) + '</span></div>' + staffLine(d.email) +
+      '<div style="margin-top:6px">الموبايل القديم: <b>' + (d.has ? esc(d.devName || 'جهاز') : '—') + '</b>' + (d.has && d.since ? ' <span class="muted">من ' + esc(d.since) + '</span>' : '') + '</div>' +
+      '<div>الموبايل الجديد: <b>' + esc(d.pendName || 'جهاز') + '</b></div>' +
+      '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attDevAct(\'devApprove\',' + q + ')">✔ موافقة</button><button class="btn ghost grow" onclick="attDevAct(\'devReject\',' + q + ')">✕ رفض</button></div></div>';
+  });
+  $('attBody').innerHTML = h;
+  if (!STAFF.list) staffLoad().then(function () { if (S.view === 'hrdev' && $('attBody')) attDevReqs(); });
 }
 function attEmpList() {
   var all = A.admin.employees, have = {}, h = '';

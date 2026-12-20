@@ -547,7 +547,7 @@ function attHandle(store, email, action, p, now, extra) {
     }
     return devMine.dev === dev ? 'ok' : 'other';
   }
-  var DEV_FREE = ['devStatus', 'devRequest', 'me', 'hireMail', 'admin', 'day', 'report', 'photo', 'leaves', 'leaveDecide', 'leaveAdd', 'saveSite', 'saveEmployee', 'saveSettings', 'siteProjects', 'projectDay', 'devApprove', 'devReset'];
+  var DEV_FREE = ['devStatus', 'devRequest', 'me', 'hireMail', 'admin', 'day', 'report', 'photo', 'leaves', 'leaveDecide', 'leaveAdd', 'saveSite', 'saveEmployee', 'saveSettings', 'siteProjects', 'projectDay', 'devApprove', 'devReset', 'devReject'];
   var devS = devOn && (DEV_FREE.indexOf(action) < 0 || !isAdmin && action !== 'devStatus' && action !== 'devRequest') ? devState() : 'ok';
   if (devS === 'old') throw new Error('DEVICE: حدّث التطبيق (اقفله وافتحه تاني) علشان تكمّل.');
   if (devS === 'shared') { devAlert(devOther, 'حاول يدخل من موبايل مسجّل باسم ' + (devOther.name || devOther.email)); throw new Error('DEVICE: الجهاز ده مسجّل باسم موظف تاني. كل موظف يبصم من موبايله هو بس.'); }
@@ -564,7 +564,7 @@ function attHandle(store, email, action, p, now, extra) {
     var rs = devOn ? devState(isAdmin) : 'ok';
     if (rs !== 'other') return { state: rs };
     attLocked(store, function () { devMine.pend = dev; devMine.pendName = devName; devMine.pendAt = now.date + ' ' + now.time; store.saveDevice(devMine); });
-    attNotify(devBosses(), 'طلب نقل حساب لجهاز جديد — ' + (emp.name || email), (emp.name || email) + ' بيطلب ينقل حسابه لجهاز جديد' + (devName ? ' (' + devName + ')' : '') + '.\nوافق من الحضور ← الموظفين، لو متأكد إنه موبايله.', 'both');
+    attNotify(devBosses(), 'طلب نقل حساب لجهاز جديد — ' + (emp.name || email), (emp.name || email) + ' بيطلب ينقل حسابه لجهاز جديد' + (devName ? ' (' + devName + ')' : '') + '.\nوافق أو ارفض من «إدارة ملفات الموظفين والعمالة» ← «طلبات تغيير الموبايل».', 'both');
     return { state: 'other', pending: true };
   }
   // رسالة ترحيب لموظف جديد على إيميل الشركة بتاعه. البيانات من قاعدة البيانات (مش من التطبيق)، ومن غير أي باسورد.
@@ -579,17 +579,18 @@ function attHandle(store, email, action, p, now, extra) {
     store.notify([hi.email], 'أهلًا بيك في المرمم المصري', ht, 'mail');
     return { sent: true };
   }
-  if (action === 'devApprove' || action === 'devReset') {
+  if (action === 'devApprove' || action === 'devReset' || action === 'devReject') {
     if (!isAdmin && !isSuper) throw new Error('الموارد البشرية أو مجلس الإدارة بس.');
     var dm = String(p.email || '').toLowerCase(), d = (store.devices() || []).filter(function (x) { return x.email === dm; })[0];
     if (!d) throw new Error('الموظف ده مالوش جهاز مسجّل.');
-    if (action === 'devApprove' && !d.pend) throw new Error('مفيش طلب نقل مستني للموظف ده.');
+    if (action !== 'devReset' && !d.pend) throw new Error('مفيش طلب نقل مستني للموظف ده.');
     attLocked(store, function () {
       if (action === 'devApprove') { d.dev = d.pend; d.devName = d.pendName; d.since = now.date + ' ' + now.time; }
-      else d.dev = d.devName = d.since = '';
-      d.pend = d.pendName = d.pendAt = ''; d.by = email; store.saveDevice(d);
+      else if (action === 'devReset') d.dev = d.devName = d.since = '';
+      d.pend = d.pendName = d.pendAt = ''; d.by = email; store.saveDevice(d); // الرفض: الطلب بس بيتشال، والموبايل القديم فاضل
     });
-    attNotify([dm], action === 'devApprove' ? 'تمت الموافقة على جهازك الجديد' : 'الإدارة فكّت ربط جهازك', action === 'devApprove' ? 'حسابك اتنقل للجهاز الجديد، والجهاز القديم اتقفل.' : 'أول جهاز تدخل منه هيتسجّل جهازك.', 'push');
+    var dmsg = { devApprove: ['تمت الموافقة على جهازك الجديد', 'حسابك اتنقل للجهاز الجديد، والجهاز القديم اتقفل.'], devReset: ['الإدارة فكّت ربط جهازك', 'أول جهاز تدخل منه هيتسجّل جهازك.'], devReject: ['طلب تغيير الموبايل اترفض', 'موبايلك القديم لسه هو المسجّل. كلّم الموارد البشرية لو محتاج تغيّره.'] }[action];
+    attNotify([dm], dmsg[0], dmsg[1], 'push');
     return attDevList(store.devices());
   }
   /**
@@ -687,7 +688,8 @@ function attHandle(store, email, action, p, now, extra) {
       today: (emp && (emp.shift === 'night' || emp.shiftPrev === 'night') ? shiftToday() : mine.filter(function (r) { return r.date === now.date; })).map(attPublicRec), shift: attShiftOn(emp, now.date),
       month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,
       leaves: emp ? myLeaves() : [], balance: emp ? attLeaveBalance(emp, leaves(), settings, now.date.slice(0, 4)) : null,
-      pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok'
+      pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok',
+      devPending: (isAdmin || isSuper) && store.devices ? (store.devices() || []).filter(function (x) { return x.pend; }).length : 0
     };
   }
   // مدير قسم أو مدير مشروع (مش موارد بشرية): يشوف ويرد على طلبات موظفينه بس

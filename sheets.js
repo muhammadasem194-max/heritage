@@ -8,7 +8,7 @@ var LETTERHEAD = { address: '', phone: '', email: '', web: 'www.egyrestorer.com'
 
 // ================= التبويبات اللي فوق الشاشات =================
 /** الشاشة دي تبع أنهي خانة في القايمة؟ */
-function navView() { return S.view === 'prep' ? 'teams' : S.view === 'hrsheet' || S.view === 'hrpay' || S.view === 'labor' && S.from === 'hr' ? 'hrday' : S.view === 'workers' ? 'hremps' : S.view; }
+function navView() { return S.view === 'prep' ? 'teams' : S.view === 'hrsheet' || S.view === 'hrpay' || S.view === 'labor' && S.from === 'hr' ? 'hrday' : S.view === 'workers' || S.view === 'hrdev' ? 'hremps' : S.view; }
 function hrTabRow(l) { return '<div class="tabs no-print">' + l.map(function (t) { return '<button class="' + (t[2] ? 'on' : '') + '" onclick="go(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div>'; }
 /** كشفات الحضور: الموظفين (اليوم والشيت الشهري) والعمال. وملفات الموظفين والعمال. */
 function hrTabs() {
@@ -16,7 +16,10 @@ function hrTabs() {
   if (navView() === 'hrday') {
     if (hrAdmin() && canLabor()) h += hrTabRow([['hrday', 'الموظفين', v !== 'labor'], ['labor', 'العمال', v === 'labor']]);
     if (v !== 'labor') h += hrTabRow([['hrday', 'حضور اليوم', v === 'hrday'], ['hrsheet', 'الشيت الشهري', v === 'hrsheet']].concat(payAdmin() ? [['hrpay', 'المرتبات', v === 'hrpay']] : []));
-  } else if (navView() === 'hremps' && hrAdmin() && SB.signedIn() && canTitles()) h += hrTabRow([['hremps', 'الموظفين', v === 'hremps'], ['workers', 'العمال', v === 'workers']]);
+  } else if (navView() === 'hremps' && hrAdmin()) {
+    var dn = attDevPend();
+    h += hrTabRow([['hremps', 'الموظفين', v === 'hremps']].concat(SB.signedIn() && canTitles() ? [['workers', 'العمال', v === 'workers']] : []).concat([['hrdev', 'طلبات تغيير الموبايل' + (dn ? ' (' + dn + ')' : ''), v === 'hrdev']]));
+  }
   return h;
 }
 
