@@ -14,7 +14,7 @@ function postsFetch() {
 function postGet(id) { return PO.data.posts.filter(function (p) { return p.id === id; })[0]; }
 function postDay(d) { return '<span class="nt" dir="ltr">' + d.split('-').reverse().join('/') + '</span>'; }
 function postBody(p) {
-  return (p.holiday_from ? '<div class="post-hol">' + ic('calendar') + '<span><b>إجازة رسمية</b> <span>' + ATT_DOW[attDow(p.holiday_from)] + '</span> ' + postDay(p.holiday_from) +
+  return (p.holiday_from ? '<div class="post-hol">' + ic('calendar') + '<span><b>إجازة رسمية</b>' + (p.holiday_dept_name ? ' <b class="nt">لـ' + esc(p.holiday_dept_name) + ' بس</b>' : '') + ' <span>' + ATT_DOW[attDow(p.holiday_from)] + '</span> ' + postDay(p.holiday_from) +
     (p.holiday_to > p.holiday_from ? ' <span>لحد</span> <span>' + ATT_DOW[attDow(p.holiday_to)] + '</span> ' + postDay(p.holiday_to) : '') + '</span></div>' : '') +
     (p.body ? '<div class="post-tx nt">' + esc(p.body) + '</div>' : '');
 }
@@ -72,12 +72,12 @@ function postWho(id) {
   postKeep(); busy();
   SB.rpc('post_readers', { p_id: id }).then(function (l) { PO.names = { id: id, list: l || [] }; done(); postsDraw(); }).catch(fail);
 }
-function postNew() { PO.form = { id: null, title: '', body: '', important: false, expires: '', hol: false, from: '', to: '', notify: true }; PO.prev = false; renderPosts(); $('po_t').focus(); }
+function postNew() { PO.form = { id: null, title: '', body: '', important: false, expires: '', hol: false, from: '', to: '', dept: '', notify: true }; PO.prev = false; renderPosts(); $('po_t').focus(); }
 function postEdit(id) {
   var p = postGet(id);
   (PO.form && postDirty() ? askBox({ icon: 'edit', title: 'فيه منشور لسه ما اتنشرش', text: 'لو فتحت المنشور ده للتعديل، اللي كتبته هيتمسح.', ok: 'افتح للتعديل', cancel: 'رجوع', warn: true }) : Promise.resolve(true)).then(function (ok) {
     if (!ok) return;
-    PO.form = { id: id, title: p.title, body: p.body, important: p.important, expires: p.expires_on || '', hol: !!p.holiday_from, from: p.holiday_from || '', to: p.holiday_to || '', notify: false };
+    PO.form = { id: id, title: p.title, body: p.body, important: p.important, expires: p.expires_on || '', hol: !!p.holiday_from, from: p.holiday_from || '', to: p.holiday_to || '', dept: p.holiday_dept || '', notify: false };
     PO.form.was = JSON.stringify(PO.form); PO.prev = false; renderPosts(); window.scrollTo(0, 0); $('po_t').focus();
   });
 }
@@ -88,7 +88,8 @@ function postForm() {
     '<label for="po_b">النص</label><textarea id="po_b" rows="5" maxlength="2000">' + esc(f.body) + '</textarea>' +
     '<label class="post-ck"><input type="checkbox" id="po_i"' + (f.important ? ' checked' : '') + '><span>منشور مهم (يظهر الأول وبلون مميز)</span></label>' +
     '<label class="post-ck"><input type="checkbox" id="po_h"' + (f.hol ? ' checked' : '') + ' onchange="$(\'po_hd\').classList.toggle(\'hide\',!this.checked)"><span>ده إعلان إجازة رسمية</span></label>' +
-    '<div id="po_hd" class="' + dis.trim() + '"><div class="post-dates"><div><label for="po_f">من يوم</label><input type="date" id="po_f" value="' + esc(f.from) + '" onchange="if(!$(\'po_to\').value||$(\'po_to\').value<this.value)$(\'po_to\').value=this.value"></div><div><label for="po_to">لحد يوم</label><input type="date" id="po_to" value="' + esc(f.to) + '"></div></div><div class="muted">الأيام دي مش هتتحسب غياب في تقرير الحضور، ولا هتتخصم من رصيد الإجازات.</div></div>' +
+    '<div id="po_hd" class="' + dis.trim() + '"><div class="post-dates"><div><label for="po_f">من يوم</label><input type="date" id="po_f" value="' + esc(f.from) + '" onchange="if(!$(\'po_to\').value||$(\'po_to\').value<this.value)$(\'po_to\').value=this.value"></div><div><label for="po_to">لحد يوم</label><input type="date" id="po_to" value="' + esc(f.to) + '"></div></div><label for="po_d">الإجازة لمين</label><select id="po_d"><option value="">الشركة كلها</option>' + (PO.data.depts || []).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === f.dept ? ' selected' : '') + '>' + esc(x.name) + ' بس</option>'; }).join('') + '</select>' +
+      '<div class="muted">الأيام دي مش هتتحسب غياب في تقرير الحضور، ولا هتتخصم من رصيد الإجازات. لو اخترت إدارة: الإشعار بيوصل لأعضائها بس، والإجازة بتتحسب ليهم بس (الإدارة الهندسية معاها قسم التراث والقسم المعماري).</div></div>' +
     '<label for="po_e">يختفي من الرئيسية بعد يوم (اختياري)</label><input type="date" id="po_e" value="' + esc(f.expires) + '"><div class="muted">لو سبته فاضي، هيفضل ظاهر لكل واحد لحد ما يدوس «قريته». والإجازة الرسمية بتختفي بعد ما تخلص.</div>' +
     (f.id ? '<label class="post-ck"><input type="checkbox" id="po_n"' + (f.notify ? ' checked' : '') + '><span>ابعت إشعار تاني للكل، ويظهر لهم كأنه جديد</span></label>' : '') +
     '<div class="row" style="margin-top:14px"><button class="btn grow" onclick="postReview()">مراجعة قبل النشر</button><button class="btn secondary" onclick="postCancel()">إلغاء</button></div></div>';
@@ -97,7 +98,7 @@ function postForm() {
 function postKeep() {
   var f = PO.form; if (!f || !$('po_t')) return;
   f.title = $('po_t').value.replace(/\s+/g, ' ').trim(); f.body = $('po_b').value.trim(); f.important = $('po_i').checked; f.hol = $('po_h').checked;
-  f.from = $('po_f').value; f.to = $('po_to').value; f.expires = $('po_e').value; if ($('po_n')) f.notify = $('po_n').checked;
+  f.from = $('po_f').value; f.to = $('po_to').value; f.dept = f.hol ? $('po_d').value : ''; f.expires = $('po_e').value; if ($('po_n')) f.notify = $('po_n').checked;
 }
 function postDirty() { postKeep(); var f = PO.form; if (!f) return false; if (!f.id) return !!(f.title || f.body || f.hol); var x = Object.assign({}, f); delete x.was; return JSON.stringify(x) !== f.was; }
 function postCancel() {
@@ -113,16 +114,17 @@ function postReview() {
 }
 function postPreview() {
   var f = PO.form, send = !f.id || f.notify;
-  return '<h3 class="section-head">المنشور هيظهر كده</h3>' + postCard({ title: f.title, body: f.body, important: f.important, holiday_from: f.hol ? f.from : '', holiday_to: f.hol ? f.to : '', author: PROF.full_name, created_at: new Date().toISOString() }) +
-    '<div class="alert ' + (send ? 'warn' : 'ok') + '">' + (send ? '<span>هيوصل لكل الحسابات المفعّلة، وعددهم</span> <b>' + PO.data.audience + '</b>' : 'التعديل هيظهر للكل من غير إشعار جديد.') + '</div>' +
+  return '<h3 class="section-head">المنشور هيظهر كده</h3>' + postCard({ title: f.title, body: f.body, important: f.important, holiday_from: f.hol ? f.from : '', holiday_to: f.hol ? f.to : '', holiday_dept_name: postDeptName(f.dept), author: PROF.full_name, created_at: new Date().toISOString() }) +
+    '<div class="alert ' + (send ? 'warn' : 'ok') + '">' + (send ? (f.dept ? '<span>الإشعار هيوصل لأعضاء</span> <b class="nt">' + esc(postDeptName(f.dept)) + '</b> <span>بس</span>' : '<span>هيوصل لكل الحسابات المفعّلة، وعددهم</span> <b>' + PO.data.audience + '</b>') : 'التعديل هيظهر للكل من غير إشعار جديد.') + '</div>' +
     '<div class="row"><button class="btn grow" onclick="postSend()">' + (f.id ? 'حفظ التعديل' : '📢 نشر للكل') + '</button><button class="btn secondary" onclick="PO.prev=false;renderPosts()">رجوع للتعديل</button></div>';
 }
 function postSend() {
   var f = PO.form, isNew = !f.id; busy(isNew ? 'بنشر…' : 'بحفظ…');
-  SB.rpc('save_post', { p_id: f.id, p_title: f.title, p_body: f.body, p_important: f.important, p_expires: f.expires || null, p_from: f.hol ? f.from : null, p_to: f.hol ? f.to : null, p_notify: isNew || f.notify })
+  SB.rpc('save_post', { p_id: f.id, p_title: f.title, p_body: f.body, p_important: f.important, p_expires: f.expires || null, p_from: f.hol ? f.from : null, p_to: f.hol ? f.to : null, p_notify: isNew || f.notify, p_dept: f.hol && f.dept || null })
     .then(function () { PO.form = null; PO.prev = false; PO.names = null; postsHolidays(); return postsFetch(); })
     .then(function () { done(); toast(isNew ? '✔ المنشور اتنشر' : '✔ التعديل اتحفظ', 3000); if (S.view === 'posts') renderPosts(); }).catch(fail);
 }
+function postDeptName(id) { var x = id && (PO.data.depts || []).filter(function (d) { return d.id === id; })[0]; return x ? x.name : ''; }
 function postDel(id) {
   var p = postGet(id); postKeep();
   askBox({ icon: 'trash', title: 'تحذف المنشور؟', text: p.holiday_from ? 'هيختفي من عند الكل، وأيام الإجازة الرسمية هترجع أيام شغل عادية في تقرير الحضور.' : 'هيختفي من عند الكل.', ok: 'حذف المنشور', cancel: 'رجوع', warn: true }).then(function (ok) {
