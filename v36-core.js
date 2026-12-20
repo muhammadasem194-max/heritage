@@ -255,6 +255,7 @@ function vCan(path) {
   if (k === 'p') return vR.seesP(a[1]) && (!a[2] || vPTabs(a[1]).some(function (x) { return x[0] === a[2]; }));
   if (k === 'boq') return vR.tab(a[1], 'boq') > 0;
   if (k === 'hrhome' || k === 'people' || k === 'docsdue' || k === 'hrreports') return canDept('hr') && vR.hr();
+  if (k === 'hires') return vR.hr();
   if (k === 'projects') return canDept('projects') || vR.fin() || vR.proc();
   if (k === 'sector' || k === 'dep' || k === 'prreports') return canDept('projects');
   if (k === 'pdef') return vR.head();
@@ -513,7 +514,7 @@ function vInput(f, r, path, i) {
   if (f.t === 'photos') return '<div class="thumbs" id="' + id + '">' + (v || []).map(function (p, n) { return '<span class="ph-wrap"><img src="' + esc(p) + '" alt=""><button class="ph-x" type="button" onclick="V.fm.r.' + f.k + '.splice(' + n + ',1);V.fm.dirty=true;vFormDraw()">✕</button></span>'; }).join('') + '</div><label class="btn secondary small" style="margin:0;width:fit-content">' + ic('camera') + '<span>إضافة صور</span><input type="file" accept="image/*" multiple class="hide" onchange="vPhotos(\'' + f.k + '\',this)"></label>';
   if (f.t === 'date' || f.t === 'month') return '<input id="' + id + '" type="' + f.t + '" value="' + esc(v || '') + '" onchange="' + set + '">';
   var num = f.t === 'num' || f.t === 'money' || f.t === 'pct';
-  return '<input id="' + id + '"' + (num ? ' inputmode="decimal" dir="ltr"' : '') + ' maxlength="' + (num ? 14 : 160) + '" value="' + esc(v == null ? '' : v) + '" oninput="' + set + '">';
+  return '<input id="' + id + '"' + (num ? ' inputmode="decimal" dir="ltr"' : f.ltr ? ' inputmode="' + f.ltr + '" dir="ltr"' : '') + ' maxlength="' + (num ? 14 : 160) + '" value="' + esc(v == null ? '' : v) + '" oninput="' + set + '">';
 }
 function vSet(k, v, re, path, i) {
   var r = V.fm.r, f, t = V.T[V.fm.c], o = path ? r[path][i] : r; V.fm.dirty = true;

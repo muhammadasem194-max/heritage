@@ -913,6 +913,12 @@ var AttMock = {
         depts: u.departments.map(function (x) { return x.id; }), deptAdmin: u.departments.filter(function (x) { return x.role === 'admin'; }).map(function (x) { return x.id; }) };
       attEnsureEmployee(store, as, extra, self.now());
       store.staff = function () { return SBMock.db().users; };
+      store.newHire = function (em) { // نفس new_hire_get
+        var sd = SBMock.db(), mu = sd.users.filter(function (x) { return x.email === as; })[0], hrh = mu && mu.status === 'active' && (mu.is_super_admin || mu.departments.some(function (x) { return x.id === 'hr' && x.role === 'admin'; }));
+        if (!hrh) throw new Error('تعيين الموظفين لمدير الموارد البشرية ومجلس الإدارة بس');
+        var h = (sd.hires || []).filter(function (x) { return x.email === em; })[0]; if (!h) throw new Error('التعيين ده مش موجود');
+        return { email: h.email, n: h.full_name, job: h.job, dept: (SBMock.DEPTS.filter(function (x) { return x.id === h.dept; })[0] || {}).name || '', hire: h.hire_date || '', used: !!h.used_at };
+      };
       d.devices = d.devices || [];
       store.devices = function () { return JSON.parse(JSON.stringify(d.devices)); };
       store.saveDevice = function (x) { var i = d.devices.map(function (y) { return y.email; }).indexOf(x.email); if (i >= 0) d.devices[i] = JSON.parse(JSON.stringify(x)); else d.devices.push(JSON.parse(JSON.stringify(x))); };

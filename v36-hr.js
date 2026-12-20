@@ -53,7 +53,7 @@ V.T.hrx = { one: 'بيانات الموظف', many: 'ملفات الموظفين
 
 /** عامل جديد. الموظف بيسجّل بنفسه بإيميل الشركة، وبعد ما يتفعّل الموارد البشرية بتكمّل ملفه. */
 V.T.newp = { one: 'عامل', many: 'إضافة عامل', pre: 'NP', ic: 'helmet', home: VHOME_HR, stay: true, name: function (r) { return r.n; }, page: function () { return false; }, see: function () { return false; }, add: function () { return vR.hr(); },
-  help: 'الموظفين بيسجّلوا بنفسهم بإيميل الشركة، وبعد ما الحساب يتفعّل تكمّل ملفهم من «ملفات الموظفين والعمالة». هنا بتضيف عامل يومية.',
+  help: 'الموظف الجديد بتسجّله من «تعيين موظف جديد». هنا بتضيف عامل يومية.',
   fields: [{ k: 'n', l: 'الاسم', t: 'text', req: true }, { k: 'code', l: 'الكود', t: 'text', hint: 'مثال: W-150' },
     { k: 'job', l: 'المهنة', t: 'sel', req: true, opt: function () { return vTrades(); } }, { k: 'hire', l: 'بداية الشغل', t: 'date', req: true }, { k: 'project', l: 'المشروع', t: 'proj' }, { k: 'pay', l: 'اليومية (جنيه)', t: 'money' }],
   check: function (r) { return r.code && vPeople().some(function (p) { return p.code && p.code.toLowerCase() === r.code.toLowerCase(); }) ? 'الكود ده متسجل لحد تاني.' : ''; },
@@ -61,6 +61,87 @@ V.T.newp = { one: 'عامل', many: 'إضافة عامل', pre: 'NP', ic: 'helme
     return vRpc('v36_new_worker', { p_name: r.n, p_trade: r.job, p_code: r.code || '', p_info: { start: r.hire, ctype: 'تكليف مشروع', end: addDays(r.hire, 364), docs: {}, project: r.project || '', wage: r.pay === '' ? '' : r.pay } })
       .then(function (id) { return { id: id, made: id }; });
   }, told: function (r) { vgo('emp/' + r.made); } };
+
+// ================= تعيين موظف جديد =================
+// الموارد البشرية بتسجّل بيانات الموظف قبل ما ييجي، وتبعتله لينك التطبيق وخطوات عمل الحساب (واتساب وإيميل الشركة) من غير أي باسورد.
+// أول ما يعمل حسابه بنفس الإيميل ويأكّده، الحساب بيتفعّل لوحده بالإدارة والوظيفة (new_hire_apply في phase16_new_hires.sql).
+var VHIRE_ATT = ['مطلوب منه البصمة', 'معفي من البصمة'];
+function vHireJobs(dept) { var l = vAll('job').filter(function (j) { return j.dept === dept; }); return (l.length ? l : vAll('job')).slice().sort(vJobSort).map(vJobOpt); }
+V.T.hire = { one: 'موظف جديد', many: 'تعيين موظف جديد', pre: 'HIRE', ic: 'user', home: VHOME_HR, stay: true, fix: true, name: function (r) { return r.n; },
+  page: function () { return false; }, see: function () { return false; }, add: function () { return vR.hr(); }, edit: function (r) { return vR.hr() && r.state !== 'active'; },
+  help: 'اكتب بيانات الموظف الجديد. بعد الحفظ تقدر تبعتله لينك التطبيق وخطوات عمل الحساب على الواتساب وعلى إيميل الشركة. أول ما يعمل حسابه بنفس الإيميل، الحساب بيتفعّل لوحده بالإدارة والوظيفة دي.',
+  fields: [{ k: 'n', l: 'الاسم', t: 'text', req: true }, { k: 'email', l: 'إيميل الشركة', t: 'text', req: true, ltr: 'email', hint: 'name@egyrestorer.com — لازم يكون معمول الأول من الـ IT' },
+    { k: 'phone', l: 'رقم الموبايل', t: 'text', req: true, ltr: 'tel', hint: 'علشان رسالة الواتساب. مثال: 01012345678' },
+    { k: 'dept', l: 'الإدارة', t: 'sel', req: true, re: true, opt: function () { return vOpenDepts(false); }, on: function (o) { o.job = ''; o.grade = ''; o.spec = ''; } },
+    { k: 'job', l: 'الوظيفة', t: 'sel', req: true, re: true, opt: function (r) { return vHireJobs(r.dept); }, on: function (o) { var j = vJob(o.job); o.grade = j ? j.grade : ''; o.spec = ''; } },
+    { k: 'grade', l: 'الدرجة', t: 'sel', opt: function () { return VGRADES; } }, { k: 'spec', l: 'التخصص', t: 'sel', opt: function (r) { return vJobSpecs(r.job); }, show: function (r) { return vJobSpecs(r.job).length > 0; } },
+    { k: 'hire', l: 'تاريخ استلام العمل', t: 'date', req: true }, { k: 'code', l: 'كود الموظف', t: 'text' },
+    { k: 'att', l: 'البصمة', t: 'sel', req: true, re: true, opt: VHIRE_ATT, def: function () { return VHIRE_ATT[0]; } },
+    { k: 'annual', l: 'رصيد الإجازة السنوي (أيام)', t: 'num', hint: 'سيبه فاضي علشان ياخد الرصيد الافتراضي.', show: function (r) { return r.att !== VHIRE_ATT[1]; } }],
+  check: function (r, old) {
+    if (old && r.email.toLowerCase() !== old.email) return 'الإيميل ما يتغيّرش. امسح التعيين ده واعمل واحد جديد.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) return 'إيميل الشركة مش مظبوط.';
+    if (!/^\+?[0-9]{8,15}$/.test(String(r.phone).replace(/[\s-]/g, ''))) return 'رقم الموبايل مش مظبوط.';
+    return '';
+  },
+  save: function (r) {
+    var em = r.email.toLowerCase(), att = r.att !== VHIRE_ATT[1];
+    return vRpc('new_hire_save', { p: { email: em, full_name: r.n, phone: String(r.phone).replace(/[\s-]/g, ''), dept: r.dept, job: r.job, grade: r.grade || '', spec: r.spec || '', hire_date: r.hire, emp_code: r.code || '', att: att } })
+      .then(function () {
+        V.hires = null;
+        if (!att) return;
+        // شيت الحضور: بيتسجّل من دلوقتي بالرصيد ده (ولو ما اتسجّلش، بيتضاف لوحده أول ما يفتح الحضور)
+        return ATT.call('saveEmployee', { employee: { email: em, name: r.n, role: 'employee', active: true, annual: r.annual === '' || r.annual == null ? '' : r.annual, since: r.hire } })
+          .catch(function (e) { toast('التعيين اتحفظ، بس ما اتضافش لشيت الحضور: ' + e.message, 6000); });
+      }).then(function () { return { id: em, made: em }; });
+  }, told: function (r) { vgo('hires'); vHireLoad().then(function () { vHireSend(r.made); }); } };
+
+function vHireLoad() { return vRpc('new_hire_list').then(function (l) { l.forEach(function (x) { x.att = x.att ? VHIRE_ATT[0] : VHIRE_ATT[1]; }); V.hires = l; }, function (e) { V.hires = []; toast(e.message, 5000); }); }
+function vHireOf(em) { return (V.hires || []).filter(function (x) { return x.email === em; })[0]; }
+var VHIRE_ST = { waiting: 'لسه ما عملش حسابه', unverified: 'عمل حسابه ومستني يأكد الإيميل', pending: 'مستني موافقة', rejected: 'اترفض', active: 'اتفعّل' };
+/** نص الرسالة (الواتساب). نفس رسالة الإيميل في attend-core.js، ومن غير أي باسورد. */
+function vHireMsg(h) {
+  return 'أهلًا ' + h.n + '،\nمرحبًا بيك في المرمم المصري.\n\nالوظيفة: ' + h.job + ' — ' + (DEPT_AR[h.dept] || '') + '\n' + (h.hire ? 'تاريخ استلام العمل: ' + h.hire + '\n' : '') + 'إيميل الشركة بتاعك: ' + h.email + '\n(باسورد الإيميل هتاخده من مسؤول الـ IT، وغيّره أول ما تدخل.)\n\n' +
+    'علشان تدخل تطبيق الشركة:\n1. افتح اللينك ده من موبايلك إنت:\n' + location.origin + location.pathname.replace(/[^/]*$/, '') + '\n2. اختار «حساب جديد»، واكتب إيميل الشركة، واختار باسورد ليك إنت وما تقولوش لحد.\n3. أكّد الإيميل من الرسالة اللي هتوصلك على إيميل الشركة.\n4. حسابك هيتفعّل لوحده بوظيفتك وإدارتك.\n\nمهم: أول موبايل تدخل منه هو اللي هيتسجّل باسمك، والحضور بيتسجّل منه بس.';
+}
+function vHireSend(em) {
+  var h = vHireOf(em); if (!h) return;
+  vModal('إرسال بيانات الدخول لـ ' + esc(h.n), '<div class="muted" style="margin-bottom:8px">الرسالة فيها لينك التطبيق وإيميل الشركة وخطوات عمل الحساب. ما فيهاش أي باسورد.</div><div class="card nt" style="white-space:pre-wrap;font-size:14px">' + esc(vHireMsg(h)) + '</div>',
+    '<button class="btn" onclick="vHireWa(\'' + jsArg(em) + '\')">' + ic('chat') + '<span>واتساب</span></button><button class="btn secondary" onclick="vHireMail(\'' + jsArg(em) + '\')">' + ic('mail') + '<span>إيميل الشركة</span></button>');
+}
+function vHireSent(em) { vRpc('new_hire_sent', { p_email: em }).then(function () { return vHireLoad(); }).then(function () { if (V.p === 'hires') vRR(); }, function () { }); }
+function vHireWa(em) {
+  var h = vHireOf(em); if (!h) return;
+  var ph = String(h.phone).replace(/[^0-9]/g, ''); if (/^0\d{10}$/.test(ph)) ph = '20' + ph.slice(1);
+  window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(vHireMsg(h)), '_blank');
+  vClose(); vHireSent(em);
+}
+function vHireMail(em) {
+  busy('ببعت الإيميل…');
+  ATT.call('hireMail', { email: em }).then(function () { done(); vClose(); toast('✔ الإيميل اتبعت على إيميل الشركة'); vHireSent(em); }).catch(fail);
+}
+function vHireEdit(em) { vDb().hire = V.hires || []; vForm('hire', em); }
+function vHireNew() { vDb().hire = V.hires || []; vForm('hire'); }
+function vHireDel(em) {
+  var h = vHireOf(em); if (!h) return;
+  askBox({ icon: 'trash', title: 'تمسح تعيين ' + h.n + '؟', text: 'لو عمل حسابه بعد كده، هيستنى موافقة عادية زي أي حساب جديد.', ok: 'مسح', cancel: 'رجوع', warn: true }).then(function (yes) {
+    if (!yes) return; busy();
+    vRpc('new_hire_delete', { p_email: em }).then(function () { return vHireLoad(); }).then(function () { done(); toast('✔ اتمسح'); vRR(); }).catch(fail);
+  });
+}
+V.P.hires = function () {
+  if (!vR.hr()) return vDeny(); V.title = 'تعيين موظف جديد'; V.crumb = [['الرئيسية', 'home'], VHOME_HR, ['تعيين موظف جديد']];
+  if (!V.hires) { vHireLoad().then(function () { if (V.p === 'hires') vRR(); }); return '<div class="card"><div class="muted">بيتحمّل…</div></div>'; }
+  var rows = V.hires.map(function (h) {
+    var on = h.state === 'active', b = function (l, js, icn, cls) { return '<button class="btn small ' + (cls || 'ghost') + '" onclick="' + js + '">' + ic(icn) + '<span>' + l + '</span></button>'; }, q = '\'' + jsArg(h.email) + '\'';
+    return { c: ['<b class="nt">' + esc(h.n) + '</b><div class="muted" dir="ltr" style="text-align:right">' + esc(h.email) + '</div>', '<span class="nt">' + esc(h.job) + '</span><div class="muted">' + esc(DEPT_AR[h.dept] || h.dept) + '</div>', vDate(h.hire), '<span dir="ltr">' + esc(h.phone) + '</span>',
+      vB(VHIRE_ST[h.state] || h.state) + (on && h.used ? '<div class="muted">' + vDate(String(h.used).slice(0, 10)) + '</div>' : ''), h.sent ? vDate(String(h.sent).slice(0, 10)) : 'لسه',
+      on ? '' : '<div class="row" style="gap:4px;flex-wrap:wrap">' + b('إرسال', 'vHireSend(' + q + ')', 'chat', 'secondary') + b('تعديل', 'vHireEdit(' + q + ')', 'edit') + b('مسح', 'vHireDel(' + q + ')', 'trash') + '</div>'] };
+  });
+  return vHero('تعيين موظف جديد', 'سجّل بيانات الموظف قبل ما ييجي، وابعتله لينك التطبيق. حسابه بيتفعّل لوحده أول ما يعمله.', vBtn('موظف جديد', 'vHireNew()', 'plus', 'light')) +
+    vSec('التعيينات (' + rows.length + ')', vTable(['الموظف', 'الوظيفة', 'استلام العمل', 'الموبايل', 'الحالة', 'اتبعتله', ''], rows) +
+      '<div class="muted" style="margin-top:8px">إيميل الشركة نفسه بيتعمل من الـ IT، وباسورده بيتسلّم للموظف يدًا بيد. التطبيق ما بيبعتش أي باسورد.</div>');
+};
 
 V.T.asset = { one: 'عهدة', many: 'العهد', pre: 'AST', ic: 'box', home: VHOME_HR, nameL: 'العهدة', name: function (r) { return r.name; }, about: 'الأجهزة والعدد والمعدات المسلّمة للموظفين والعمال.', page: function () { return vR.hr(); },
   see: function (r) { return vR.hr() || r.person === vMe(); }, add: function () { return vR.hr(); }, edit: function () { return vR.hr(); }, del: function () { return vR.hr(); }, cols: ['person', 'cat', 'date', 'value', 'status'], filters: ['cat', 'status'],
@@ -94,8 +175,8 @@ function vDue(l) { return l.filter(function (p) { return vCState(p) !== 'سار�
 V.P.hrhome = function () {
   if (!vHrCheck()) return vDeny(); V.title = DEPT_AR.hr; V.crumb = [['الرئيسية', 'home'], [DEPT_AR.hr]];
   var tk = vTasks().filter(function (x) { return x.c === 'adv' || x.c === 'pays'; }), end = vPeople().filter(function (p) { return p.on && /منتهي|قرب/.test(vCState(p)); }).sort(function (a, b) { return a.x.end < b.x.end ? -1 : 1; });
-  return vHero(DEPT_AR.hr, 'ملفات الموظفين والعمالة، والحضور، والإجازات، والمرتبات', vBtn('إضافة عامل', 'vForm(\'newp\')', 'plus', 'light')) + vKpiHr() + vNavs([
-    ['people', 'users', 'ملفات الموظفين والعمالة', 'ملف كامل لكل فرد'], ['go:hrday', 'clock', 'كشفات الحضور والانصراف', 'اليوم والشيت الشهري'], ['go:leaves', 'calendar', 'الإجازات', 'الطلبات والأرصدة', A.me && A.me.pendingLeaves || 0], ['go:hrpay', 'finance', 'المرتبات', 'تقفيلة الشهر وورقة كل موظف'], ['wages', 'wallet', 'يوميات العمال', 'من كشف العمالة اليومي'], ['pays', 'file', 'اعتماد كشوف المرتبات', 'مراجعة واعتماد وصرف'], ['adv', 'receipt', 'السلف', 'الطلبات والأقساط'], ['docsdue', 'folder', 'العقود والمستندات', 'اللي قرب يخلص والناقص'], ['asset', 'box', 'العهد', 'الأجهزة والعدد المسلّمة'], canLabor() ? ['go:labor', 'helmet', 'العمالة اليومية', 'كشف كل موقع'] : null, canProj() ? ['go:assign', 'users', 'التعيين على المشروعات', 'توزيع الموظفين'] : null, ['go:hrsites', 'site', 'مواقع الشركة', 'المواقع ونطاق البصمة'], canCases() ? ['go:safety', 'vest', 'المخالفات والجزاءات', 'السيفتي والجزاءات'] : null, ['go:hremps', 'edit', 'الحسابات الوظيفية والعمال', 'الوظيفة والكود والتعيين'], ['hrreports', 'chart', 'التقارير', 'قوة العمل والعقود والمرتبات'], ['go:hrset', 'gear', 'إعدادات الحضور', 'المواعيد والإجازات']]) +
+  return vHero(DEPT_AR.hr, 'ملفات الموظفين والعمالة، والحضور، والإجازات، والمرتبات', vBtn('تعيين موظف جديد', 'vgo(\'hires\')', 'user', 'light') + vBtn('إضافة عامل', 'vForm(\'newp\')', 'plus', 'light')) + vKpiHr() + vNavs([
+    ['people', 'users', 'ملفات الموظفين والعمالة', 'ملف كامل لكل فرد'], ['go:hrday', 'clock', 'كشفات الحضور والانصراف', 'اليوم والشيت الشهري'], ['go:leaves', 'calendar', 'الإجازات', 'الطلبات والأرصدة', A.me && A.me.pendingLeaves || 0], ['go:hrpay', 'finance', 'المرتبات', 'تقفيلة الشهر وورقة كل موظف'], ['wages', 'wallet', 'يوميات العمال', 'من كشف العمالة اليومي'], ['pays', 'file', 'اعتماد كشوف المرتبات', 'مراجعة واعتماد وصرف'], ['adv', 'receipt', 'السلف', 'الطلبات والأقساط'], ['docsdue', 'folder', 'العقود والمستندات', 'اللي قرب يخلص والناقص'], ['asset', 'box', 'العهد', 'الأجهزة والعدد المسلّمة'], canLabor() ? ['go:labor', 'helmet', 'العمالة اليومية', 'كشف كل موقع'] : null, canProj() ? ['go:assign', 'users', 'التعيين على المشروعات', 'توزيع الموظفين'] : null, ['go:hrsites', 'site', 'مواقع الشركة', 'المواقع ونطاق البصمة'], canCases() ? ['go:safety', 'vest', 'المخالفات والجزاءات', 'السيفتي والجزاءات'] : null, ['hires', 'user', 'تعيين موظف جديد', 'بيانات الموظف ولينك التطبيق'], ['go:hremps', 'edit', 'الحسابات الوظيفية والعمال', 'الوظيفة والكود والتعيين'], ['hrreports', 'chart', 'التقارير', 'قوة العمل والعقود والمرتبات'], ['go:hrset', 'gear', 'إعدادات الحضور', 'المواعيد والإجازات']]) +
     '<div class="vtwo" style="margin-top:14px">' + vSec('مستني اعتمادك', tk.length ? tk.map(vTaskRow).join('') : '<div class="muted">مفيش سلف أو كشوف مستنياك.</div>') + vSec('عقود محتاجة تجديد', end.length ? end.slice(0, 5).map(function (p) { return '<button class="vtask" onclick="vgo(\'emp/' + p.id + '/contract\')"><span class="vav">' + vIni(p.n) + '</span><span class="grow"><b class="nt">' + esc(p.n) + '</b><small>نهاية العقد ' + vDate(p.x.end) + '</small></span>' + vB(vCState(p)) + '</button>'; }).join('') : '<div class="muted">كل العقود سارية.</div>', vLink('docsdue', 'عرض الكل')) + '</div>';
 };
 

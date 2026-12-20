@@ -539,7 +539,7 @@ function attHandle(store, email, action, p, now, extra) {
     }
     return devMine.dev === dev ? 'ok' : 'other';
   }
-  var DEV_FREE = ['devStatus', 'devRequest', 'me', 'admin', 'day', 'report', 'photo', 'leaves', 'leaveDecide', 'leaveAdd', 'saveSite', 'saveEmployee', 'saveSettings', 'siteProjects', 'projectDay', 'devApprove', 'devReset'];
+  var DEV_FREE = ['devStatus', 'devRequest', 'me', 'hireMail', 'admin', 'day', 'report', 'photo', 'leaves', 'leaveDecide', 'leaveAdd', 'saveSite', 'saveEmployee', 'saveSettings', 'siteProjects', 'projectDay', 'devApprove', 'devReset'];
   var devS = devOn && (DEV_FREE.indexOf(action) < 0 || !isAdmin && action !== 'devStatus' && action !== 'devRequest') ? devState() : 'ok';
   if (devS === 'old') throw new Error('DEVICE: حدّث التطبيق (اقفله وافتحه تاني) علشان تكمّل.');
   if (devS === 'shared') { devAlert(devOther, 'حاول يدخل من موبايل مسجّل باسم ' + (devOther.name || devOther.email)); throw new Error('DEVICE: الجهاز ده مسجّل باسم موظف تاني. كل موظف يبصم من موبايله هو بس.'); }
@@ -558,6 +558,18 @@ function attHandle(store, email, action, p, now, extra) {
     attLocked(store, function () { devMine.pend = dev; devMine.pendName = devName; devMine.pendAt = now.date + ' ' + now.time; store.saveDevice(devMine); });
     attNotify(devBosses(), 'طلب نقل حساب لجهاز جديد — ' + (emp.name || email), (emp.name || email) + ' بيطلب ينقل حسابه لجهاز جديد' + (devName ? ' (' + devName + ')' : '') + '.\nوافق من الحضور ← الموظفين، لو متأكد إنه موبايله.', 'both');
     return { state: 'other', pending: true };
+  }
+  // رسالة ترحيب لموظف جديد على إيميل الشركة بتاعه. البيانات من قاعدة البيانات (مش من التطبيق)، ومن غير أي باسورد.
+  if (action === 'hireMail') {
+    if (!store.newHire) throw new Error('الخدمة دي لحسابات الشركة بس.');
+    var hi = store.newHire(String(p.email || '').trim().toLowerCase());
+    if (!hi || !hi.email) throw new Error('التعيين ده مش موجود');
+    if (hi.used) throw new Error('الموظف ده فعّل حسابه خلاص.');
+    var ht = 'أهلًا ' + hi.n + '،\nمرحبًا بيك في المرمم المصري.\n\n' + 'الوظيفة: ' + hi.job + (hi.dept ? ' — ' + hi.dept : '') + '\n' + (hi.hire ? 'تاريخ استلام العمل: ' + hi.hire + '\n' : '') + 'إيميل الشركة بتاعك: ' + hi.email + '\n(باسورد الإيميل هتاخده من مسؤول الـ IT، وغيّره أول ما تدخل.)\n\n' +
+      'علشان تدخل تطبيق الشركة:\n1. افتح التطبيق من موبايلك إنت (الزرار تحت).\n2. اختار «حساب جديد»، واكتب إيميل الشركة، واختار باسورد ليك إنت وما تقولوش لحد.\n3. أكّد الإيميل من الرسالة اللي هتوصلك على إيميل الشركة.\n4. حسابك هيتفعّل لوحده بوظيفتك وإدارتك.\n\nمهم: أول موبايل تدخل منه هو اللي هيتسجّل باسمك، والحضور بيتسجّل منه بس.';
+    if (!store.notify) throw new Error('الإيميل مش متاح دلوقتي.');
+    store.notify([hi.email], 'أهلًا بيك في المرمم المصري', ht, 'mail');
+    return { sent: true };
   }
   if (action === 'devApprove' || action === 'devReset') {
     if (!isAdmin && !isSuper) throw new Error('الموارد البشرية أو مجلس الإدارة بس.');
