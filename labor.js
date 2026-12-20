@@ -97,6 +97,7 @@ function laborDay() {
     }).catch(fail);
   }
   var d = LB.data, run = d.can_save === undefined ? laborRuns(LB.pid) : d.can_save, open = run && LB.day <= today() && LB.day >= addDays(today(), -7), isToday = LB.day === today();
+  if (open) laborPrefill();
   var h = '<div class="card"><div class="row"><button class="round" aria-label="اليوم اللي قبله" onclick="laborGo(-1)">' + ic(I18N.lang === 'en' ? 'left' : 'right') + '</button><input type="date" class="grow" aria-label="التاريخ" max="' + today() + '" value="' + LB.day + '" onchange="if(this.value&&laborLeave()){LB.day=this.value;LB.data=null}renderLabor()">' +
     '<button class="round" aria-label="اليوم اللي بعده"' + (isToday ? ' disabled style="opacity:.4"' : '') + ' onclick="laborGo(1)">' + ic(I18N.lang === 'en' ? 'right' : 'left') + '</button></div>' +
     (d.saved ? '<div class="alert ok">✔ <span>اتسجّلت</span> · <span class="nt">' + esc(d.by || '') + '</span> · <span dir="ltr">' + new Date(d.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) + '</span></div>' : '<div class="alert warn">' + (isToday ? 'عمالة النهارده لسه ما اتسجّلتش.' : 'اليوم ده ما اتسجّلتش عمالته.') + '</div>') + '</div>' + laborLeadHtml(d);
@@ -108,7 +109,7 @@ function laborDay() {
     var known = laborKnownLeft();
     if (known.length) h += '<div class="muted" style="margin-top:12px">اشتغلوا في المشروع قبل كده. دوس على اللي حضر:</div><div style="margin:4px 0 8px">' + known.map(function (w, i) { return '<button class="chip tog nt" onclick="laborAddKnown(' + i + ')">+ ' + esc(w.n) + (w.j ? ' <small class="muted">' + esc(w.j) + '</small>' : '') + '</button>'; }).join('') + '</div>' +
       '<button class="btn ghost small" onclick="laborAddAll()">ضيف الكل</button>';
-    h += '</div><div class="card"><h2>الموجودين في الموقع (' + LB.list.length + ')</h2>' + laborTotals() +
+    h += '</div><div class="card"><h2>الموجودين في الموقع (' + LB.list.length + ')</h2>' + (LB.pre && LB.preFor === LB.pid + '|' + LB.day && !d.saved ? '<div class="alert warn"><span>جهّزنا عمال المشروع المتعيّنين عليه (' + LB.pre + '). شيل الغايب بعلامة ✕، وبعدين دوس حفظ علشان تأكد الحضور.</span></div>' : '') + laborTotals() +
       (LB.list.map(function (w, i) {
         return '<div class="lb-w"><span class="muted">' + (i + 1) + '</span><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + workerSub(w) + '</div><button class="lb-x" aria-label="حذف" onclick="LB.list.splice(' + i + ',1);LB.dirty=true;laborRR()">✕</button>' +
           '<div class="lb-sh">' + [['d', 'يوم كامل'], ['h', 'نص يوم'], ['s', 'سهرة']].map(function (k) { return '<button class="' + (w[k[0]] ? 'on' : '') + '" aria-pressed="' + w[k[0]] + '" onclick="laborShift(' + i + ',\'' + k[0] + '\')">' + (w[k[0]] ? '✓ ' : '') + '<span>' + k[1] + '</span></button>'; }).join('') + '</div></div>';
@@ -155,7 +156,17 @@ function laborWorkersLoad() {
   var lb = LB; if (lb.workers || lb.wLoad || lb.wErr) return;
   lb.wLoad = true;
   SB.rpc('company_workers_list').then(function (l) { lb.workers = (l || []).filter(function (w) { return w.active !== false; }); }, function (e) { lb.wErr = e.message; })
-    .then(function () { lb.wLoad = false; if (LB === lb && S.view === 'labor') laborPickDraw(); });
+    .then(function () { lb.wLoad = false; if (LB === lb && S.view === 'labor') { if (laborPrefill()) laborRR(); else laborPickDraw(); } });
+}
+/** يوم لسه ما اتسجّلش وقايمته فاضية: نجهّز العمال المتعيّنين على المشروع من ملفاتهم، ومدير المشروع (أو اللي ينوب عنه) يشيل الغايب ويحفظ. */
+function laborPrefill() {
+  var k = LB.pid + '|' + LB.day;
+  if (!LB.workers || !LB.data || LB.data.saved || LB.list.length || LB.preFor === k) return false;
+  LB.preFor = k;
+  var l = LB.workers.filter(function (w) { return w.p && w.p === LB.pid; });
+  l.forEach(function (w) { laborPut(w.n, w.j, w.c); });
+  LB.pre = l.length; // مش dirty: مفيش حاجة اتغيّرت بإيده لسه، ومهمة «سجّل العمالة» بتفضل لحد ما يحفظ
+  return l.length > 0;
 }
 function laborPickHtml() {
   return '<button class="lb-dd" aria-expanded="' + LB.pickOpen + '" onclick="LB.pickOpen=!LB.pickOpen;laborRR()"><span class="grow">اختار العمال</span><span aria-hidden="true">' + (LB.pickOpen ? '▴' : '▾') + '</span></button>' +
