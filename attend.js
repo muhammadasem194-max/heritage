@@ -154,6 +154,7 @@ function attMe() {
   var m = me.month;
   if (m) {
     h += '<div class="card"><h3>الشهر ده</h3><div class="rep-stats"><div><b>' + m.present + '</b>يوم حضور</div><div><b>' + m.absent + '</b>غياب</div><div><b>' + m.lateDays + '</b>أيام تأخير</div><div><b>' + minsAr(m.mins).replace(' و ', '<br>') + '</b>ساعات</div></div>' +
+      (A.me.now.date >= ATT_RULES_FROM ? '<div class="muted" style="margin-top:6px">فترة السماح: استخدمت <b>' + (m.graceUsed || 0) + '</b> من ' + ATT_GRACE_MAX + ' مرات الشهر ده' + (m.viol ? ' · <span style="color:var(--err)">مخالفات التأخير: <b>' + m.viol + '</b> (' + LATE_STEPS[Math.min(4, m.viol)] + ')</span>' : '') + '</div>' : '') +
       '<div class="table-wrap"><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th></th></tr>' +
       m.days.slice().reverse().map(function (d) {
         return '<tr><td>' + fmtDayAr(d.date) + '</td><td>' + (d.firstIn || '—') + '</td><td>' + (d.lastOut || (d.open ? '…' : '—')) + '</td><td>' + minsAr(d.mins) + '</td><td>' +
@@ -321,7 +322,7 @@ function attReportHtml(r) {
   h += '<div class="rep-stats"><div><b>' + es.length + '</b>موظف</div><div><b>' + tot.present + '</b>يوم حضور</div><div><b>' + tot.absent + '</b>يوم غياب</div><div><b>' + tot.lateDays + '</b>يوم تأخير</div></div>';
   h += '<h2>الملخص</h2><div class="table-wrap" style="max-height:none"><table><tr><th>الموظف</th><th>أيام العمل</th><th>حضر</th><th>غاب</th><th>أيام تأخير</th><th>إجمالي التأخير</th><th>انصراف بدري</th><th>الساعات</th><th>ما سجّلش انصراف</th><th>اشتغل في إجازة</th><th>إجازات</th></tr>' +
     es.map(function (e) {
-      return '<tr><td><b>' + esc(e.name) + '</b></td><td>' + e.workDays + '</td><td>' + e.present + '</td><td' + (e.absent ? ' style="color:var(--err)"' : '') + '>' + e.absent + '</td><td>' + e.lateDays + '</td><td>' + minsAr(e.lateMins) +
+      return '<tr><td><b>' + esc(e.name) + '</b></td><td>' + e.workDays + '</td><td>' + e.present + '</td><td' + (e.absent ? ' style="color:var(--err)"' : '') + '>' + e.absent + '</td><td>' + e.lateDays + (e.viol ? ' <span class="chip stage-during">' + e.viol + ' مخالفة</span>' : '') + '</td><td>' + minsAr(e.lateMins) +
         '</td><td>' + minsAr(e.earlyMins) + '</td><td>' + minsAr(e.mins) + '</td><td>' + (e.missingOut || '—') + '</td><td>' + (e.extraDays || '—') + '</td><td>' + attLeaveSum(e) + '</td></tr>';
     }).join('') + '</table></div>';
   if (A.repDetail) {
@@ -380,14 +381,15 @@ function attSites() {
       '<div class="muted">سيبهم فاضيين علشان الموقع ياخد مواعيد الشركة (' + esc(ad.settings.start) + ' لـ ' + esc(ad.settings.end) + '). الموظف بيتحاسب على مواعيد الموقع اللي سجّل فيه أول حضور في اليوم. أفراد الأمن بيفضلوا على شيفتاتهم.</div>' +
       (s.id ? '<label style="margin-top:8px;display:block">لو غيّرت المواعيد: تبدأ من يوم</label><input id="as_hf" type="date" value="' + esc(s.from || '') + '"><div class="muted">الأيام اللي قبل التاريخ ده بتفضل على المواعيد القديمة. فاضي = من النهارده.' + (s.from ? ' آخر تغيير من ' + esc(s.from) + '، وقبله ' + (s.prevStart ? esc(s.prevStart) + ' لـ ' + esc(s.prevEnd) : 'مواعيد الشركة') + '.' : '') + '</div>' : '') +
       '<label class="row" style="margin-top:8px"><input id="as_act" type="checkbox" style="width:auto" ' + (s.active !== false ? 'checked' : '') + '> الموقع شغال</label>' +
-      '<label style="margin-top:8px;display:block">مشروع التوثيق المربوط بالموقع</label><select id="as_proj" disabled><option value="">بيتحمّل…</option></select>' +
-      '<div class="muted">كل موقع هنا بيبقى مشروع لوحده في التطبيق. غيّر الربط بس لو الموقع ليه توثيق قديم متسجل باسم مختلف.</div>' +
+      '<label class="row" style="margin-top:8px"><input id="as_hq" type="checkbox" style="width:auto" ' + (s.hq ? 'checked' : '') + ' onchange="$(\'as_projBox\').classList.toggle(\'hide\',this.checked)"> ده مقر الشركة (مكان بصمة بس، مش موقع مشروع)</label>' +
+      '<div id="as_projBox"' + (s.hq ? ' class="hide"' : '') + '><label style="margin-top:8px;display:block">مشروع التوثيق المربوط بالموقع</label><select id="as_proj" disabled><option value="">بيتحمّل…</option></select>' +
+      '<div class="muted">كل موقع هنا بيبقى مشروع لوحده في التطبيق. غيّر الربط بس لو الموقع ليه توثيق قديم متسجل باسم مختلف.</div></div>' +
       '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveSite()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
   } else h += '<button class="btn block big" onclick="A.edit={kind:\'site\',v:{}};attRR()">+ موقع جديد</button>';
   if (!ad.sites.length) h += '<div class="empty">لسه مفيش مواقع.</div>';
   ad.sites.forEach(function (s, i) {
     h += '<div class="list-item" onclick="A.edit={kind:\'site\',v:Object.assign({},A.admin.sites[' + i + '])};attRR();window.scrollTo(0,0)"><div class="grow"><b>' + esc(s.name) + '</b><div class="muted" dir="ltr" style="text-align:right">' +
-      (+s.lat).toFixed(5) + ', ' + (+s.lng).toFixed(5) + '</div></div>' + (s.start ? '<span class="chip">' + esc(s.start) + ' – ' + esc(s.end) + '</span>' : '') + '<span class="chip">' + s.radius + ' م</span>' + (s.active === false ? '<span class="chip stage-during">موقوف</span>' : '') +
+      (+s.lat).toFixed(5) + ', ' + (+s.lng).toFixed(5) + '</div></div>' + (s.hq ? '<span class="chip code">مقر الشركة</span>' : '') + (s.start ? '<span class="chip">' + esc(s.start) + ' – ' + esc(s.end) + '</span>' : '') + '<span class="chip">' + s.radius + ' م</span>' + (s.active === false ? '<span class="chip stage-during">موقوف</span>' : '') +
       '<a class="btn ghost small" target="_blank" onclick="event.stopPropagation()" href="https://www.google.com/maps?q=' + s.lat + ',' + s.lng + '">خريطة</a></div>';
   });
   $('attBody').innerHTML = h;
@@ -419,8 +421,8 @@ function attSiteHere() {
 function attSaveSite() {
   var ll = attParseLL($('as_ll').value);
   if (!ll) return alert('مش قادر أقرا الإحداثيات. اكتبها كده: 31.2001, 29.9187');
-  var s = Object.assign({}, A.edit.v, { name: $('as_name').value, lat: ll.lat, lng: ll.lng, radius: +$('as_r').value, active: $('as_act').checked, start: $('as_t1').value, end: $('as_t2').value, hoursFrom: $('as_hf') ? $('as_hf').value : '' });
-  if (!$('as_proj').disabled) s.project = $('as_proj').value;
+  var s = Object.assign({}, A.edit.v, { name: $('as_name').value, lat: ll.lat, lng: ll.lng, radius: +$('as_r').value, active: $('as_act').checked, start: $('as_t1').value, end: $('as_t2').value, hoursFrom: $('as_hf') ? $('as_hf').value : '', hq: $('as_hq').checked });
+  if (!s.hq && !$('as_proj').disabled) s.project = $('as_proj').value;
   busy('بحفظ الموقع…');
   ATT.call('saveSite', { site: s }).then(function (sites) { A.admin.sites = sites; S.projectsLoaded = false; A.edit = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
 }
@@ -616,7 +618,7 @@ function lvFormHtml(forAdmin) {
   return '<div class="card"><h3>' + (forAdmin ? 'تسجيل إجازة لموظف' : 'طلب إجازة') + '</h3>' +
     (forAdmin ? '<label>الموظف</label><select id="lv_emp">' + LV.data.balances.map(function (b) { return '<option value="' + esc(b.email) + '">' + esc(b.name) + '</option>'; }).join('') + '</select>' : '') +
     '<label>نوع الإجازة</label><select id="lv_type"' + (forAdmin ? '' : ' onchange="lvType()"') + '>' + lvTypeOptions('annual') + '</select><div id="lv_rule" class="muted" style="margin-top:4px"></div>' +
-    '<div class="row"><div class="grow"><label>من</label><input id="lv_from" type="date" value="' + day + '" onchange="LV.auto=false;if($(\'lv_to\').value<this.value)$(\'lv_to\').value=this.value;lvCount()"></div>' +
+    '<div class="row"><div class="grow"><label>من</label><input id="lv_from" type="date" value="' + day + '" onchange="LV.auto=false;if($(\'lv_to\').value<this.value||$(\'lv_type\').value===\'excuse\')$(\'lv_to\').value=this.value;lvCount()"></div>' +
     '<div class="grow"><label>لحد</label><input id="lv_to" type="date" value="' + day + '" onchange="lvCount()"></div></div>' +
     '<div id="lv_count" class="muted" style="margin-top:4px"></div>' +
     (forAdmin ? '' : '<div id="lv_rep" class="hide"><label>التقرير الطبي (مطلوب)</label><label class="btn ghost block" style="margin:0">⬆ <span>اختار صورة أو PDF</span><input type="file" accept="image/*,application/pdf" class="hide" onchange="lvPick(this)"></label>' +
@@ -635,10 +637,14 @@ function lvType() {
   var t = $('lv_type').value, f = $('lv_from'), to = $('lv_to'), today = A.me.now.date, first = attAnnualFirst(today, A.me.settings);
   if (t === 'annual' && f.value < first) { f.value = first; LV.auto = true; if (to.value < first) to.value = first; }
   else if (t !== 'annual' && LV.auto) { f.value = to.value = today; }
+  if (t === 'excuse') { to.value = f.value > today ? (f.value = today) : f.value; }
   f.min = t === 'annual' ? attDateAdd(today, ANNUAL_AHEAD) : attDateAdd(today, -30);
+  f.max = to.max = t === 'excuse' ? today : '';
+  to.disabled = t === 'excuse';
   $('lv_rep').classList.toggle('hide', t !== 'sick');
   $('lv_rule').textContent = t === 'annual' ? 'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح: ' + fmtDayAr(first)
-    : t === 'sick' ? 'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.' : '';
+    : t === 'sick' ? 'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.'
+    : t === 'excuse' ? 'لو اتأخرت لظرف طارئ: اختار اليوم واكتب السبب. لو اتوافق عليه، التأخير ده ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك.' : '';
   lvCount();
 }
 function lvPick(input) {
@@ -863,7 +869,7 @@ var AttMock = {
         });
         return o;
       };
-      store.notify = function (to, subject, text) { d.mails = (d.mails || []).concat([{ to: to, subject: subject, text: text }]).slice(-30);
+      store.notify = function (to, subject, text, how) { d.mails = (d.mails || []).concat([{ to: to, subject: subject, text: text, how: how || 'both' }]).slice(-30);
         var sd = SBMock.db(); sd.notes = sd.notes || [];
         sd.users.forEach(function (x) { if (to.indexOf(x.email) >= 0) sd.notes.unshift({ id: 'n' + Math.random().toString(36).slice(2), user: x.id, title: subject, body: text, view: 'leaves', created_at: new Date().toISOString(), read_at: null }); });
         SBMock.put(sd); console.log('📧 ' + to.join(',') + ' — ' + subject); };
