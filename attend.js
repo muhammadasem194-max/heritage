@@ -7,14 +7,16 @@
 var ATT = {
   call: function (action, p, again, busyN) {
     p = p || {};
-    if (MOCK) return new Promise(function (res) { setTimeout(res, 150); }).then(function () { return AttMock.handle(action, p); });
+    if (MOCK) return new Promise(function (res) { setTimeout(res, 150); }).then(function () { // ?dev=… في التجريبي = جهاز تاني
+      return AttMock.handle(action, Object.assign({}, p, { via: SB.session() ? 'sb' : '', dev: new URLSearchParams(location.search).get('dev') || attDevId(), devName: attDevName() }));
+    }).catch(function (e) { if (/^DEVICE/.test(e.message)) { devGate(true); throw new Error(e.message.replace(/^DEVICE:?\s*/, '')); } throw e; });
     var url = (window.HERITAGE_CONFIG || {}).attendanceUrl;
     if (!url) return Promise.reject(new Error('نظام الحضور لسه ما اتربطش بالسيرفر.'));
     // الدخول بإيميل الشركة (Supabase) له الأولوية، وإلا حساب جوجل
     var getTok = SB.signedIn() ? SB.fresh().then(function (t) { return { token: t, via: 'sb' }; })
       : Auth.token() ? Promise.resolve({ token: Auth.token(), via: 'google' }) : Promise.reject(new Error('AUTH: انتهت جلسة الدخول — سجّل دخول تاني'));
     return getTok.then(function (t) {
-      var body = JSON.stringify(Object.assign({}, p, { action: action, token: t.token, via: t.via }));
+      var body = JSON.stringify(Object.assign({}, p, { action: action, token: t.token, via: t.via, dev: attDevId(), devName: attDevName() }));
       return fetch(url, { method: 'POST', body: body, redirect: 'follow' })
         .then(function (r) { return r.text(); }, function () { throw new Error('مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.'); });
     }).then(function (t) {
@@ -31,11 +33,50 @@ var ATT = {
           if (action === 'punch') busy('السيرفر عليه زحمة. بعيد المحاولة لوحدي، ما تقفلش التطبيق…');
           return new Promise(function (res) { setTimeout(res, 2000 + Math.random() * 4000); }).then(function () { return ATT.call(action, p, again, busyN + 1); });
         }
+        if (!j.ok && j.code === 'DEVICE') { devGate(true); throw new Error(j.error); }
         if (!j.ok) throw new Error((j.code === 'AUTH' ? 'AUTH: ' : '') + j.error);
         return j.data;
       });
   }
 };
+
+// ================= جهاز واحد لكل حساب =================
+/** رقم الجهاز ده: بيتعمل مرة واحدة ويفضل على الجهاز (تسجيل الخروج ما بيمسحوش). */
+function attDevId() {
+  var k = 'hc_dev', v = ''; try { v = localStorage.getItem(k) || ''; } catch (e) { }
+  if (!/^d[a-z0-9]{24}$/.test(v)) {
+    var a = new Uint8Array(24); (window.crypto || window.msCrypto).getRandomValues(a);
+    v = 'd' + Array.prototype.map.call(a, function (b) { return (b % 36).toString(36); }).join('');
+    try { localStorage.setItem(k, v); } catch (e) { }
+  }
+  return v;
+}
+/** اسم الجهاز للإدارة (iPhone / Android وموديله / كمبيوتر). */
+function attDevName() {
+  var u = navigator.userAgent || '', m = /Android[^;]*;\s*([^;)]+?)(?:\sBuild|\))/.exec(u);
+  return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : m ? 'Android ' + m[1].trim() : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'كمبيوتر Windows' : /Mac/.test(u) ? 'كمبيوتر Mac' : 'جهاز';
+}
+var DEVG = { who: '', st: null };
+/** بيتأكد إن الحساب ده متسجّل على الجهاز ده. لو لأ، التطبيق كله بيتقفل (إلا أعضاء مجلس الإدارة، والإدارة بتتقفل عليها البصمة بس). */
+function devGate(again) {
+  if (!SB.signedIn() || isSuper()) return devLockOff();
+  var who = (SB.session() || {}).access || '';
+  if (DEVG.who === who && !again) return;
+  DEVG.who = who;
+  ATT.call('devStatus').then(function (r) { DEVG.st = r; if (r.state === 'ok' || r.admin) devLockOff(); else devLockShow(r); }).catch(function () { });
+}
+function devLockOff() { var el = document.getElementById('devLock'); if (el) el.remove(); }
+function devLockShow(r) {
+  var el = document.getElementById('devLock');
+  if (!el) { el = document.createElement('div'); el.id = 'devLock'; el.setAttribute('role', 'alertdialog'); el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:var(--bg,#faf7f2);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto'; document.body.appendChild(el); }
+  var msg = r.state === 'shared' ? 'الجهاز ده مسجّل باسم موظف تاني. كل موظف يدخل ويبصم من موبايله هو بس.'
+    : r.state === 'old' ? 'التطبيق محتاج يتحدّث. اقفله وافتحه تاني.'
+    : 'حسابك مربوط بجهاز تاني. ما ينفعش تدخل من الجهاز ده إلا بموافقة الموارد البشرية أو مجلس الإدارة.';
+  el.innerHTML = '<div class="card" style="max-width:420px;width:100%;text-align:center"><div style="font-size:40px">🔒</div><h2>الجهاز ده مش مسموح</h2><p>' + msg + '</p>' +
+    (r.state === 'other' ? (r.pending ? '<div class="alert ok">طلبك اتبعت للموارد البشرية ومجلس الإدارة، ومستني الموافقة.</div>' : '<div class="muted" style="margin-bottom:10px">لو غيّرت موبايلك أو مسحت التطبيق، اطلب نقل حسابك للجهاز ده.</div><button class="btn block" onclick="devAsk()">اطلب نقل حسابي للجهاز ده</button>') : '') +
+    '<div class="row" style="margin-top:10px"><button class="btn ghost grow" onclick="devGate(true)">تحديث</button><button class="btn secondary grow" onclick="devLockOff();signOutNow()">تسجيل خروج</button></div></div>';
+}
+function devAsk() { busy('ببعت الطلب…'); ATT.call('devRequest').then(function (r) { done(); DEVG.st = r; devLockShow(r); }).catch(fail); }
 
 /** مكان الموبايل بأحسن دقة في خلال ~12 ثانية. */
 function attGetPos() {
@@ -125,6 +166,10 @@ function attMe() {
   }
   if (!me.employee) {
     h += '<div class="alert warn">إيميلك مش متسجل كموظف في نظام الحضور. ابعت الإيميل ده للإدارة علشان تضيفك.' + (me.role === 'admin' ? '<br>(إنت مدير: لو عايز تسجّل حضورك إنت كمان، ضيف نفسك من «إدارة ملفات الموظفين والعمالة».)' : '') + '</div></div>';
+    $('attBody').innerHTML = h; return;
+  }
+  if (me.devState && me.devState !== 'ok') {
+    h += '<div class="alert warn">' + (me.devState === 'shared' ? 'الجهاز ده مسجّل باسم موظف تاني، فما ينفعش تبصم منه.' : 'البصمة من جهازك المسجّل بس. شاشات الإدارة شغالة عادي من هنا.') + '</div></div>';
     $('attBody').innerHTML = h; return;
   }
   h += '<div class="att-status ' + (isIn ? 'in' : '') + '">' + (isIn
@@ -435,7 +480,7 @@ function attEmps() {
     h += '<div class="card"><div class="row"><h3 class="grow nt" style="margin:0">' + esc(A.edit.v.name) + '</h3><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>';
   } else if (A.edit && A.edit.kind === 'emp') {
     var e = A.edit.v;
-    if (A.edit.existing) h += '<div class="card"><div class="row"><div class="grow"><h2 class="nt" style="margin:0">' + esc(e.name) + '</h2><div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div></div><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>';
+    if (A.edit.existing) h += '<div class="card"><div class="row"><div class="grow"><h2 class="nt" style="margin:0">' + esc(e.name) + '</h2><div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div></div><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>' + attDevCard(e.email);
     h += '<div class="card"><h3>' + (A.edit.existing ? 'بيانات الحضور والإجازات' : 'موظف جديد') + '</h3>' +
       '<label>الاسم</label><input id="ae_name" value="' + esc(e.name || '') + '">' +
       '<label style="margin-top:8px;display:block">الإيميل</label><input id="ae_email" type="email" dir="ltr" value="' + esc(e.email || '') + '" ' + (A.edit.existing ? 'disabled' : '') + ' placeholder="name@egyrestorer.com">' +
@@ -471,6 +516,22 @@ function attPnl() {
   el.innerHTML = '<div class="muted">بيتحمّل…</div>';
   Promise.all([isSuper() ? SB.rpc('admin_users') : null, pnlLoad()]).then(function (r) { if (r[0]) ACC.users = r[0]; if ($('empPnl') && A.edit === e) $('empPnl').innerHTML = pnlHtml(e.v.email); }).catch(fail);
 }
+function attDevOf(email) { return (A.admin && A.admin.devices || []).filter(function (d) { return d.email === email; })[0] || null; }
+function attDevChip(email) { var d = attDevOf(email); return !d ? '' : d.pend ? '<span class="chip warn">طلب جهاز جديد</span>' : d.has ? '<span class="chip">📱 ' + esc(d.devName || 'جهاز') + '</span>' : ''; }
+/** كارت الجهاز جوه ملف الموظف. */
+function attDevCard(email) {
+  var d = attDevOf(email), q = "'" + jsArg(email) + "'";
+  if (!d || !d.has && !d.pend) return '<div class="card"><h3>الجهاز</h3><div class="muted">لسه مالوش جهاز مسجّل. أول جهاز يدخل منه هيتسجّل جهازه.</div></div>';
+  return '<div class="card"><h3>الجهاز</h3>' + (d.has ? '<div>📱 <b>' + esc(d.devName || 'جهاز') + '</b> <span class="muted">مسجّل من ' + esc(d.since) + '</span></div>' : '<div class="muted">الربط اتفك. أول جهاز يدخل منه هيتسجّل.</div>') +
+    (d.pend ? '<div class="alert warn" style="margin-top:8px">بيطلب ينقل حسابه لجهاز جديد: <b>' + esc(d.pendName || 'جهاز') + '</b> (' + esc(d.pendAt) + ')</div><button class="btn block" onclick="attDevAct(\'devApprove\',' + q + ')">موافقة على الجهاز الجديد</button>' : '') +
+    (d.has ? '<button class="btn secondary block" style="margin-top:8px" onclick="attDevAct(\'devReset\',' + q + ')">فك ربط الجهاز</button><div class="muted">بعد فك الربط، أول جهاز يدخل منه الموظف هيتسجّل جهازه.</div>' : '') + '</div>';
+}
+function attDevAct(act, email) {
+  askBox({ icon: 'lock', title: act === 'devApprove' ? 'توافق على الجهاز الجديد؟' : 'تفك ربط الجهاز؟', text: act === 'devApprove' ? 'الجهاز الجديد هيشتغل، والقديم هيتقفل. وافق بس لو متأكد إنه موبايل الموظف نفسه.' : 'الموظف هيقدر يدخل من أول جهاز يفتح منه بعد كده.', ok: act === 'devApprove' ? 'موافقة' : 'فك الربط', cancel: 'رجوع', warn: act === 'devReset' }).then(function (yes) {
+    if (!yes) return; busy();
+    ATT.call(act, { email: email }).then(function (l) { A.admin.devices = l; done(); toast('✔ اتحفظ'); attRR(); }).catch(fail);
+  });
+}
 function attEmpList() {
   var all = A.admin.employees, have = {}, h = '';
   all.forEach(function (e) { have[e.email] = 1; });
@@ -480,7 +541,7 @@ function attEmpList() {
   l.forEach(function (e) {
     h += '<div class="list-item" onclick="attEditEmp(\'' + jsArg(e.email) + '\')"' + (e.active === false ? ' style="opacity:.55"' : '') + '><div class="grow"><b>' + esc(e.name) + '</b>' +
       '<div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div>' + staffLine(e.email) + '</div>' +
-      (e.hours ? '<span class="chip">' + e.hours + ' ساعات</span>' : '') + (SHIFTS[e.shift] ? '<span class="chip">شيفت ' + SHIFTS[e.shift].name + (e.shiftFrom && e.shiftFrom > A.me.now.date ? ' من ' + esc(e.shiftFrom) : '') + '</span>' : '') + (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + '</div>';
+      (e.hours ? '<span class="chip">' + e.hours + ' ساعات</span>' : '') + (SHIFTS[e.shift] ? '<span class="chip">شيفت ' + SHIFTS[e.shift].name + (e.shiftFrom && e.shiftFrom > A.me.now.date ? ' من ' + esc(e.shiftFrom) : '') + '</span>' : '') + (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + attDevChip(e.email) + '</div>';
   });
   // حسابات موجودة بس مش في قايمة الحضور، وليه
   var out = (STAFF.list || []).filter(function (u) { return !have[String(u.email).toLowerCase()] && fltHit(A.empF, u.email, u.full_name); });
@@ -852,6 +913,9 @@ var AttMock = {
         depts: u.departments.map(function (x) { return x.id; }), deptAdmin: u.departments.filter(function (x) { return x.role === 'admin'; }).map(function (x) { return x.id; }) };
       attEnsureEmployee(store, as, extra, self.now());
       store.staff = function () { return SBMock.db().users; };
+      d.devices = d.devices || [];
+      store.devices = function () { return JSON.parse(JSON.stringify(d.devices)); };
+      store.saveDevice = function (x) { var i = d.devices.map(function (y) { return y.email; }).indexOf(x.email); if (i >= 0) d.devices[i] = JSON.parse(JSON.stringify(x)); else d.devices.push(JSON.parse(JSON.stringify(x))); };
       store.projects = function () {
         var fs = Object.keys(DriveMock.db.files).map(function (k) { return DriveMock.db.files[k]; }).filter(function (f) { return !f.trashed; });
         var root = fs.filter(function (f) { return f.appProperties && f.appProperties.hcRoot; })[0];

@@ -473,6 +473,8 @@ function attEnsureEmployee(store, email, extra, now) {
   });
 }
 
+/** الأجهزة زي ما بتروح للإدارة: من غير أرقام الأجهزة نفسها. */
+function attDevList(l) { return (l || []).map(function (d) { return { email: d.email, name: d.name, devName: d.devName || '', since: d.since || '', has: !!d.dev, pend: !!d.pend, pendName: d.pendName || '', pendAt: d.pendAt || '' }; }); }
 function attHandle(store, email, action, p, now, extra) {
   email = String(email || '').toLowerCase();
   extra = extra || {};
@@ -504,11 +506,71 @@ function attHandle(store, email, action, p, now, extra) {
     var notMe = function (x) { return x.email !== email; }, hr = ap.hr.filter(notMe);
     return hr.length ? hr : ap.super.filter(notMe);
   }
-  function attNotify(list, subject, text) {
+  function attNotify(list, subject, text, how) {
     if (!store.notify || !list || !list.length) return;
     var seen = {}, to = [];
     list.forEach(function (x) { var e = String(x.email || x).toLowerCase(); if (e && !seen[e]) { seen[e] = 1; to.push(e); } });
-    try { store.notify(to, subject, text); } catch (e) { }
+    try { store.notify(to, subject, text, how); } catch (e) { }
+  }
+
+  // ---------- جهاز واحد لكل حساب ----------
+  // أول جهاز يدخل منه الموظف بيتسجّل باسمه. أي جهاز تاني بيتقفل لحد ما الموارد البشرية أو مجلس الإدارة يوافقوا على النقل.
+  // أعضاء مجلس الإدارة من أي جهاز. مدير الموارد البشرية بيفتح شاشات الإدارة من أي جهاز، والبصمة من جهازه بس.
+  var dev = String(p && p.dev || ''), devName = String(p && p.devName || '').slice(0, 60);
+  var devOn = !!store.devices && !!p && p.via === 'sb' && !isSuper && !!emp; // دخول بإيميل الشركة وموظف مطلوب منه البصمة
+  var devAll = devOn ? store.devices() : [], devMine = devAll.filter(function (d) { return d.email === email; })[0] || null;
+  var devOther = dev ? devAll.filter(function (d) { return d.dev === dev && d.email !== email; })[0] || null : null;
+  function devBosses() { var ap = attApprovers([], [], false); return ap.hr.concat(ap.super).filter(function (x) { return x.email !== email; }); }
+  function devAlert(d, why) { // مرة كل 6 ساعات على الأكتر لكل موظف
+    var last = d && d.alertAt ? Date.parse(d.alertAt.replace(' ', 'T') + ':00') : 0, at = Date.parse(now.date + 'T' + now.time + ':00');
+    if (last && at - last < 6 * 3600000) return;
+    if (d) attLocked(store, function () { d.alertAt = now.date + ' ' + now.time; store.saveDevice(d); });
+    attNotify(devBosses(), 'محاولة دخول من جهاز تاني — ' + (emp.name || email), (emp.name || email) + ' ' + why + (devName ? ' (' + devName + ')' : '') + '.\nلو ده جهازه الجديد، وافق على النقل من الحضور ← الموظفين.', 'push');
+  }
+  /** حالة الجهاز ده: ok، أو other (الحساب مربوط بجهاز تاني)، أو shared (الجهاز مسجّل لموظف تاني). */
+  function devState(peek) {
+    if (!devOn) return 'ok';
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(dev)) return 'old';
+    if (devOther && devOther.dev) return 'shared';
+    if (!devMine || !devMine.dev) { // أول جهاز (أو الإدارة فكّت الربط): يتسجّل. الإدارة بيتسجّل جهازها مع أول بصمة بس
+      if (peek) return 'ok';
+      attLocked(store, function () { devMine = Object.assign(devMine || { email: email }, { name: emp.name || '', dev: dev, devName: devName, since: now.date + ' ' + now.time, pend: '', pendName: '', pendAt: '' }); store.saveDevice(devMine); });
+      return 'ok';
+    }
+    return devMine.dev === dev ? 'ok' : 'other';
+  }
+  var DEV_FREE = ['devStatus', 'devRequest', 'me', 'admin', 'day', 'report', 'photo', 'leaves', 'leaveDecide', 'leaveAdd', 'saveSite', 'saveEmployee', 'saveSettings', 'siteProjects', 'projectDay', 'devApprove', 'devReset'];
+  var devS = devOn && (DEV_FREE.indexOf(action) < 0 || !isAdmin && action !== 'devStatus' && action !== 'devRequest') ? devState() : 'ok';
+  if (devS === 'old') throw new Error('DEVICE: حدّث التطبيق (اقفله وافتحه تاني) علشان تكمّل.');
+  if (devS === 'shared') { devAlert(devOther, 'حاول يدخل من موبايل مسجّل باسم ' + (devOther.name || devOther.email)); throw new Error('DEVICE: الجهاز ده مسجّل باسم موظف تاني. كل موظف يبصم من موبايله هو بس.'); }
+  if (devS === 'other') { devAlert(devMine, 'دخل من جهاز غير جهازه المسجّل'); throw new Error('DEVICE: حسابك مربوط بجهاز تاني. لو غيّرت موبايلك، اطلب نقل الحساب للجهاز ده والموارد البشرية توافق.'); }
+
+  if (action === 'devStatus') {
+    if (!devOn) return { state: 'ok' };
+    var ds = devState(isAdmin);
+    if (ds === 'other') devAlert(devMine, 'دخل من جهاز غير جهازه المسجّل');
+    if (ds === 'shared') devAlert(devOther, 'حاول يدخل من موبايل مسجّل باسم ' + (devOther.name || devOther.email));
+    return { state: ds, pending: ds === 'other' && devMine.pend === dev, admin: isAdmin };
+  }
+  if (action === 'devRequest') {
+    var rs = devOn ? devState(isAdmin) : 'ok';
+    if (rs !== 'other') return { state: rs };
+    attLocked(store, function () { devMine.pend = dev; devMine.pendName = devName; devMine.pendAt = now.date + ' ' + now.time; store.saveDevice(devMine); });
+    attNotify(devBosses(), 'طلب نقل حساب لجهاز جديد — ' + (emp.name || email), (emp.name || email) + ' بيطلب ينقل حسابه لجهاز جديد' + (devName ? ' (' + devName + ')' : '') + '.\nوافق من الحضور ← الموظفين، لو متأكد إنه موبايله.', 'both');
+    return { state: 'other', pending: true };
+  }
+  if (action === 'devApprove' || action === 'devReset') {
+    if (!isAdmin && !isSuper) throw new Error('الموارد البشرية أو مجلس الإدارة بس.');
+    var dm = String(p.email || '').toLowerCase(), d = (store.devices() || []).filter(function (x) { return x.email === dm; })[0];
+    if (!d) throw new Error('الموظف ده مالوش جهاز مسجّل.');
+    if (action === 'devApprove' && !d.pend) throw new Error('مفيش طلب نقل مستني للموظف ده.');
+    attLocked(store, function () {
+      if (action === 'devApprove') { d.dev = d.pend; d.devName = d.pendName; d.since = now.date + ' ' + now.time; }
+      else d.dev = d.devName = d.since = '';
+      d.pend = d.pendName = d.pendAt = ''; d.by = email; store.saveDevice(d);
+    });
+    attNotify([dm], action === 'devApprove' ? 'تمت الموافقة على جهازك الجديد' : 'الإدارة فكّت ربط جهازك', action === 'devApprove' ? 'حسابك اتنقل للجهاز الجديد، والجهاز القديم اتقفل.' : 'أول جهاز تدخل منه هيتسجّل جهازك.', 'push');
+    return attDevList(store.devices());
   }
   /**
    * إعلان إداري (1): بعد بصمة حضور متأخرة. المرة الرابعة في فترة السماح: تنبيه للموظف إنها خلصت.
@@ -605,7 +667,7 @@ function attHandle(store, email, action, p, now, extra) {
       today: (emp && (emp.shift === 'night' || emp.shiftPrev === 'night') ? shiftToday() : mine.filter(function (r) { return r.date === now.date; })).map(attPublicRec), shift: attShiftOn(emp, now.date),
       month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,
       leaves: emp ? myLeaves() : [], balance: emp ? attLeaveBalance(emp, leaves(), settings, now.date.slice(0, 4)) : null,
-      pendingLeaves: pendingCount, leaveApprover: isApprover
+      pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok'
     };
   }
   // مدير قسم أو مدير مشروع (مش موارد بشرية): يشوف ويرد على طلبات موظفينه بس
@@ -761,7 +823,7 @@ function attHandle(store, email, action, p, now, extra) {
     try { if (attSyncStaff(store, store.staff(), now)) emps = store.employees(); } catch (e) { }
   }
   if (action === 'siteProjects') return store.projects ? store.projects() : [];
-  if (action === 'admin') return { sites: store.sites(), employees: emps, settings: settings, sheetUrl: isOwner ? store.sheetUrl() : '', now: now };
+  if (action === 'admin') return { sites: store.sites(), employees: emps, settings: settings, sheetUrl: isOwner ? store.sheetUrl() : '', now: now, devices: store.devices ? attDevList(store.devices()) : [] };
   if (action === 'day') {
     var d = p.date || now.date;
     var b = attDayBoard(store.recs(d, attDateAdd(d, 1)), emps, settings, d, leaves()); // اليوم اللي بعده علشان انصراف الشيفت المسائي

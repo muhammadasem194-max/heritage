@@ -1886,7 +1886,7 @@ var MOCK_OUT = /[?&]out=1/.test(location.search);
 function signedIn() { return SB.signedIn() || MOCK && !MOCK_OUT; }
 /** زرار الحساب فوق على الشمال: «دخول» أو «خروج». */
 function drawAcct() {
-  drawUnread(); drawNav();
+  drawUnread(); drawNav(); if (typeof devGate === 'function') devGate(); // جهاز واحد لكل حساب
   upKick();
   var b = $('acctBtn');
   b.innerHTML = signedIn() ? '<span class="acct-ic">' + ic('logout') + '</span><span>خروج</span>' : '<span class="acct-ic">' + ic('user') + '</span><span>دخول</span>';
