@@ -156,7 +156,7 @@ var vR = {
   /** التكاليف والميزانية والمصروفات: رئيس القطاع والمالية، ومدير المشروع لو مش مقفولة عليه. */
   cost: function (pid) { return vR.tab(pid, 'cost') > 0; },
   /** أسعار الشراء: زي التكاليف، ومعاهم المشتريات. */
-  price: function (pid) { return isSuper() || vR.fin() || vR.proc() || vR.head() || vR.cost(pid); },
+  price: function (pid) { return isSuper() || vR.fin() || vR.proc() || vR.head() || (VCOSTOFF ? vMgPrice(pid) : vR.cost(pid)); },
   /** يشوف المشتريات (الأسعار لوحدها في price). */
   buys: function (pid) { return vR.tab(pid, 'buy') > 0; },
   mayReq: function (pid) { return pid ? vR.head() || vR.mgr(pid) && vMgAcc(pid).buy > 0 || !!vMyAcc(pid).req : vR.sup() || vProjects(true).some(function (p) { return vR.mayReq(p.id); }); },
@@ -164,13 +164,19 @@ var vR = {
   stk: function (pid) { return vR.buys(pid) || vR.mayRec(pid); },
   runs: function (pid) { return isSuper() || vR.head() || vR.mgr(pid); },
   /** مستخلصات مقاولين الباطن: رئيس القطاع، والشخص اللي حدده للمشروع ده (v36_subx). */
-  subx: function (pid) { return !!pid && (vR.head() || (vDb().sbxm || {})[pid] === vMe()); },
+  subx: function (pid) { return !VCOSTOFF && !!pid && (vR.head() || (vDb().sbxm || {})[pid] === vMe()); },
   /** يعيّن مهندس المتابعة: رئيس الإدارة الهندسية أو رئيس القطاع (v36_set_efu). */
   efuSet: function () { return vR.head() || vR.adm('engineering'); },
   money: function () { return isSuper() || vR.hr() || vR.finA(); }
 };
 // ---------- الأدوار جوه المشروع ----------
 /** التبويبات اللي مدير المشروع بيقدر يفتحها أو يقفلها. */
+/** قرار الإدارة (2026-12-20): التكاليف والميزانيات والمصروفات والعقد والمستخلصات وأسعار مقاولين الباطن مخفية عن الكل، حتى مجلس الإدارة.
+ * الكود والبيانات محفوظين: علشان ترجع، خلّي VCOSTOFF = false. المشتريات وأوامر الشراء وفواتير الموردين والمدفوعات شغالة عادي. */
+var VCOSTOFF = true, VCOSTK = ['ext', 'exp', 'bud', 'sbi', 'sbx', 'costs', 'fin'];
+function vOff(k) { return VCOSTOFF && VCOSTK.indexOf(k) >= 0; }
+/** وهي مخفية: خانة «التكاليف» في صلاحيات مدير المشروع بتفضل تفتح له أسعار الشراء بس، زي ما كانت. */
+function vMgPrice(pid) { var f = function (id) { return vR.mgr(id) && +vMgAcc(id).cost > 0; }; return pid ? f(pid) : vProjects(true).some(function (p) { return f(p.id); }); }
 var VTAB = [['team', 'الفريق والعمالة'], ['plan', 'البرنامج الزمني'], ['daily', 'التقارير اليومية'], ['photos', 'التوثيق الفوتوغرافي'], ['docs', 'المستندات'], ['quality', 'الجودة والمعوقات'], ['boq', 'المقايسة والكميات']];
 /** صلاحيات كل دور الجاهزة: 0 مقفول، 1 يشوف، 2 يشوف ويسجّل. والمشتريات مقفولة لحد ما مدير المشروع يفتحها لشخص. */
 var VPR = {
@@ -210,6 +216,7 @@ function vMyAcc(pid) { return vC('acc:' + pid, function () { return vR.inP(pid) 
 /** رئيس القطاع قفل التكاليف والأسعار على مدير المشروع ده. */
 function vLocked(pid) { return !vMgAcc(pid).cost; }
 function vTabLv(pid, k) {
+  if (VCOSTOFF && (k === 'cost' || k === 'contract')) return 0;
   if (vR.sup() || vR.head()) return 2;
   if (k === 'perm') return vR.mgr(pid) || vEngToh() ? 1 : 0;
   if (k === 'contract') return vFinOn() && memberOf('finance') ? 1 : 0;
@@ -225,7 +232,7 @@ function vTabLv(pid, k) {
 }
 var VROLE = { mgr: 'مدير المشروع', head: 'رئيس قطاع المشروعات', proc: 'مدير المشتريات', fin: 'المدير المالي', hr: 'مدير الموارد البشرية', sup: 'عضو مجلس إدارة بس' };
 /** دورة الاعتماد المؤقتة. المستخدم بيغيّرها من «دورة الاعتماد». */
-var VFLOW = [['req', 'اعتماد طلب الاحتياج', 'mgr'], ['po', 'اعتماد أمر الشراء', 'fin'], ['rec', 'اعتماد استلام المواد', 'mgr'], ['inv', 'اعتماد فاتورة المورد', 'fin'], ['exp', 'اعتماد المصروف', 'fin'], ['bud', 'اعتماد ميزانية المشروع', 'head'], ['doc', 'اعتماد المستند الفني', 'mgr'], ['log', 'اعتماد تقرير الموقع اليومي', 'mgr'], ['mov', 'اعتماد كمية منفذة', 'mgr'], ['adv', 'الموافقة الأولى على السلفة', 'hr'], ['adv2', 'الاعتماد النهائي للسلفة', 'fin'], ['pays', 'اعتماد كشف المرتبات', 'fin']];
+var VFLOW = [['req', 'اعتماد طلب الاحتياج', 'mgr'], ['po', 'اعتماد أمر الشراء', 'fin'], ['rec', 'اعتماد استلام المواد', 'mgr'], ['inv', 'اعتماد فاتورة المورد', 'fin'], ['exp', 'اعتماد المصروف', 'fin'], ['bud', 'اعتماد ميزانية المشروع', 'head'], ['doc', 'اعتماد المستند الفني', 'mgr'], ['log', 'اعتماد تقرير الموقع اليومي', 'mgr'], ['mov', 'اعتماد كمية منفذة', 'mgr'], ['adv', 'الموافقة الأولى على السلفة', 'hr'], ['adv2', 'الاعتماد النهائي للسلفة', 'fin'], ['pays', 'اعتماد كشف المرتبات', 'fin']].filter(function (x) { return !vOff(x[0]); });
 /** لو الإدارة المالية مقفولة: اعتمادات المرتبات والسلف بتروح للموارد البشرية، والباقي للمشتريات. */
 function vFlow(k) { var d = VFLOW.filter(function (x) { return x[0] === k; })[0], r = vDb().flow[k] || d && d[2] || 'sup'; return r === 'fin' && !vFinOn() ? (k === 'adv2' || k === 'pays' ? 'hr' : 'proc') : r; }
 function vMay(k, pid) {
@@ -251,6 +258,7 @@ function vDate(d) { return d ? '<span class="nt vn" dir="ltr">' + String(d).slic
 /** المسار ده ينفع يتفتح للحساب ده؟ لو لأ، اللينك بيظهر كلام عادي بدل ما يودّي لصفحة مقفولة. */
 function vCan(path) {
   var a = String(path).split('/'), k = a[0], t = V.T[k];
+  if (vOff(k)) return false;
   if (k === 'emp') { var p = vPerson(a[1]); return !!p && (a[1] === vMe() || canDept('hr') && vR.hr() || vR.sup() || p.projs.some(function (x) { return vR.runs(x.id); })); }
   if (k === 'p') return vR.seesP(a[1]) && (!a[2] || vPTabs(a[1]).some(function (x) { return x[0] === a[2]; }));
   if (k === 'boq') return vR.tab(a[1], 'boq') > 0;
@@ -334,7 +342,8 @@ function vRender() {
   var a = V.p.split('/'), fn = V.P[a[0]], h, t = V.T[a[0]];
   V.c = null; V.title = ''; V.crumb = null;
   try {
-    if (fn) h = fn.apply(null, a.slice(1));
+    if (vOff(a[0])) h = vDeny();
+    else if (fn) h = fn.apply(null, a.slice(1));
     else if (t) h = a[1] ? vDetail(a[0], decodeURIComponent(a[1])) : vList(a[0]);
     else h = vEmpty('الصفحة دي مش موجودة.');
   } catch (e) { console.error(e); h = '<div class="alert err">حصلت مشكلة في عرض الصفحة: ' + esc(e.message) + '</div>'; }
@@ -376,7 +385,7 @@ function vShow(f, r) {
 }
 function vPic(src) { $('menu').innerHTML = '<div class="vpic"><button class="login-x" onclick="closeMenu()" aria-label="إغلاق">✕</button><img src="' + esc(src) + '" alt=""></div>'; $('menu').classList.remove('hide'); }
 function vF(c, k) { return V.T[c].fields.filter(function (f) { return f.k === k; })[0]; }
-function vSees(c, r) { var t = V.T[c]; return (!t.see || t.see(r)) && (!r.project || vR.seesP(r.project)); }
+function vSees(c, r) { var t = V.T[c]; if (vOff(c)) return false; return (!t.see || t.see(r)) && (!r.project || vR.seesP(r.project)); }
 function vRows(c, pre) {
   var t = V.T[c];
   return vAll(c).filter(function (r) { return vSees(c, r) && (!pre || Object.keys(pre).every(function (k) { return pre[k] === undefined || vVal(vF(c, k) || { k: k }, r) === pre[k]; })); }).sort(t.sort || function (a, b) { return (b.date || b.id) < (a.date || a.id) ? -1 : 1; });

@@ -15,12 +15,12 @@ function vChk(on, js, t, off) { return '<label class="vchk"><input type="checkbo
 function vTabPerm(p) {
   var pid = p.id, ed = vPermMay(pid), eng = !ed && vEngToh(), m = vMgr(pid), l = vTeamOf(pid), q = function (s) { return '\'' + jsArgP(s) + '\''; };
   var sub = function (x) { return VPR[vPRole(pid, x.id)].n + (vByJob(x) ? ' · بيشوف المشروع بحكم وظيفته' : ''); };
-  var h = '<p class="muted" style="margin:0 2px 12px">كل كارت تحته فريق المشروع. اختار لكل شخص التبويب ده يتقفل عليه، أو يشوفه بس، أو يشوفه ويسجّل فيه. ' + (vR.head() ? '' : 'التكاليف والعقد والمستخلصات ما بتتفتحش من هنا. ') + 'أي تغيير بيتحفظ على طول وبيتسجل في «سجل الحركة».</p>';
+  var h = '<p class="muted" style="margin:0 2px 12px">كل كارت تحته فريق المشروع. اختار لكل شخص التبويب ده يتقفل عليه، أو يشوفه بس، أو يشوفه ويسجّل فيه. ' + (vR.head() || VCOSTOFF ? '' : 'التكاليف والعقد والمستخلصات ما بتتفتحش من هنا. ') + 'أي تغيير بيتحفظ على طول وبيتسجل في «سجل الحركة».</p>';
   if (eng) h += '<div class="alert info" style="margin-bottom:12px">بصفتك رئيس الإدارة الهندسية، تقدر تحدد مين «مدير مكتب فني بالموقع» في المشروع ده. باقي الصلاحيات تشوفها بس.</div>';
   else if (!ed) h += '<div class="alert warn" style="margin-bottom:12px">رئيس القطاع قافل عليك تعديل صلاحيات الفريق في المشروع ده. تقدر تشوفها بس.</div>';
   if (vR.head()) h += vSec('صلاحيات مدير المشروع', m ? vPRow(esc(m.n), 'مدير المشروع', '') + VMGT.map(function (t) {
-    return vPRow(t[1], '', vLvSel('mg_' + t[0], vMgAcc(pid)[t[0]], [0, 1, 2], 'vMgSet(' + q(pid) + ',' + q(t[0]) + ',+this.value)'));
-  }).join('') + '<p class="muted" style="margin:10px 0 0">لما تقفل تبويب على مدير المشروع، الاعتمادات اللي محتاجاه بتيجي لرئيس القطاع. «التكاليف = مقفول» بتقفل التكاليف والميزانية والمصروفات وأسعار الشراء. ولو «الفريق والعمالة» مش «يشوف ويسجّل»، مش هيقدر يغيّر صلاحيات فريقه. العقد والمستخلصات مقفولة عليه دايمًا.</p>' : vEmpty('المشروع ده لسه من غير مدير.'));
+    return vPRow(VCOSTOFF && t[0] === 'cost' ? 'أسعار الشراء' : t[1], '', vLvSel('mg_' + t[0], vMgAcc(pid)[t[0]], [0, 1, 2], 'vMgSet(' + q(pid) + ',' + q(t[0]) + ',+this.value)'));
+  }).join('') + '<p class="muted" style="margin:10px 0 0">لما تقفل تبويب على مدير المشروع، الاعتمادات اللي محتاجاه بتيجي لرئيس القطاع. ' + (VCOSTOFF ? '«أسعار الشراء = مقفول» بتخفي عنه أسعار أوامر الشراء والفواتير.' : '«التكاليف = مقفول» بتقفل التكاليف والميزانية والمصروفات وأسعار الشراء.') + ' ولو «الفريق والعمالة» مش «يشوف ويسجّل»، مش هيقدر يغيّر صلاحيات فريقه.' + (VCOSTOFF ? '' : ' العقد والمستخلصات مقفولة عليه دايمًا.') + '</p>' : vEmpty('المشروع ده لسه من غير مدير.'));
   if (!l.length) return h + vSec('فريق المشروع', vEmpty('مفيش حد متعيّن على المشروع غير المدير.'), canProj() ? vBtn('التعيين', 'go(\'assign\')', 'edit', 'secondary') : '');
   h += vSec('أدوار الفريق', '<p class="muted" style="margin-top:0">كل دور ليه صلاحيات جاهزة. تغيير الدور بيرجّع صلاحيات الشخص للجاهزة بتاعة الدور الجديد.</p>' + l.map(function (x) {
     var cur = vPRole(pid, x.id), ks = ed ? Object.keys(VPR) : eng ? vTohOpts(pid, x.id) : Object.keys(VPR);

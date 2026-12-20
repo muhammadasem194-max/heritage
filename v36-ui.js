@@ -27,7 +27,7 @@ function vMenu() {
     ['procurement', DEPT_AR.procurement, 'cart', [['proc', 'grid', 'لوحة المشتريات', vR.proc() || vR.fin()], ['req', 'file', 'طلبات الاحتياج', pg('req'), cnt('req')], ['po', 'cart', 'أوامر الشراء', pg('po'), cnt('po')], ['rec', 'truck', 'استلام المواد', pg('rec'), cnt('rec')], ['stock', 'box', 'رصيد المواد في المواقع', vBuyPg()], ['mat', 'layers', 'دليل المواد', pg('mat')], ['sup', 'users', 'الموردون', vR.price()], ['quo', 'tag', 'الأسعار', vR.price()]].concat(vFinOn() ? [] : [['inv', 'receipt', 'فواتير الموردين', vR.fin() || vR.proc(), cnt('inv')], ['pay', 'wallet', 'المدفوعات', vR.fin()], ['exp', 'finance', 'المصروفات', pg('exp'), cnt('exp')], ['costs', 'chart', 'تكاليف المشروعات', vR.cost()], ['bud', 'layers', 'ميزانيات المشروعات', vR.cost(), cnt('bud')]])],
     ['finance', DEPT_AR.finance, 'finance', [['fin', 'grid', 'لوحة المالية', vR.fin()], ['costs', 'chart', 'تكاليف المشروعات', vR.cost()], ['ext', 'receipt', 'المستخلصات', pg('ext')], ['inv', 'receipt', 'فواتير الموردين', vR.fin() || vR.proc(), cnt('inv')], ['pay', 'wallet', 'المدفوعات', vR.fin()], ['exp', 'finance', 'المصروفات', pg('exp'), cnt('exp')], ['bud', 'layers', 'ميزانيات المشروعات', vR.cost(), cnt('bud')]]],
     ['admin', 'الإدارة والنظام', 'gear', [['go:accounts', 'shield', 'الحسابات والصلاحيات', canAccounts(), PROF && PROF.pending_count || 0], ['org', 'layers', 'الهيكل والإدارات', vR.sup() || vR.hr()], ['flow', 'swap', 'دورة الاعتماد', vR.sup()], ['pdef', 'shield', 'الصلاحيات الجاهزة', vR.head()], ['hist', 'history', 'سجل الحركة', vR.sup() || vR.hr()]]]
-  ].map(function (g) { return [g[0], g[1], g[2], g[3].filter(function (x) { return x[3]; })]; }).filter(function (g) { return g[3].length && (g[0] !== 'finance' || vFinOn()); });
+  ].map(function (g) { return [g[0], g[1], g[2], g[3].filter(function (x) { return x[3] && !vOff(x[0]); })]; }).filter(function (g) { return g[3].length && (g[0] !== 'finance' || vFinOn()); });
 }
 /** العنصر اللي منوّر في القايمة. */
 function vCur() {
@@ -140,7 +140,7 @@ function renderHome() {
   if (vWait()) return;
   V.c = null;
   var tk = vTasks(), name = PROF ? PROF.full_name.split(' ')[0] : 'عضو مجلس إدارة', ps = canDept('projects') || vR.fin() || vR.proc() ? vProjects() : [];
-  var k = vR.sup() || vR.head() ? vKpiSector() : vR.hr() ? vKpiHr() : vR.fin() && vFinOn() ? vKpiFin() : vR.proc() ? vKpiProc() : vKpiMine();
+  var k = vR.sup() || vR.head() ? vKpiSector() : vR.hr() ? vKpiHr() : vR.fin() && vFinOn() && !VCOSTOFF ? vKpiFin() : vR.proc() ? vKpiProc() : vKpiMine();
   var h = '<div class="v36">' + vHero('<span>أهلًا</span> <span class="nt">' + esc(name) + '</span>', new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + esc(vRoleName())) + vPinsHtml() + accStatusCard() + postsHomeHtml() + caseTaskHtml() + laborTaskHtml() + k + vEfuMissingHtml() + vSatHomeHtml() +
     '<div class="vtwo"><div>' + (tk.length ? vSec('مطلوب مني', tk.slice(0, 5).map(vTaskRow).join(''), tk.length > 5 ? vLink('tasks', 'عرض الكل (' + tk.length + ')') : '<em class="vcnt">' + tk.length + '</em>') : vSec('مطلوب مني', '<div class="muted">' + ic('check') + ' مفيش حاجة مستنياك دلوقتي.</div>')) + '</div><div>' + attFeature() + '</div></div>';
   if (ps.length) h += '<div class="vch big"><h3>المشروعات</h3>' + vLink('projects', 'عرض الكل') + '</div><div class="vcards">' + ps.slice(0, 3).map(vPCard).join('') + '</div>';

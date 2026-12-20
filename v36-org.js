@@ -35,7 +35,7 @@ V.P.org = function () {
   return vHero('الهيكل والإدارات', 'كل الإدارات تحت مجلس الإدارة. الإدارات المقفولة بتفضل في الهيكل، وما حدّش بيتضاف لها لحد ما عضو مجلس الإدارة يفتحها.') +
     vSec('مجلس الإدارة', '<div class="vpr"><span class="grow"><b>' + DEPT_AR.board + '</b><small class="muted">' + board + ' عضو</small></span></div>') +
     '<div class="vprg">' + VORG.map(function (g) { return vSec(g[1], g[2].map(row).join('')); }).join('') + '</div>' +
-    (vFinOn() ? '' : vSec('شغل الإدارة المالية وهي مقفولة', vTable(['الشغل', 'بيروح لـ'], VFINMOVE.map(function (x) { return { c: [esc(x[0]), '<b>' + esc(x[1]) + '</b>'] }; })) + '<div class="muted" style="margin-top:8px">اعتماد ميزانية المشروع بيفضل عند رئيس القطاع. ولو الإدارة المالية اتفتحت، الشغل ده بيرجع لها.</div>'));
+    (vFinOn() ? '' : vSec('شغل الإدارة المالية وهي مقفولة', vTable(['الشغل', 'بيروح لـ'], VFINMOVE.filter(function (x) { return !VCOSTOFF || !/المصروفات|تكاليف|المستخلصات/.test(x[0]); }).map(function (x) { return { c: [esc(x[0]), '<b>' + esc(x[1]) + '</b>'] }; })) + '<div class="muted" style="margin-top:8px">' + (VCOSTOFF ? '' : 'اعتماد ميزانية المشروع بيفضل عند رئيس القطاع. ') + 'ولو الإدارة المالية اتفتحت، الشغل ده بيرجع لها.</div>'));
 };
 function vOrgSet(id, open) {
   if (!vR.sup()) return toast('فتح الإدارات وقفلها لعضو مجلس الإدارة بس.', 3000);

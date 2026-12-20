@@ -22,7 +22,7 @@ function vTabContract(p) {
  */
 var VSBT = ['ترميم أحجار', 'ترميم أخشاب', 'ترميم معادن', 'زخارف وجص', 'مباني وتشطيبات', 'نجارة', 'حدادة', 'دهانات', 'كهرباء', 'سباكة', 'تكييف', 'سقالات', 'أعمال أخرى'];
 function vSbSees(pid) { return vR.full(pid) || vR.cost(pid) || vR.subx(pid); }
-function vSbPrice(pid) { return vR.runs(pid) || vR.cost(pid) || vR.subx(pid); }
+function vSbPrice(pid) { return !VCOSTOFF && vR.runs(pid) || vR.cost(pid) || vR.subx(pid); }
 function vSbiVal(i) { return vR2((+i.qty || 0) * (+i.price || 0)); }
 function vSbiName(i) { var b = vBoqItem(i.project, i.boq); return (i.boq ? i.boq + ' — ' : '') + (b ? boqShort(b.title) : i.desc || ''); }
 /** الكمية اللي اتصرفت في مستخلصات قبل كده للبند ده (غير المستخلص ده). */
@@ -41,6 +41,7 @@ V.T.sbc = { one: 'مقاول باطن', many: 'مقاولين الباطن', pre
   check: function (r, old) { return vAll('sbc').some(function (x) { return x.project === r.project && x.name === r.name && (!old || x.id !== old.id); }) ? 'المقاول ده متسجل في نفس المشروع.' : ''; },
   extra: function (r) {
     var it = vAll('sbi').filter(function (i) { return i.sub === r.id; }), pr = vSbPrice(r.project);
+    if (VCOSTOFF) return '';
     return vSec('بنود المقاول', vTable(['البند', 'الوحدة', 'الكمية'].concat(pr ? ['السعر', 'القيمة'] : []), it.map(function (i) { return { go: 'sbi/' + i.id, c: ['<b class="nt">' + esc(vSbiName(i)) + '</b>', '<span class="nt">' + esc(i.unit || '') + '</span>', vN(i.qty)].concat(pr ? [vMoney(+i.price || 0), vMoney(vSbiVal(i))] : []) }; }), pr && it.length ? ['<b>الإجمالي</b>', '', '', '', '<b>' + vMoney(vSum(it, vSbiVal)) + '</b>'] : null),
       vR.runs(r.project) ? vBtn('اختيار بنود من المقايسة', 'vSbPick(\'' + jsArgP(r.id) + '\')', 'plus', 'secondary') : '');
   } };
@@ -79,7 +80,7 @@ V.T.sbx = { one: 'مستخلص مقاول باطن', many: 'مستخلصات م�
 function vTabSubs(p) {
   var pid = p.id, cs = vAll('sbc').filter(function (x) { return x.project === pid; }), it = vSbPrice(pid) ? vAll('sbi').filter(function (x) { return x.project === pid; }) : [], xs = vR.subx(pid) ? vAll('sbx').filter(function (x) { return x.project === pid; }) : [], ok = xs.filter(function (x) { return x.status === 'معتمد'; }), who = (vDb().sbxm || {})[pid];
   return vKpi([['المقاولين', cs.length, 'users'], vSbPrice(pid) ? ['قيمة التعاقدات', vMoney(vSum(it, vSbiVal)), 'file', '', '', it.length + ' بند'] : null, vR.subx(pid) ? ['مستخلصات معتمدة', vMoney(vSum(ok, vSbxNet)), 'receipt', '', '', ok.length + ' مستخلص'] : null, vR.subx(pid) || vR.cost(pid) ? ['المدفوع', vMoney(vR.subx(pid) ? vSum(ok, function (x) { return x.cash; }) : vSubPaid(pid)), 'wallet'] : null]) +
-    (vR.head() ? vSec('المسؤول عن المستخلصات', '<div class="muted">' + (who ? 'بيعمل مستخلصات مقاولين الباطن في المشروع ده: <b class="nt">' + esc(vPName(who)) + '</b>. محدش غيره وغير رئيس القطاع بيشوفها.' : 'لسه محدش متحدد. رئيس القطاع بس اللي بيعمل المستخلصات.') + '</div>', vBtn(who ? 'تغيير' : 'تحديد شخص', 'vSbxWho(\'' + pid + '\')', 'user', 'ghost')) : '') +
+    (vR.head() && !VCOSTOFF ? vSec('المسؤول عن المستخلصات', '<div class="muted">' + (who ? 'بيعمل مستخلصات مقاولين الباطن في المشروع ده: <b class="nt">' + esc(vPName(who)) + '</b>. محدش غيره وغير رئيس القطاع بيشوفها.' : 'لسه محدش متحدد. رئيس القطاع بس اللي بيعمل المستخلصات.') + '</div>', vBtn(who ? 'تغيير' : 'تحديد شخص', 'vSbxWho(\'' + pid + '\')', 'user', 'ghost')) : '') +
     vCardHead('كروت المقاولين') + vListBox('sbc', { project: pid }, 'sbc_p') +
     (vSbPrice(pid) ? vCardHead('بنود المقاولين') + vListBox('sbi', { project: pid }, 'sbi_p') : '') +
     (vR.subx(pid) ? vCardHead('المستخلصات') + vListBox('sbx', { project: pid }, 'sbx_p') : '');
