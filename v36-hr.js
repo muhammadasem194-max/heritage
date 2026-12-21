@@ -211,10 +211,25 @@ function vEmp(id, tab, base) {
   var full = hr || me, pay = me || vR.money(); V.title = p.n; V.crumb = [['الرئيسية', 'home']].concat(hr ? [VHOME_HR, ['ملفات الموظفين والعمالة', 'people']] : [], [['<span class="nt">' + esc(p.n) + '</span>']]);
   var tabs = [['over', 'نظرة عامة', 'grid'], full ? ['info', 'الشخصية والوظيفية', 'user'] : null, full ? ['contract', 'العقد والمستندات', 'file'] : null, ['work', 'المشروع والحضور', 'site'], full && p.k === 'emp' ? ['leaves', 'الإجازات', 'calendar'] : null, full && pay ? ['pay', 'الأجر والسلف', 'wallet'] : null, full ? ['assets', 'العهدة', 'box'] : null];
   if (!tabs.some(function (t) { return t && t[0] === tab; })) tab = 'over';
-  var h = '<section class="card vdh"><span class="vav xl">' + vIni(p.n) + '</span><div class="grow"><div class="vdh-c"><span class="code">' + esc(p.code) + '</span> ' + (p.on ? vB('نشط') : vB('موقوف')) + '</div><h2 class="nt">' + esc(p.n) + '</h2><div class="muted"><span class="nt">' + esc(p.job) + '</span> · ' + (p.k === 'wrk' ? 'عامل' : 'موظف') + '</div></div><div class="vacts no-print">' + (hr ? vBtn('تعديل الملف', 'vHrEdit(\'' + id + '\')', 'edit', '') : '') + (full ? vBtn('طباعة الملف', 'vEmpPrint(\'' + id + '\')', 'print', 'ghost') : '') + (me ? vBtn('طلب سلفة', 'vForm(\'adv\',\'\',{person:\'' + id + '\'})', 'receipt', 'secondary') : '') + '</div></section>' + vTabs(tabs, tab, base);
+  var h = '<section class="card vdh"><span class="vav xl">' + vIni(p.n) + '</span><div class="grow"><div class="vdh-c"><span class="code">' + esc(p.code) + '</span> ' + (p.on ? vB('نشط') : vB('موقوف')) + '</div><h2 class="nt">' + esc(p.n) + '</h2><div class="muted"><span class="nt">' + esc(p.job) + '</span> · ' + (p.k === 'wrk' ? 'عامل' : 'موظف') + '</div></div><div class="vacts no-print">' + (hr ? vBtn('تعديل الملف', 'vHrEdit(\'' + id + '\')', 'edit', '') + vBtn('تعديل الاسم', 'vRename(\'' + id + '\')', 'edit', 'ghost') : '') + (full ? vBtn('طباعة الملف', 'vEmpPrint(\'' + id + '\')', 'print', 'ghost') : '') + (me ? vBtn('طلب سلفة', 'vForm(\'adv\',\'\',{person:\'' + id + '\'})', 'receipt', 'secondary') : '') + '</div></section>' + vTabs(tabs, tab, base);
   return h + ({ over: vEmpOver, info: vEmpInfo, contract: vEmpContract, work: vEmpWork, leaves: vEmpLeaves, pay: vEmpPay, assets: vEmpAssets }[tab])(p, hr, me, base);
 }
 function vHrEdit(id) { vForm('hrx', vGet('hrx', id) ? id : '', { id: id }); }
+/** تعديل اسم الموظف أو العامل (مجلس الإدارة ومدير الموارد البشرية). الموظف: set_user_name، العامل: set_company_worker بنفس باقي بياناته. */
+function vRename(id) {
+  var p = vPerson(id); if (!p) return;
+  vModal('تعديل الاسم', '<label>الاسم</label><input id="v_rn" maxlength="80" class="nt" value="' + esc(p.n) + '"><p class="muted">الاسم الجديد بيظهر في التطبيق كله.' + (p.k === 'emp' ? ' في شيت الحضور بيتغيّر لما الموارد البشرية تفتح ملفه في الحضور وتحفظه.' : '') + '</p><div id="v_err"></div>',
+    '<button class="btn" onclick="vRenameOk(\'' + id + '\')">' + ic('check') + '<span>حفظ</span></button>');
+}
+function vRenameOk(id) {
+  var p = vPerson(id), n = ($('v_rn').value || '').replace(/\s+/g, ' ').trim();
+  if (n.length < 3) return toast('اكتب الاسم.', 3000);
+  if (n === p.n) return vClose();
+  var w = p.k === 'wrk' && (V.ppl.workers || []).filter(function (x) { return 'w' + x.id === id; })[0];
+  if (p.k === 'wrk' && !w) return toast('العامل مش موجود.', 3000);
+  vClose();
+  vDo(w ? vRpc('set_company_worker', { p_id: w.id, p_name: n, p_trade: w.j || '', p_code: w.c || '', p_active: !!w.active }) : vRpc('set_user_name', { p_user: id, p_name: n }), function () { toast('✔ الاسم اتغيّر'); vRR(); });
+}
 function vEmpOver(p, hr, me, base) {
   var a = vAttOf(p, vMonth()), b = p.k === 'emp' && vBal(p), full = hr || me, as = vAll('asset').filter(function (x) { return x.person === p.id && x.status === 'مسلمة'; }), acts = vAll('act').filter(function (x) { return x.owner === p.id && x.status !== 'مكتمل'; });
   return vKpi([a ? ['أيام الحضور الشهر ده', a.days, 'clock', base + '/work'] : ['الحضور', '—', 'clock', base + '/work', '', 'من شاشة الحضور'], full && b ? ['رصيد الإجازات', Math.max(0, b.remaining) + ' <small>يوم</small>', 'calendar', base + '/leaves'] : null, full ? ['المستندات المكتملة', vDocsOk(p) + ' / ' + VDOCS.length, 'folder', base + '/contract', vDocsOk(p) < VDOCS.length ? 'warn' : ''] : null, full ? ['العهدة الحالية', as.length, 'box', base + '/assets'] : ['أعمال مسؤول عنها', acts.length, 'projects']]) +
