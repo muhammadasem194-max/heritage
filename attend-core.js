@@ -28,8 +28,19 @@ function attSettings(s) {
   o.holidays = Array.isArray(s.holidays) ? s.holidays : []; // [{from, to, title}] من منشورات الشركة
   o.annualDays = +o.annualDays >= 0 ? +o.annualDays : ATT_DEFAULTS.annualDays; o.casualMax = +o.casualMax >= 0 ? +o.casualMax : ATT_DEFAULTS.casualMax;
   o.siteHours = s.siteHours && typeof s.siteHours === 'object' ? s.siteHours : {}; // {كود الموقع: {start, end, prevStart, prevEnd, from}}
+  o.voids = s.voids && typeof s.voids === 'object' ? s.voids : {}; // {إيميل: {يوم: {reason, by, at}}} حضور لغاه عضو مجلس الإدارة
   return o;
 }
+/** الحضور اللي اتلغى (شيت «إلغاء الحضور»): النشط بس. */
+function attVoidMap(list) {
+  var o = {};
+  (list || []).forEach(function (v) { if (v.active !== false && v.email && v.date) (o[v.email] = o[v.email] || {})[v.date] = { reason: v.reason || '', by: v.by || '', at: v.at || '' }; });
+  return o;
+}
+function attVoided(st, email, date) { return st && st.voids && st.voids[email] && st.voids[email][date] || null; }
+/** فرد أمن: المسمى في ملفه بالظبط. الشيفتات ليهم بس. */
+var ATT_GUARD = 'فرد أمن';
+function attGuardSet(staff) { var o = {}; (staff || []).forEach(function (u) { if (String(u.job_title || '').trim() === ATT_GUARD && u.email) o[String(u.email).toLowerCase()] = 1; }); return o; }
 /** مواعيد كل موقع (لو متحددة) من شيت المواقع. */
 function attSiteHours(sites) {
   var o = {};
@@ -327,8 +338,10 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
     var myLeave = lm[e.email] || {}, lad = {}, est = attStFor(st, e.email);
     days.forEach(function (d) {
       var hol = attHoliday(est, d), weekend = wk.indexOf(attDow(d)) >= 0 || !!hol, before = e.since && d < e.since;
-      var s = attDaySummary(byDay[d] || [], st, d, d < today, attEmpOn(e, d));
+      var vd = attVoided(st, e.email, d);
+      var s = attDaySummary(vd ? [] : byDay[d] || [], st, d, d < today, attEmpOn(e, d));
       s.weekend = weekend; s.holiday = hol; s.dow = ATT_DOW[attDow(d)];
+      if (vd) { s.voided = vd.reason || 'اتلغى'; s.voidBy = vd.by; s.voidRecs = (byDay[d] || []).length; o.voided = (o.voided || 0) + 1; } // البصمات محفوظة، واليوم بيتحسب غياب
       if (myLeave[d] === 'excuse') s.excuse = true;
       else if (myLeave[d] === 'mission') { s.leave = 'mission'; s.excuse = true; s.late = 0; o.leaves.mission = (o.leaves.mission || 0) + 1; } // مأمورية: مش غياب، ولو حضر بعدها التأخير ما يتحسبش
       else if (myLeave[d]) { s.leave = myLeave[d]; o.leaveDays++; o.leaves[myLeave[d]] = (o.leaves[myLeave[d]] || 0) + 1; }
@@ -372,6 +385,7 @@ function attSheet(emp, month, today, settings, o) {
         if (d.missingOut) x.note.push('ما سجّلش انصراف');
       } else if (!off) {
         if (d.leave) { x.off = d.leave === 'annual' || d.leave === 'casual' ? 'balance' : d.leave === 'unpaid' ? 'salary' : 'free'; x.note.push(attLeaveName(d.leave)); }
+        else if (d.voided) { x.absent = true; x.off = 'salary'; x.note.push('الحضور اتلغى بقرار مجلس الإدارة: خصم يوم' + (d.voided !== 'اتلغى' ? ' (' + d.voided + ')' : '')); } // يوم واحد بس، مش يومين الغياب
         else {
           x.absent = true;
           if (plan && plan.indexOf(date) >= 0) { x.off = 'free'; x.note.push('إجازة حسب خطة السبت (الإدارة الهندسية)'); }
@@ -493,6 +507,11 @@ function attHandle(store, email, action, p, now, extra) {
   function needAdmin() { if (!isAdmin) throw new Error('الصفحة دي للإدارة بس.'); }
   var settings = attSettings(store.settings());
   settings.siteHours = attSiteHours(store.sites());
+  var voidList = store.voids ? store.voids() : [];
+  settings.voids = attVoidMap(voidList);
+  var staffL = null;
+  /** حسابات الشركة (بالمسمى الوظيفي). مرة واحدة في الطلب. null لو مش متاحة. */
+  function staffList() { if (staffL === null && store.staff) { try { staffL = store.staff() || []; } catch (e) { staffL = false; } } return staffL || null; }
   var ownDepts = (extra.deptAdmin || []).filter(function (d) { return d !== 'hr'; });
   // رئيس قطاع المشروعات بيوافق مكان أي مدير قسم في القطاع
   var deptAdmin = ownDepts.indexOf('projects') >= 0 ? ownDepts.concat(SECTOR_DEPTS) : ownDepts.filter(function (d) { return d !== 'techoffice'; });
@@ -563,6 +582,7 @@ function attHandle(store, email, action, p, now, extra) {
   if (action === 'devRequest') {
     var rs = devOn ? devState(isAdmin) : 'ok';
     if (rs !== 'other') return { state: rs };
+    if (devMine.pend === dev) return { state: 'other', pending: true }; // نفس الطلب لسه مستني: من غير إشعار تاني
     attLocked(store, function () { devMine.pend = dev; devMine.pendName = devName; devMine.pendAt = now.date + ' ' + now.time; store.saveDevice(devMine); });
     attNotify(devBosses(), 'طلب نقل حساب لجهاز جديد — ' + (emp.name || email), (emp.name || email) + ' بيطلب ينقل حسابه لجهاز جديد' + (devName ? ' (' + devName + ')' : '') + '.\nوافق أو ارفض من «إدارة ملفات الموظفين والعمالة» ← «طلبات تغيير الموبايل».', 'both');
     return { state: 'other', pending: true };
@@ -688,7 +708,7 @@ function attHandle(store, email, action, p, now, extra) {
       today: (emp && (emp.shift === 'night' || emp.shiftPrev === 'night') ? shiftToday() : mine.filter(function (r) { return r.date === now.date; })).map(attPublicRec), shift: attShiftOn(emp, now.date),
       month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,
       leaves: emp ? myLeaves() : [], balance: emp ? attLeaveBalance(emp, leaves(), settings, now.date.slice(0, 4)) : null,
-      pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok',
+      pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok', noFace: !!(emp && emp.noFace), isSuper: isSuper,
       devPending: (isAdmin || isSuper) && store.devices ? (store.devices() || []).filter(function (x) { return x.pend; }).length : 0
     };
   }
@@ -812,6 +832,9 @@ function attHandle(store, email, action, p, now, extra) {
     var pSites = store.sites(), check = function () { return attCheckPunch({ emp: emp, sites: pSites, settings: settings, today: shiftToday(), type: p.type, pos: p.pos, now: now }); };
     var chk = check();
     if (!p.selfie) throw new Error('لازم صورة سيلفي مع التسجيل.');
+    // فحص الوش بيحصل على الموبايل: yes فيه وش، no مفيش، فاضي ما اتفحصش (موبايل قديم أو نسخة قديمة)
+    var face = p.face === 'yes' || p.face === 'no' ? p.face : '';
+    if (face === 'no' && !emp.noFace) throw new Error('الصورة لازم يبان فيها وشك. صوّر تاني بالكاميرا الأمامية.');
     var okIn = false, selfieId = store.saveSelfie(p.selfie, now.date + '_' + now.time.replace(':', '') + '_' + (emp.name || email).replace(/[\\\/:*?"<>|]/g, '') + '_' + (p.type === 'in' ? 'حضور' : 'انصراف') + '.jpg');
     // الصورة اترفعت خلاص. القفل للكتابة بس، وبنراجع تاني جواه علشان دوستين ورا بعض ما يتسجّلوش مرتين
     try { return attLocked(store, function () {
@@ -819,7 +842,8 @@ function attHandle(store, email, action, p, now, extra) {
     var rec = {
       date: now.date, time: now.time, mins: now.mins, iso: now.iso, email: email, name: emp.name, type: p.type,
       siteId: chk.site.id, siteName: chk.site.name, lat: +(+p.pos.lat).toFixed(6), lng: +(+p.pos.lng).toFixed(6),
-      acc: Math.round(+p.pos.acc || 0), dist: chk.dist, late: chk.late, selfieId: selfieId, device: String(p.device || '').slice(0, 120)
+      acc: Math.round(+p.pos.acc || 0), dist: chk.dist, late: chk.late, selfieId: selfieId, device: String(p.device || '').slice(0, 120),
+      face: face === 'yes' ? 'yes' : emp.noFace ? 'free' : 'none'
     };
     store.append(rec); okIn = true;
     return attPublicRec(rec);
@@ -842,10 +866,35 @@ function attHandle(store, email, action, p, now, extra) {
 
   needAdmin();
   if (action === 'admin' && extra.admin && store.staff) { // من حسابات الشركة. لو وقعت، الشاشة تفتح عادي باللي في الشيت
-    try { if (attSyncStaff(store, store.staff(), now)) emps = store.employees(); } catch (e) { }
+    try { if (staffList() && attSyncStaff(store, staffList(), now)) emps = store.employees(); } catch (e) { }
   }
   if (action === 'siteProjects') return store.projects ? store.projects() : [];
-  if (action === 'admin') return { sites: store.sites(), employees: emps, settings: settings, sheetUrl: isOwner ? store.sheetUrl() : '', now: now, devices: store.devices ? attDevList(store.devices()) : [] };
+  if (action === 'admin') return { sites: store.sites(), employees: emps, settings: settings, sheetUrl: isOwner ? store.sheetUrl() : '', now: now, devices: store.devices ? attDevList(store.devices()) : [],
+    guards: staffList() ? Object.keys(attGuardSet(staffList())) : null, isSuper: isSuper };
+  // عضو مجلس الإدارة بيلغي حضور موظف في يوم: البصمات بتفضل محفوظة، واليوم بيتحسب غياب بخصم يوم. undo يرجّعه.
+  if (action === 'voidDay') {
+    if (!isSuper) throw new Error('إلغاء الحضور لعضو مجلس الإدارة بس.');
+    var vEm = String(p.email || '').toLowerCase(), vDt = String(p.date || ''), vEmp = emps.filter(function (x) { return x.email === vEm; })[0];
+    if (!vEmp) throw new Error('الموظف ده مش في نظام الحضور');
+    if (!attValidDate(vDt) || vDt > now.date) throw new Error('اختار يوم النهارده أو قبله');
+    var vReason = String(p.reason || '').trim().slice(0, 200);
+    if (!p.undo && !vReason) throw new Error('اكتب سبب الإلغاء');
+    var vWas = voidList.filter(function (x) { return x.email === vEm && x.date === vDt; })[0];
+    if (p.undo && !(vWas && vWas.active !== false)) throw new Error('الحضور ده مش ملغي');
+    attLocked(store, function () { store.saveVoid({ email: vEm, name: vEmp.name, date: vDt, reason: p.undo ? (vWas.reason || '') : vReason, by: email, at: now.date + ' ' + now.time, active: !p.undo }); });
+    var vAp = attApprovers([], [], false);
+    attNotify([vEm].concat(vAp.hr.map(function (x) { return x.email; })).filter(function (x) { return x !== email; }),
+      p.undo ? 'حضور يوم ' + vDt + ' رجع' : 'حضور يوم ' + vDt + ' اتلغى',
+      p.undo ? 'مجلس الإدارة رجّع حضور ' + vEmp.name + ' يوم ' + vDt + '.' : 'مجلس الإدارة لغى حضور ' + vEmp.name + ' يوم ' + vDt + '، واليوم هيتحسب غياب بخصم يوم من الراتب.\nالسبب: ' + vReason, 'push');
+    return { ok: true };
+  }
+  // الشيفتات لأفراد الأمن بس: أي حد تاني عليه شيفت بيرجع لمواعيد الشركة، والأيام اللي فاتت بتتحسب من الأول
+  if (action === 'clearShifts') {
+    var gs = staffList(); if (!gs) throw new Error('ما قدرتش أجيب المسميات الوظيفية دلوقتي. جرّب تاني بعد شوية.');
+    var gset = attGuardSet(gs), cl = emps.filter(function (x) { return !gset[x.email] && (x.shift || x.shiftPrev || x.shiftFrom); });
+    attLocked(store, function () { cl.forEach(function (x) { var o = Object.assign({}, x, { shift: '', shiftPrev: '', shiftFrom: '' }); store.saveEmployee(o); }); });
+    return { cleared: cl.map(function (x) { return x.name || x.email; }), employees: store.employees() };
+  }
   if (action === 'day') {
     var d = p.date || now.date;
     var b = attDayBoard(store.recs(d, attDateAdd(d, 1)), emps, settings, d, leaves()); // اليوم اللي بعده علشان انصراف الشيفت المسائي
@@ -920,15 +969,23 @@ function attHandle(store, email, action, p, now, extra) {
     if (hours !== '' && !(hours >= 1 && hours <= 16)) throw new Error('ساعات العمل لازم تكون رقم من 1 لـ 16');
     var shift = e.shift === undefined ? (prev && prev.shift || '') : String(e.shift || '');
     if (shift && !SHIFTS[shift]) throw new Error('الشيفت مش معروف');
+    var retro = false; // مش فرد أمن: من غير شيفت خالص، حتى الأيام اللي فاتت
+    if (shift || prev && (prev.shift || prev.shiftPrev)) {
+      var gl = staffList();
+      if (!gl) { if (shift && shift !== (prev && prev.shift || '')) throw new Error('ما قدرتش أتأكد من المسمى الوظيفي دلوقتي. جرّب تاني بعد شوية.'); }
+      else if (!attGuardSet(gl)[em]) { if (shift && e.shift !== undefined && shift !== (prev && prev.shift || '')) throw new Error('الشيفت لأفراد الأمن بس (المسمى «' + ATT_GUARD + '» في ملف الموظف).'); shift = ''; retro = true; }
+    }
+    var noFace = e.noFace === undefined ? !!(prev && prev.noFace) : !!e.noFace;
     // تغيير الشيفت بيبدأ من تاريخ (النهارده لو مفيش)، والأيام اللي قبله بتفضل على الشيفت القديم
     var sFrom = prev && prev.shiftFrom || '', sPrev = prev && prev.shiftPrev || '', nf = e.shiftFrom ? String(e.shiftFrom).trim() : '';
     if (nf && !/^\d{4}-\d{2}-\d{2}$/.test(nf)) throw new Error('تاريخ بداية الشيفت مش مظبوط');
     if (prev && shift !== (prev.shift || '')) { sFrom = nf || now.date; sPrev = attShiftOn(prev, attDateAdd(sFrom, -1)); }
     else if (prev && nf && sFrom && nf !== sFrom) sFrom = nf;
+    if (retro) { sFrom = ''; sPrev = ''; }
     // المدير المباشر (قائد الفريق مثلًا): أول واحد يوافق على إجازاته
     var lead = e.lead === undefined ? (prev && prev.lead || '') : String(e.lead || '').trim().toLowerCase();
     if (lead && (lead === em || !emps.some(function (x) { return x.email === lead; }))) throw new Error('المدير المباشر لازم يكون موظف تاني في نظام الحضور');
-    store.saveEmployee({ email: em, name: String(e.name).trim(), role: e.role === 'admin' ? 'admin' : 'employee', sites: 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date), annual: annual, hours: hours, shift: shift, shiftFrom: sFrom, shiftPrev: sPrev, lead: lead });
+    store.saveEmployee({ email: em, name: String(e.name).trim(), role: e.role === 'admin' ? 'admin' : 'employee', sites: 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date), annual: annual, hours: hours, shift: shift, shiftFrom: sFrom, shiftPrev: sPrev, lead: lead, noFace: noFace });
     return store.employees();
   }
   if (action === 'saveSettings') {
@@ -942,7 +999,7 @@ function attHandle(store, email, action, p, now, extra) {
   throw new Error('طلب غير معروف: ' + action);
 }
 function attPublicRec(r) {
-  return { date: r.date, time: r.time, mins: r.mins, email: r.email, name: r.name, type: r.type, siteId: r.siteId, siteName: r.siteName, dist: r.dist, acc: r.acc, late: r.late, selfieId: r.selfieId };
+  return { date: r.date, time: r.time, mins: r.mins, email: r.email, name: r.name, type: r.type, siteId: r.siteId, siteName: r.siteName, dist: r.dist, acc: r.acc, late: r.late, selfieId: r.selfieId, face: r.face || '' };
 }
 
 /** حالة كل موظف في يوم معين (للوحة «النهارده»). */
@@ -954,8 +1011,10 @@ function attDayBoard(records, employees, settings, date, leaves) {
   return {
     date: date, weekend: weekend, holiday: hol, dow: ATT_DOW[attDow(date)], settings: st,
     employees: employees.filter(function (e) { return e.active !== false; }).map(function (e) {
-      var s = attDaySummary(byEmp[e.email] || [], st, date, false, attEmpOn(e, date));
+      var vd = attVoided(st, e.email, date);
+      var s = attDaySummary(vd ? [] : byEmp[e.email] || [], st, date, false, attEmpOn(e, date));
       s.email = e.email; s.name = e.name;
+      if (vd) { s.voided = vd.reason || 'اتلغى'; s.voidBy = vd.by; }
       var last = (byEmp[e.email] || []).slice(-1)[0];
       s.leave = (lm[e.email] || {})[date] || '';
       if (!hol && attHoliday(attStFor(st, e.email), date)) s.leave = 'holiday'; // إجازة رسمية لإدارته بس

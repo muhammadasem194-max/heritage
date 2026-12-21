@@ -76,7 +76,8 @@ function devLockShow(r) {
     (r.state === 'other' ? (r.pending ? '<div class="alert ok">طلبك اتبعت للموارد البشرية ومجلس الإدارة، ومستني الموافقة.</div>' : '<div class="muted" style="margin-bottom:10px">لو غيّرت موبايلك أو مسحت التطبيق، اطلب نقل حسابك للجهاز ده.</div><button class="btn block" onclick="devAsk()">اطلب نقل حسابي للجهاز ده</button>') : '') +
     '<div class="row" style="margin-top:10px"><button class="btn ghost grow" onclick="devGate(true)">تحديث</button><button class="btn secondary grow" onclick="devLockOff();signOutNow()">تسجيل خروج</button></div></div>';
 }
-function devAsk() { busy('ببعت الطلب…'); ATT.call('devRequest').then(function (r) { done(); DEVG.st = r; devLockShow(r); }).catch(fail); }
+var DEV_ASKING = false;
+function devAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(function () { DEV_ASKING = false; }, 4000); busy('ببعت الطلب…'); ATT.call('devRequest').then(function (r) { done(); DEVG.st = r; devLockShow(r); }).catch(fail); }
 
 /** مكان الموبايل بأحسن دقة في خلال ~12 ثانية. */
 function attGetPos() {
@@ -214,20 +215,47 @@ function attWhere() {
   busy('بحدد مكانك…');
   attGetPos().then(function (p) { A.pos = p; done(); attRR(); }).catch(function (e) { done(); alert(e.message); });
 }
+// ---------- فحص الوش في السيلفي ----------
+// أداة كشف الوشوش من جوجل (MediaPipe)، بتشتغل على الموبايل نفسه. بتنزل أول مرة وبعدها من الكاش.
+var ATT_FV = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14', ATT_FD = null;
+function attFaceDetector() {
+  if (ATT_FD) return ATT_FD;
+  ATT_FD = new Function('u', 'return import(u)')(ATT_FV + '/vision_bundle.mjs').then(function (m) {
+    return m.FilesetResolver.forVisionTasks(ATT_FV + '/wasm').then(function (fs) {
+      return m.FaceDetector.createFromOptions(fs, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite', delegate: 'CPU' }, runningMode: 'IMAGE', minDetectionConfidence: 0.5 });
+    });
+  });
+  ATT_FD.catch(function () { ATT_FD = null; });
+  return ATT_FD;
+}
+/** 'yes' فيه وش، 'no' مفيش وش، '' الفحص ما اشتغلش على الموبايل ده (البصمة بتتقبل وبتتعلّم «ما اتفحصش»). */
+function attFaceCheck(dataUrl) {
+  var late = new Promise(function (res) { setTimeout(function () { res(''); }, 25000); });
+  var run = attFaceDetector().then(function (fd) {
+    return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = dataUrl; }).then(function (im) {
+      var r = fd.detect(im); return r && r.detections && r.detections.length ? 'yes' : 'no';
+    });
+  }).catch(function () { return ''; });
+  return Promise.race([run, late]);
+}
 function attPunch(type, input) {
   var file = input.files && input.files[0];
   input.value = '';
   if (!file) return;
-  var selfie;
+  var selfie, face = '';
   busy('بجهّز الصورة…');
   compressImage(file, 640, 0.7).then(function (img) {
     selfie = img.data;
+    if (A.me && A.me.noFace) return;
+    busy('بتأكد إن الصورة فيها وش…');
+    return attFaceCheck(selfie).then(function (f) { face = f; if (f === 'no') throw new Error('الصورة لازم يبان فيها وشك. صوّر تاني بالكاميرا الأمامية، ووشك قدام الكاميرا.'); });
+  }).then(function () {
     busy('بحدد مكانك… (ممكن ياخد لحد 15 ثانية)');
     return attGetPos();
   }).then(function (pos) {
     A.pos = pos;
     busy(type === 'in' ? 'بسجّل الحضور…' : 'بسجّل الانصراف…');
-    return ATT.call('punch', { type: type, pos: pos, selfie: selfie, device: navigator.userAgent });
+    return ATT.call('punch', { type: type, pos: pos, selfie: selfie, face: face, device: navigator.userAgent });
   }).then(function (r) {
     done();
     toast('✔ اتسجّل ' + (type === 'in' ? 'الحضور' : 'الانصراف') + ' ' + r.time + ' — ' + r.siteName + (r.late ? ' (تأخير ' + minsAr(r.late) + ')' : ''), 5000);
@@ -280,6 +308,10 @@ function attDayRow(e) {
     '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? (e.leave === 'holiday' ? 'إجازة رسمية' : attLeaveName(e.leave)) : 'لسه') + '</span>' +
     '<b class="grow">' + esc(e.name) + '</b>' + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
     (e.late || e.mins ? '<div class="muted">' + [e.late ? '<span style="color:var(--err)">تأخير ' + minsAr(e.late) + '</span>' : '', e.mins ? minsAr(e.mins) : ''].filter(Boolean).join(' · ') + '</div>' : '');
+  var sup = A.admin && A.admin.isSuper, q = "'" + jsArg(e.email) + "'";
+  if (e.voided) h += '<div class="alert warn" style="margin:6px 0 0">الحضور اتلغى بقرار مجلس الإدارة' + (e.voided !== 'اتلغى' ? ': ' + esc(e.voided) : '') + ' — بيتحسب غياب بخصم يوم.' +
+    (sup ? '<div><button class="btn ghost small" style="margin-top:6px" onclick="event.stopPropagation();attVoid(' + q + ',true)">رجّع الحضور</button></div>' : '') + '</div>';
+  else if (sup && A.open[e.email] && (e.status === 'in' || e.status === 'out')) h += '<button class="btn ghost small" style="margin-top:6px" onclick="event.stopPropagation();attVoid(' + q + ')">إلغاء حضور اليوم</button>';
   if (A.open[e.email] && e.pairs.length) {
     h += e.pairs.map(function (p) {
       return '<div class="row" style="margin-top:8px;align-items:flex-start">' + attPhotoBox(p.inSelfie, 'حضور ' + p.in + '<br>' + esc(p.inSite)) +
@@ -288,9 +320,20 @@ function attDayRow(e) {
   }
   return h + '</div>';
 }
+/** عضو مجلس الإدارة بيلغي حضور موظف في اليوم المعروض (بخصم يوم)، أو يرجّعه. */
+function attVoid(email, undo) {
+  var e = (A.day.employees || []).filter(function (x) { return x.email === email; })[0] || { name: email }, date = A.day.date, reason = '';
+  if (!undo) { reason = prompt('سبب إلغاء حضور ' + e.name + ' يوم ' + date + ':'); if (reason === null) return; reason = reason.trim(); if (!reason) return alert('اكتب سبب الإلغاء'); }
+  askBox({ icon: 'warn', title: undo ? 'ترجّع حضور ' + e.name + '؟' : 'تلغي حضور ' + e.name + ' يوم ' + date + '؟', text: undo ? 'اليوم هيرجع يتحسب بالبصمات اللي اتسجّلت.' : 'البصمات هتفضل محفوظة، بس اليوم هيتحسب غياب بخصم يوم من الراتب. الموظف والموارد البشرية هيوصلهم إشعار.', ok: undo ? 'رجّع الحضور' : 'إلغاء الحضور', cancel: 'رجوع', warn: !undo }).then(function (y) {
+    if (!y) return; busy();
+    ATT.call('voidDay', { email: email, date: date, reason: reason, undo: !!undo }).then(function () { A.day = null; SH.data = null; A.rep = null; done(); toast(undo ? '✔ الحضور رجع' : '✔ الحضور اتلغى'); attRR(); }).catch(fail);
+  });
+}
 var ATT_PHOTOS = {};
+/** نتيجة فحص الوش لكل صورة (من سجلات اليوم). */
+function attFaceTag(id) { var r = (A.day && A.day.records || []).filter(function (x) { return x.selfieId === id; })[0], f = r && r.face; return f === 'none' ? '<div class="chip warn" style="font-size:11px">الوش ما اتفحصش</div>' : f === 'free' ? '<div class="chip" style="font-size:11px">معفي من فحص الوش</div>' : ''; }
 function attPhotoBox(id, cap) {
-  return '<div style="text-align:center;font-size:12px"><img class="att-selfie" data-sid="' + esc(id) + '" alt="">' + '<div>' + cap + '</div></div>';
+  return '<div style="text-align:center;font-size:12px"><img class="att-selfie" data-sid="' + esc(id) + '" alt="">' + '<div>' + cap + '</div>' + attFaceTag(id) + '</div>';
 }
 function attLoadPhotos() {
   Array.prototype.forEach.call(document.querySelectorAll('img[data-sid]'), function (img) {
@@ -490,11 +533,13 @@ function attEmps() {
       '<div class="muted">سيبه فاضي علشان ياخد الرصيد الافتراضي من الإعدادات.</div>' +
       '<label style="margin-top:8px;display:block">عدد ساعات العمل في اليوم</label><input id="ae_hours" inputmode="decimal" value="' + esc(e.hours || '') + '" placeholder="مواعيد الشركة: ' + attDayMins(null, ad.settings) / 60 + '">' +
       '<div class="muted">سيبه فاضي لو الموظف على مواعيد الشركة. اكتب رقم بس للحالات الاستثنائية، زي 8.</div>' +
+      (!attIsGuard(e.email) ? '<div class="muted" style="margin-top:8px">الشيفتات لأفراد الأمن بس (المسمى «فرد أمن»). أي وقت زيادة بيتحسب إضافي.</div>' :
       '<label style="margin-top:8px;display:block">الشيفت</label><select id="ae_shift"><option value="">عادي — مواعيد الشركة</option>' +
       Object.keys(SHIFTS).map(function (k) { return '<option value="' + k + '"' + (e.shift === k ? ' selected' : '') + '>' + SHIFTS[k].label + '</option>'; }).join('') + '</select>' +
       '<div class="muted">لأفراد الأمن: الشيفت 12 ساعة، والتأخير بيتحسب من بدايته. المسائي: بصمة الصبح بتقفل شيفت الليلة اللي فاتت.</div>' +
       (A.edit.existing ? '<label style="margin-top:8px;display:block">لو غيّرت الشيفت: يبدأ من يوم</label><input id="ae_sfrom" type="date" value="' + esc(e.shiftFrom || '') + '">' +
-        '<div class="muted">الأيام اللي قبل التاريخ ده بتفضل محسوبة على الشيفت القديم. لو سبته فاضي، التغيير بيبدأ من النهارده.' + (e.shiftFrom ? ' آخر تغيير: من ' + esc(e.shiftFrom) + '، وقبله كان ' + (SHIFTS[e.shiftPrev] ? 'شيفت ' + SHIFTS[e.shiftPrev].name : 'على مواعيد الشركة') + '.' : '') + '</div>' : '') +
+        '<div class="muted">الأيام اللي قبل التاريخ ده بتفضل محسوبة على الشيفت القديم. لو سبته فاضي، التغيير بيبدأ من النهارده.' + (e.shiftFrom ? ' آخر تغيير: من ' + esc(e.shiftFrom) + '، وقبله كان ' + (SHIFTS[e.shiftPrev] ? 'شيفت ' + SHIFTS[e.shiftPrev].name : 'على مواعيد الشركة') + '.' : '') + '</div>' : '')) +
+      '<label class="row" style="margin-top:8px"><input id="ae_noface" type="checkbox" style="width:auto" ' + (e.noFace ? 'checked' : '') + '> من غير فحص الوش (البصمة تتقبل حتى لو الصورة مفيهاش وش)</label>' +
       '<label class="row" style="margin-top:8px"><input id="ae_act" type="checkbox" style="width:auto" ' + (e.active !== false ? 'checked' : '') + '> شغال (لو اتشال، ما يقدرش يسجّل)</label>' +
       '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveEmp()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
   } else if (A.bulk) {
@@ -560,6 +605,9 @@ function attEmpList() {
   var all = A.admin.employees, have = {}, h = '';
   all.forEach(function (e) { have[e.email] = 1; });
   var l = all.filter(function (e) { return fltHit(A.empF, e.email, e.name); }).sort(function (a, b) { return (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name, 'ar'); });
+  var bad = attShiftBad();
+  if (bad.length) h += '<div class="alert warn">' + bad.length + ' موظف عليهم شيفت ومسمّاهم مش «فرد أمن»: ' + bad.map(function (e) { return '<b class="nt">' + esc(e.name || e.email) + '</b>'; }).join('، ') +
+    '. الشيفتات لأفراد الأمن بس.<div class="row" style="margin-top:8px"><button class="btn small" onclick="attClearShifts()">شيل الشيفت ورجّعهم لمواعيد الشركة</button></div></div>';
   h += '<h3 class="section-head">الموظفين (' + l.length + ')</h3>';
   if (!l.length) h += '<div class="empty">' + (all.length ? 'مفيش موظف بالبحث ده.' : 'لسه مفيش موظفين.') + '</div>';
   l.forEach(function (e) {
@@ -579,13 +627,23 @@ function attEmpList() {
   }
   $('empList').innerHTML = h;
 }
+/** فرد أمن (من المسمى في ملفه). لو السيرفر ما جابش المسميات، بنسيب الشيفت يظهر للي عليه شيفت بس. */
+function attIsGuard(email) { var g = A.admin && A.admin.guards, em = String(email || '').toLowerCase(); if (!g) { var x = (A.admin && A.admin.employees || []).filter(function (y) { return y.email === em; })[0]; return !!(x && x.shift); } return g.indexOf(em) >= 0; }
+function attShiftBad() { var g = A.admin && A.admin.guards; return !g ? [] : (A.admin.employees || []).filter(function (e) { return g.indexOf(e.email) < 0 && (e.shift || e.shiftPrev || e.shiftFrom); }); }
+function attClearShifts() {
+  var bad = attShiftBad();
+  askBox({ icon: 'warn', title: 'تشيل الشيفت من ' + bad.length + ' موظف؟', text: 'هيرجعوا لمواعيد الشركة (أو مواعيد موقعهم)، والأيام اللي فاتت هتتحسب من الأول على المواعيد دي. ده ممكن يغيّر التأخير والساعات في شيتاتهم القديمة.', ok: 'شيل الشيفت', cancel: 'رجوع', warn: true }).then(function (y) {
+    if (!y) return; busy();
+    ATT.call('clearShifts').then(function (r) { A.admin.employees = r.employees; A.day = null; SH.data = null; A.rep = null; done(); toast('✔ اتشال الشيفت من ' + r.cleared.length + ' موظف', 3500); attRR(); }).catch(fail);
+  });
+}
 function attEditEmp(email) {
   var e = A.admin.employees.filter(function (x) { return x.email === email; })[0];
   A.edit = { kind: 'emp', v: Object.assign({}, e), existing: true }; attRR(); window.scrollTo(0, 0);
 }
 function attEditAcc(email) { var u = staffOf(email); A.edit = { kind: 'acc', v: { email: u.email, name: u.full_name || u.email } }; attRR(); window.scrollTo(0, 0); }
 function attSaveEmp() {
-  var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim(), hours: normDigits($('ae_hours').value).replace(/[,٫]/, '.').trim(), shift: $('ae_shift').value, shiftFrom: $('ae_sfrom') ? $('ae_sfrom').value : '', lead: $('ae_lead') ? $('ae_lead').value : undefined };
+  var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim(), hours: normDigits($('ae_hours').value).replace(/[,٫]/, '.').trim(), shift: $('ae_shift') ? $('ae_shift').value : '', shiftFrom: $('ae_sfrom') ? $('ae_sfrom').value : '', lead: $('ae_lead') ? $('ae_lead').value : undefined, noFace: $('ae_noface').checked };
   busy('بحفظ الموظف…');
   ATT.call('saveEmployee', { employee: e }).then(function (list) { A.admin.employees = list; A.edit = null; A.day = null; SH.data = null; A.rep = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
 }
@@ -918,6 +976,8 @@ var AttMock = {
       saveSite: function (s) { var i = d.sites.map(function (x) { return x.id; }).indexOf(s.id); if (i >= 0) d.sites[i] = s; else d.sites.push(s); },
       saveEmployee: function (e) { var i = d.employees.map(function (x) { return x.email; }).indexOf(e.email); if (i >= 0) d.employees[i] = e; else d.employees.push(e); },
       saveSettings: function (o) { Object.assign(d.settings, o); },
+      voids: function () { return JSON.parse(JSON.stringify(d.voids || [])); },
+      saveVoid: function (v) { d.voids = d.voids || []; var i = d.voids.map(function (x) { return x.email + '|' + x.date; }).indexOf(v.email + '|' + v.date); if (i >= 0) d.voids[i] = v; else d.voids.push(v); },
       leaves: function () { return JSON.parse(JSON.stringify(d.leaves)); },
       saveLeave: function (l) { var i = d.leaves.map(function (x) { return x.id; }).indexOf(l.id); if (i >= 0) d.leaves[i] = l; else d.leaves.push(l); },
       saveSelfie: function (b64) { var id = 'mock' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); d.photos[id] = b64.length < 120000 ? b64 : ''; return id; },

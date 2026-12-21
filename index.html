@@ -527,8 +527,11 @@ html.night{--side-bg:#261e19;--side-ink:#dccdbd;--side-on:#4a382d;--side-line:#4
 <script src="ui.js?v=36"></script>
 <script>
 // ================= الاتصال بالدرايف =================
+// تسجيل التوثيق قبل الأعمال: للي يقدر يسجّل فيه بس (canBefore). الأدوار بتتعدّل من مرحلة قبل الأعمال بس.
+var API_BEFORE = ['addPhotos', 'inboxFolder', 'replaceRowPhoto', 'saveElement', 'setLeaves', 'applySpaces', 'uploadPlan', 'deletePlan', 'deletePhoto', 'importBatch', 'importFolders'], API_LEVELS = ['addLevel', 'editLevel', 'deleteLevel'];
 function api(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
+  if ((API_BEFORE.indexOf(fn) >= 0 || API_LEVELS.indexOf(fn) >= 0 && S.mode === 'before') && !canBefore(args[0])) return Promise.reject(new Error('التوثيق قبل الأعمال بيسجّل فيه المسؤولين اللي اختارهم رئيس الإدارة الهندسية للمشروع بس.'));
   return Promise.resolve().then(function () { return SERVER[fn].apply(null, args); });
 }
 
@@ -1386,7 +1389,7 @@ function renderDuring() {
   if (!d) {
     $('app').innerHTML = '<div class="card"><h2>' + esc(p.name) + '</h2><div class="muted">المشروع ده لسه في مرحلة قبل الأعمال.</div>' +
       '<button class="btn block" style="margin-top:10px" onclick="enableDuring()">🏗 نقل المشروع لمرحلة أثناء الأعمال</button>' +
-      (canEng() ? '<button class="btn ghost block" style="margin-top:8px" onclick="S.mode=\'before\';render()">📐 فتح التكويد (قبل الأعمال)</button>' : '') + '</div>';
+      (canEng() || canBefore(S.project && S.project.id) ? '<button class="btn ghost block" style="margin-top:8px" onclick="S.mode=\'before\';render()">📐 فتح التكويد (قبل الأعمال)</button>' : '') + '</div>';
     return;
   }
   var nPh = 0; d.entries.forEach(function (e) { nPh += e.photos.length; });
@@ -1394,7 +1397,7 @@ function renderDuring() {
     '<div class="muted">' + boqItems().length + ' بند في المقايسة · ' + d.entries.length + ' توثيق · ' + nPh + ' صورة</div></div>' +
     (run ? '<a class="btn secondary small" target="_blank" href="' + d.folderUrl + '">فولدر التوثيق</a>' : '') +
     (run && d.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + d.sheetUrl + '">سجل الأعمال</a>' : '') +
-    (p.onlyDuring || !canEng() ? '' : '<button class="btn ghost small" onclick="S.mode=\'before\';render()">📐 قبل الأعمال</button>') + '</div>' + chatBtn(p.id) + '</div>';
+    (p.onlyDuring || !canEng() && !canBefore(p.id) ? '' : '<button class="btn ghost small" onclick="S.mode=\'before\';render()">📐 قبل الأعمال</button>') + '</div>' + chatBtn(p.id) + '</div>';
   if (S.dtab === 'coding' && !isAdmin() && !docsManager()) S.dtab = 'log';
   var bqEd = vBoqEd(p.id);
   if (S.dtab === 'boq' ? !bqEd : !run && S.dtab !== 'report') S.dtab = 'log';

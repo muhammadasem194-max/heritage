@@ -133,6 +133,25 @@ function vEfuSet(pid) {
     '<button class="btn" onclick="vEfuOk(\'' + pid + '\')">' + ic('check') + '<span>حفظ</span></button>');
 }
 function vEfuOk(pid) { var u = $('v_efu').value || null; vClose(); vDo(vRpc('v36_set_efu', { p_project: pid, p_user: u }), function () { vLoad(1).then(function () { toast('✔ اتحفظ'); vRR(); }); }); }
+/** المسؤولين عن التوثيق قبل الأعمال في المشروع (v36_set_bwr): رئيس الإدارة الهندسية بيختارهم من قسم التراث أو المكتب الفني بالموقع. */
+function vBwr(pid) { return (vDb().bwrm || {})[pid] || []; }
+function vBwrSet() { return isSuper() || vR.adm('engineering'); }
+function vBwrPeople(pid) {
+  return vPeople().filter(function (p) {
+    return p.on && p.k === 'emp' && (p.deps.some(function (d) { return d.id === 'eng_heritage'; }) || p.deps.some(function (d) { return d.id === 'techoffice'; }) && p.projs.some(function (x) { return x.id === pid; }));
+  }).sort(function (a, b) { return a.n.localeCompare(b.n, 'ar'); });
+}
+function vBwrEdit(pid) {
+  var cur = vBwr(pid), l = vBwrPeople(pid);
+  if (!l.length) return toast('مفيش حد في قسم التراث أو المكتب الفني المتعيّن على المشروع ده.', 4000);
+  vModal('المسؤولين عن التوثيق قبل الأعمال', '<p class="muted">هما بس اللي يسجّلوا في التوثيق قبل الأعمال للمشروع ده (مع رئيس الإدارة الهندسية). باقي الإدارة الهندسية بيشوفوا بس. اللي يتضاف بيوصله إشعار.</p>' +
+    l.map(function (p) { var tof = !p.deps.some(function (d) { return d.id === 'eng_heritage'; }); return '<label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" class="v_bwr" value="' + esc(p.id) + '"' + (cur.indexOf(p.id) >= 0 ? ' checked' : '') + '><span class="grow nt">' + esc(p.n) + '<small class="muted"> — ' + esc(p.job || (tof ? 'المكتب الفني' : 'قسم التراث')) + '</small></span></label>'; }).join('') + '<div id="v_err"></div>',
+    '<button class="btn" onclick="vBwrOk(\'' + pid + '\')">' + ic('check') + '<span>حفظ</span></button>');
+}
+function vBwrOk(pid) {
+  var ids = [].slice.call(document.querySelectorAll('.v_bwr')).filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
+  vClose(); vDo(vRpc('v36_set_bwr', { p_project: pid, p_users: ids }), function () { vLoad(1).then(function () { toast('✔ اتحفظ'); vRR(); }); });
+}
 /** الموقع ده مش مشروع (زي الفرع الرئيسي): بيتشال من المشروعات ويفضل موقع حضور. */
 function vNpSet(pid, on) {
   var p = vProj(pid) || { name: vProjName(pid) };
@@ -145,9 +164,10 @@ function vNpSet(pid, on) {
   var over = vTabOver;
   vTabOver = function (p) {
     var h = over(p); if (!vR.full(p.id)) return h;
-    var u = vEfu(p.id), can = vR.efuSet();
-    return vSec('المتابعة من الإدارة الهندسية', u ? '<div>مهندس المتابعة: <b class="nt">' + esc(vPName(u)) + '</b></div>' : '<div class="alert warn">' + ic('warn') + ' المشروع ده لسه مالوش مهندس متابعة من الإدارة الهندسية.</div>',
-      (can ? vBtn(u ? 'تغيير' : 'تعيين مهندس متابعة', 'vEfuSet(\'' + p.id + '\')', 'user', u ? 'ghost' : '') : '') + (vR.head() ? vBtn('ده مش مشروع', 'vNpSet(\'' + p.id + '\',1)', 'x', 'ghost') : '')) + h;
+    var u = vEfu(p.id), can = vR.efuSet(), bw = vBwr(p.id);
+    return vSec('المتابعة من الإدارة الهندسية', (u ? '<div>مهندس المتابعة: <b class="nt">' + esc(vPName(u)) + '</b></div>' : '<div class="alert warn">' + ic('warn') + ' المشروع ده لسه مالوش مهندس متابعة من الإدارة الهندسية.</div>') +
+      '<div style="margin-top:6px">مسؤولين التوثيق قبل الأعمال: ' + (bw.length ? '<b class="nt">' + bw.map(function (x) { return esc(vPName(x)); }).join('، ') + '</b>' : '<span class="muted">لسه محدش (رئيس الإدارة الهندسية بس)</span>') + '</div>',
+      (can ? vBtn(u ? 'تغيير' : 'تعيين مهندس متابعة', 'vEfuSet(\'' + p.id + '\')', 'user', u ? 'ghost' : '') : '') + (vBwrSet() ? vBtn('مسؤولين قبل الأعمال', 'vBwrEdit(\'' + p.id + '\')', 'camera', 'ghost') : '') + (vR.head() ? vBtn('ده مش مشروع', 'vNpSet(\'' + p.id + '\',1)', 'x', 'ghost') : '')) + h;
   };
   var list = V.P.projects;
   V.P.projects = function (st) {

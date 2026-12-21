@@ -21,6 +21,12 @@ function sectorMember() { return SB.signedIn() && (isSuper() || !!(PROF && PROF.
 function canEng() {
   return canDept('docs');
 }
+/** يسجّل في التوثيق قبل الأعمال للمشروع ده: عضو مجلس الإدارة، ورئيس الإدارة الهندسية، واللي رئيس الإدارة الهندسية اختارهم للمشروع (قسم التراث أو المكتب الفني بالموقع). الباقي يشوف بس. */
+function canBefore(pid) {
+  if (!SB.signedIn()) return true;
+  if (isSuper() || adminDepts().indexOf('engineering') >= 0) return true;
+  return !!pid && typeof vDb === 'function' && ((vDb().bwrm || {})[pid] || []).indexOf(PROF && PROF.id) >= 0;
+}
 /** الشاشة دي تبع أنهي إدارة؟ (الحضور والإجازات والإشعارات لكل الموظفين، فمالهمش إدارة) */
 function deptOf(v) { return v === 'docs' || v === 'heritage' || v === 'arch' ? 'docs' : v === 'projects' || v === 'teams' || v === 'prep' || inSector(v) ? 'projects' : v === 'hr' || v === 'workers' || HR_VIEWS[v] ? 'hr' : v === 'finance' || v === 'procurement' ? v : ''; }
 var DEPT_LOCK = { docs: 'الإدارة الهندسية لموظفينها بس.', projects: 'قطاع المشروعات لموظفينه بس.', hr: 'إدارة الموارد البشرية لموظفينها بس.', finance: 'الإدارة المالية لموظفينها بس.', procurement: 'إدارة المشتريات لموظفينها بس.' };

@@ -8,7 +8,7 @@ var V = { d: null, T: {}, P: {}, p: 'home', stack: [], ret: null, flt: {}, pg: {
 
 // ================= البيانات =================
 /** كل اللي الحساب ده يقدر يشوفه بيتحمّل مرة لما يدخل، وبيتحمّل تاني بعد كل حفظ. */
-function vEmptyDb() { return { flow: {}, rdef: {}, pdef: {}, mgacc: {}, dopen: {}, pins: {}, prole: {}, pacc: {}, npl: [], efum: {}, sbxm: {} }; }
+function vEmptyDb() { return { flow: {}, rdef: {}, pdef: {}, mgacc: {}, dopen: {}, pins: {}, prole: {}, pacc: {}, npl: [], efum: {}, bwrm: {}, sbxm: {} }; }
 function vDb() { return V.d || (V.d = vEmptyDb()); }
 /** الكاش بس. الحفظ نفسه بيروح للسيرفر (vDo). */
 function vSave() { V.c = null; }
@@ -19,8 +19,8 @@ function vLoad(fresh) {
   var me = vMe();
   V.loading = Promise.all([vRpc('v36_load'), vRpc('v36_people'), vRpc('v36_proj_list')]).then(function (x) {
     var L = x[0] || {}, s = L.settings || {}, d = vEmptyDb();
-    d.flow = s.flow || {}; d.rdef = s.rdef || {}; d.dopen = s.dopen || {}; d.npl = (s.np || {}).ids || []; d.efum = {}; d.sbxm = {}; d.pins[me || 'x'] = s['pins:' + me] || [];
-    Object.keys(s).forEach(function (k) { if (k.indexOf('pdef:') === 0) d.pdef[k.slice(5)] = s[k]; else if (k.indexOf('mgacc:') === 0) d.mgacc[k.slice(6)] = s[k]; else if (k.indexOf('efu:') === 0) d.efum[k.slice(4)] = s[k].u; else if (k.indexOf('sbx:') === 0) d.sbxm[k.slice(4)] = s[k].u; });
+    d.flow = s.flow || {}; d.rdef = s.rdef || {}; d.dopen = s.dopen || {}; d.npl = (s.np || {}).ids || []; d.efum = {}; d.bwrm = {}; d.sbxm = {}; d.pins[me || 'x'] = s['pins:' + me] || [];
+    Object.keys(s).forEach(function (k) { if (k.indexOf('pdef:') === 0) d.pdef[k.slice(5)] = s[k]; else if (k.indexOf('mgacc:') === 0) d.mgacc[k.slice(6)] = s[k]; else if (k.indexOf('efu:') === 0) { d.efum[k.slice(4)] = s[k].u || ''; d.bwrm[k.slice(4)] = s[k].b || []; } else if (k.indexOf('sbx:') === 0) d.sbxm[k.slice(4)] = s[k].u; });
     (L.access || []).forEach(function (a) { var k = a.project + ':' + a.user; d.prole[k] = a.role; if (a.acc && Object.keys(a.acc).length) d.pacc[k] = a.acc; });
     (L.records || []).forEach(function (r) { (d[r._k] = d[r._k] || []).push(r); });
     V.d = d; V.ppl = x[1] || { users: [], workers: [] }; V.prj = x[2] || []; V.ready = true; V.err = ''; V.c = null; V.lab = {}; V.pay = {};
@@ -215,7 +215,17 @@ function vAcc(pid, uid) { var k = vPRole(pid, uid), a = Object.assign(vRoleAcc(k
 function vMyAcc(pid) { return vC('acc:' + pid, function () { return vR.inP(pid) && !vR.mgr(pid) ? vAcc(pid, vMe()) : {}; }); }
 /** رئيس القطاع قفل التكاليف والأسعار على مدير المشروع ده. */
 function vLocked(pid) { return !vMgAcc(pid).cost; }
+/** توزيع شغل الإدارة الهندسية (2026-12-21، نفس v36_tab في phase21): المستندات ترفعها الإدارة الهندسية بس، والجدول الزمني يسجّل فيه القسم المعماري ورئيس الإدارة الهندسية بس، وحصر الكميات مفتوح للإدارة الهندسية كمان. */
+function vEngAny() { return ['engineering', 'eng_heritage', 'eng_arch'].some(memberOf); }
 function vTabLv(pid, k) {
+  var n = vTabLv0(pid, k);
+  if (vR.sup() || vR.head()) return n;
+  if (k === 'docs') return vEngAny() ? 2 : Math.min(n, 1);
+  if (k === 'plan') return memberOf('eng_arch') || vR.adm('engineering') ? 2 : Math.min(n, 1);
+  if (k === 'boq' && vEngAny()) return 2;
+  return n;
+}
+function vTabLv0(pid, k) {
   if (VCOSTOFF && (k === 'cost' || k === 'contract')) return 0;
   if (vR.sup() || vR.head()) return 2;
   if (k === 'perm') return vR.mgr(pid) || vEngToh() ? 1 : 0;
