@@ -751,6 +751,7 @@
     'فتح المقايسة والكميات': 'Open BOQ & Quantities',
     'المقايسة لسه ما اترفعتش': 'The BOQ has not been uploaded yet',
     'السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف CSV.': 'A row with no number becomes a group. Or upload a CSV file.',
+    'السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف Excel أو CSV.': 'A row with no number becomes a group. Or upload an Excel or CSV file.', 'ملف Excel أو CSV': 'Excel or CSV file',
     'وانسخها والصقها هنا.': 'then copy and paste them here.',
     'رفع المقايسة': 'Upload BOQ',
     'النشاط': 'Activity', 'المكان': 'Location', 'البداية': 'Start', 'الإدارة المسؤولة': 'Responsible department', 'الكمية المخططة': 'Planned quantity', 'بند المقايسة': 'BOQ item', 'النهاية': 'End'

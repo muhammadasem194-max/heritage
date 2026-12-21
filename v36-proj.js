@@ -450,9 +450,9 @@ function vBoqUpHtml(pid) {
   var cancel = '<button class="btn ghost small" onclick="VBI[\'' + P + '\']={};vRR()">إلغاء</button>';
   if (x === undefined || x === null) return vSec('رفع المقايسة المعتمدة', '<div class="muted">بحمّل ملف المشروع…</div>');
   if (!f) return vSec('رفع المقايسة المعتمدة', '<div class="muted">ملف التوثيق بتاع المشروع مش متاح دلوقتي. جرّب تاني بعد شوية.</div><div class="row" style="margin-top:8px">' + cancel + '</div>');
-  var h = '<div class="muted">من Excel: حدد الأعمدة بالترتيب <b><span>رقم البند</span> · <span>البيان</span> · <span>الوحدة</span> · <span>الكمية</span></b> وانسخها والصقها هنا. ولو معاها <b><span>الكمية الفعلية</span> · <span>الكمية المنفذة</span></b> في العمودين 5 و6 بيتحفظوا، ولو فيه عمود تاسع «منطوق البند كامل» بيبقى هو البيان. السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف CSV.</div>' +
+  var h = '<div class="muted">من Excel: حدد الأعمدة بالترتيب <b><span>رقم البند</span> · <span>البيان</span> · <span>الوحدة</span> · <span>الكمية</span></b> وانسخها والصقها هنا. ولو معاها <b><span>الكمية الفعلية</span> · <span>الكمية المنفذة</span></b> في العمودين 5 و6 بيتحفظوا، ولو فيه عمود تاسع «منطوق البند كامل» بيبقى هو البيان. السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف Excel أو CSV.</div>' +
     '<textarea id="vbi_t" style="min-height:130px;margin-top:10px;font-size:13px" dir="auto" placeholder="1-1	إزالة البياض المتهالك للحوائط حتى طبقة الحجر	م2	350" oninput="VBI[\'' + P + '\'].text=this.value;VBI[\'' + P + '\'].pv=null">' + esc(s.text || '') + '</textarea>' +
-    '<div class="row" style="margin-top:8px"><label class="btn ghost small" style="margin:0">ملف CSV<input type="file" accept=".csv,.txt,.json,.xlsx,.xls" class="hide" onchange="vBoqUpFile(\'' + P + '\',this)"></label><button class="btn ghost small" onclick="VBI[\'' + P + '\']={};vRR()">إلغاء</button><div class="grow"></div><button class="btn secondary" onclick="vBoqUpPv(\'' + P + '\')">معاينة</button></div>';
+    '<div class="row" style="margin-top:8px"><label class="btn ghost small" style="margin:0">ملف Excel أو CSV<input type="file" accept=".csv,.txt,.json,.xlsx,.xls" class="hide" onchange="vBoqUpFile(\'' + P + '\',this)"></label><button class="btn ghost small" onclick="VBI[\'' + P + '\']={};vRR()">إلغاء</button><div class="grow"></div><button class="btn secondary" onclick="vBoqUpPv(\'' + P + '\')">معاينة</button></div>';
   var pv = s.pv;
   if (pv) {
     var items = pv.items.filter(function (x) { return !x.section; }), grp = pv.items.length - items.length;
@@ -486,10 +486,12 @@ function vBoqUpFile(pid, input) {
   r.onload = function () { var s = VBI[pid]; s.text = String(r.result); s.pv = parseBoq(s.text); vRR(); };
   r.readAsText(f, 'utf-8');
 }
+/** رقم من Excel زي 69.78400000000001 بيتقرّب لـ 4 أرقام بعد العلامة. اللي مش رقم بيرجع زي ما هو علشان يتقال عليه غلط. */
+function vQ4(v) { v = normNum(v); return v !== '' && /^\d+(\.\d+)?(e-?\d+)?$/i.test(v) && !isNaN(+v) ? String(Math.round(+v * 1e4) / 1e4) : v; }
 function vBoqUpSave(pid, mode, force) {
   var s = VBI[pid]; if (!s || !s.pv || s.pv.errors.length) return;
   if (!force && mode === 'replace' && vBoq(pid).length && !confirm('استبدال المقايسة الحالية كلها بالجديدة؟')) return;
-  var qs = [], items = s.pv.items.map(function (x) { if (x.section || x.aq == null && x.dq == null) return x; var y = Object.assign({}, x), a = normNum(x.aq), d = normNum(x.dq); delete y.aq; delete y.dq; if (a !== '' || d !== '') qs.push({ no: x.no, q: normNum(x.qty), a: a, d: d }); return y; });
+  var qs = [], items = s.pv.items.map(function (x) { if (x.section || x.aq == null && x.dq == null) return x; var y = Object.assign({}, x), a = vQ4(x.aq), d = vQ4(x.dq); delete y.aq; delete y.dq; if (a !== '' || d !== '') qs.push({ no: x.no, q: vQ4(x.qty), a: a, d: d }); return y; });
   var bad = qs.filter(function (x) { return [x.a, x.d].some(function (v) { return v !== '' && !/^\d{1,12}(\.\d{1,4})?$/.test(v); }); });
   if (bad.length) return alert('الكمية الفعلية أو المنفذة مش رقم في البنود دي:\n' + bad.slice(0, 15).map(function (x) { return x.no; }).join('، '));
   qs.forEach(function (x) { if (!/^\d{1,12}(\.\d{1,6})?$/.test(x.q)) x.q = ''; });
