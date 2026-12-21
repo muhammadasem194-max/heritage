@@ -27,6 +27,11 @@ function canBefore(pid) {
   if (isSuper() || adminDepts().indexOf('engineering') >= 0) return true;
   return !!pid && typeof vDb === 'function' && ((vDb().bwrm || {})[pid] || []).indexOf(PROF && PROF.id) >= 0;
 }
+/** خانة «التكويد والمساقط»: موظفين الإدارة الهندسية كلهم (التراث والمعماري ورئيس الإدارة) ومجلس الإدارة بس. الباقي ما تظهرلهمش. */
+function canCode() {
+  if (!SB.signedIn()) return true;
+  return ['engineering', 'eng_heritage', 'eng_arch'].some(memberOf);
+}
 /** الشاشة دي تبع أنهي إدارة؟ (الحضور والإجازات والإشعارات لكل الموظفين، فمالهمش إدارة) */
 function deptOf(v) { return v === 'docs' || v === 'heritage' || v === 'arch' ? 'docs' : v === 'projects' || v === 'teams' || v === 'prep' || inSector(v) ? 'projects' : v === 'hr' || v === 'workers' || HR_VIEWS[v] ? 'hr' : v === 'finance' || v === 'procurement' ? v : ''; }
 var DEPT_LOCK = { docs: 'الإدارة الهندسية لموظفينها بس.', projects: 'قطاع المشروعات لموظفينه بس.', hr: 'إدارة الموارد البشرية لموظفينها بس.', finance: 'الإدارة المالية لموظفينها بس.', procurement: 'إدارة المشتريات لموظفينها بس.' };

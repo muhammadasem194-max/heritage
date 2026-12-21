@@ -130,9 +130,9 @@ function shInfo(e) { var u = staffOf(e.email) || { departments: [], projects: []
 /** اللي بيمضوا على ورق الموارد البشرية. */
 function lhSign() { return '<div class="lh-sign"><span>مدير الإدارة المالية<i></i></span><span>مدير إدارة الموارد البشرية<i></i></span></div>'; }
 /** المستند الرسمي بالعربي دايمًا (nt). */
-function lhPage(body) {
+function lhPage(body, cls) {
   var f = [LETTERHEAD.web, LETTERHEAD.email, LETTERHEAD.phone, LETTERHEAD.address].filter(Boolean);
-  return '<div class="lh nt" dir="rtl"><img class="lh-top" src="lh-top.jpg" alt=""><img class="lh-mark" src="lh-mark.jpg" alt=""><div class="lh-in">' + body + '</div><div class="lh-foot">' + f.map(function (x) { return '<span dir="ltr">' + esc(x) + '</span>'; }).join('') + '</div></div>';
+  return '<div class="lh nt' + (cls ? ' ' + cls : '') + '" dir="rtl"><img class="lh-top" src="lh-top.jpg" alt=""><img class="lh-mark" src="lh-mark.jpg" alt=""><div class="lh-in">' + body + '</div><div class="lh-foot">' + f.map(function (x) { return '<span dir="ltr">' + esc(x) + '</span>'; }).join('') + '</div></div>';
 }
 function shPage(e) {
   var s = shCalc(e), i = shInfo(e), d = A.me.now.date;
@@ -150,12 +150,12 @@ function shPrint(email) {
   var l = email ? SH.data.employees.filter(function (e) { return e.email === email; }) : shList(); if (!l.length) return;
   lhPrint(l.map(shPage).join(''), 'الشيت الشهري ' + SH.month + (email ? ' ' + l[0].name : ''));
 }
-/** يطبع صفحات على ورقة الشركة لوحدها، من غير هوامش المتصفح. title = اسم ملف الـ PDF. */
-function lhPrint(html, title) {
-  if (pdfPhone()) return pdfSave(html, title, true);
+/** يطبع صفحات على ورقة الشركة لوحدها، من غير هوامش المتصفح. title = اسم ملف الـ PDF. a3 = صفحات .lh.a3 على A3 بالعرض. */
+function lhPrint(html, title, a3) {
+  if (pdfPhone()) return pdfSave(html, title, a3 ? 'a3' : true);
   lhClean();
   var b = document.createElement('div'), st = document.createElement('style'), was = document.title;
-  b.id = 'lhPrint'; b.innerHTML = html; st.id = 'lhStyle'; st.textContent = '@media print{@page{size:A4;margin:0}}';
+  b.id = 'lhPrint'; b.innerHTML = html; st.id = 'lhStyle'; st.textContent = '@media print{@page{size:' + (a3 ? 'A3 landscape' : 'A4') + ';margin:0}}';
   document.head.appendChild(st); document.body.appendChild(b); document.body.classList.add('lh-on');
   // مش decode(): الصور جوه عنصر مخفي، وdecode ساعتها ما بيخلصش
   Promise.all([].map.call(b.querySelectorAll('img'), function (i) { return i.complete ? null : new Promise(function (r) { i.onload = i.onerror = r; }); })).then(function () {

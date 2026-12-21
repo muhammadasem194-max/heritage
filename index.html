@@ -398,6 +398,11 @@
   .lh-pay { margin-top: 16px; } .lh .lh-pay td, .lh .lh-pay th { font-size: 13.5px; padding: 8px; } .lh .net td { background: #e6d3bc; font-weight: 700; } .lh .lh-pay .net td { font-size: 17px; color: #640000; }
   .lh .lh-list td, .lh .lh-list th { font-size: 9.5px; padding: 5px 2px; } .lh .lh-list .who { text-align: right; font-size: 10.5px; width: 130px; }
   .lh-foot { position: absolute; bottom: 6px; left: 56px; right: 56px; border-top: 1px solid #d3bba5; padding-top: 5px; display: flex; justify-content: center; gap: 26px; font-size: 10.5px; color: #6d625a; }
+  /* جداول A3 بالعرض (المقايسة والبرنامج الزمني) */
+  .lh.a3 { width: 1587px; height: 1123px; } .lh.a3 .lh-top { height: 320px; object-fit: cover; } .lh.a3 .lh-in { padding: 4px 48px 0; } .lh.a3 .lh-foot { left: 48px; right: 48px; }
+  .lh .lh-grid th, .lh .lh-grid td { font-size: 11px; padding: 3px 5px; } .lh .lh-grid td.t { text-align: right; } .lh .lh-grid th small { font-weight: 400; font-size: 9.5px; } .lh .lh-grid td.gb { width: 300px; padding: 2px 4px; }
+  .lh-bar { position: relative; height: 12px; background: #f6efe5; } .lh-bar b { position: absolute; top: 0; bottom: 0; background: #d8c3a8; overflow: hidden; } .lh-bar b.ok { background: #a9c9a4; } .lh-bar b.late { background: #e5b3ad; }
+  .lh-bar em { position: absolute; top: 0; bottom: 0; inset-inline-start: 0; background: #640000; } .lh-bar b.ok em { background: #2f6b3c; } .lh-bar b.late em { background: #a3261b; } .lh-bar u { position: absolute; top: -2px; bottom: -2px; width: 1px; background: #1f5fa8; }
   #lhPrint { display: none; }
   @media print { body.lh-on > *:not(#lhPrint) { display: none !important; } body.lh-on #lhPrint { display: block; } #lhPrint .lh { break-after: page; break-inside: avoid; } #lhPrint .lh:last-child { break-after: auto; } }
   #menuBtn.dot { position: relative; }
@@ -527,11 +532,13 @@ html.night{--side-bg:#261e19;--side-ink:#dccdbd;--side-on:#4a382d;--side-line:#4
 <script src="ui.js?v=36"></script>
 <script>
 // ================= الاتصال بالدرايف =================
-// تسجيل التوثيق قبل الأعمال: للي يقدر يسجّل فيه بس (canBefore). الأدوار بتتعدّل من مرحلة قبل الأعمال بس.
-var API_BEFORE = ['addPhotos', 'inboxFolder', 'replaceRowPhoto', 'saveElement', 'setLeaves', 'applySpaces', 'uploadPlan', 'deletePlan', 'deletePhoto', 'importBatch', 'importFolders'], API_LEVELS = ['addLevel', 'editLevel', 'deleteLevel'];
+// تسجيل التوثيق قبل الأعمال: للي يقدر يسجّل فيه بس (canBefore).
+// التكويد والمساقط والأدوار: موظفين الإدارة الهندسية ومجلس الإدارة بس (canCode).
+var API_BEFORE = ['addPhotos', 'inboxFolder', 'replaceRowPhoto', 'saveElement', 'setLeaves', 'deletePhoto'], API_CODE = ['applySpaces', 'uploadPlan', 'deletePlan', 'importBatch', 'importFolders', 'addLevel', 'editLevel', 'deleteLevel', 'setOnlyDuring'];
 function api(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
-  if ((API_BEFORE.indexOf(fn) >= 0 || API_LEVELS.indexOf(fn) >= 0 && S.mode === 'before') && !canBefore(args[0])) return Promise.reject(new Error('التوثيق قبل الأعمال بيسجّل فيه المسؤولين اللي اختارهم رئيس الإدارة الهندسية للمشروع بس.'));
+  if (API_CODE.indexOf(fn) >= 0 && !canCode()) return Promise.reject(new Error('التكويد والمساقط لموظفين الإدارة الهندسية بس.'));
+  if (API_BEFORE.indexOf(fn) >= 0 && !canBefore(args[0])) return Promise.reject(new Error('التوثيق قبل الأعمال بيسجّل فيه المسؤولين اللي اختارهم رئيس الإدارة الهندسية للمشروع بس.'));
   return Promise.resolve().then(function () { return SERVER[fn].apply(null, args); });
 }
 
@@ -727,7 +734,7 @@ function renderNew() {
     '<h3>المرحلة</h3><div class="row">' + (canEng() ? ['before', 'during'] : ['during']).map(function (m) {
       var ph = S.newPhase || 'before';
       return '<button class="btn small ' + (ph === m ? '' : 'ghost') + '" onclick="S.newPhase=\'' + m + '\';keepNewForm()">' + (m === 'before' ? '📐 ' : '🏗 ') + MODE_AR[m] + '</button>';
-    }).join('') + '</div><div class="muted">مشروع «أثناء الأعمال» برضه بيستخدم نفس التكويد: استورده من «قبل الأعمال» ← المساقط.</div>' +
+    }).join('') + '</div><div class="muted">مشروع «أثناء الأعمال» برضه بيستخدم نفس التكويد: الإدارة الهندسية بتستورده من خانة «التكويد والمساقط» في ملف المشروع.</div>' +
     '<div style="margin-top:14px"><button class="btn block" onclick="submitNew()">' + (f ? 'تجهيز المشروع' : 'إنشاء المشروع والفولدرات') + '</button></div></div>';
   $('app').innerHTML = h;
   drawLevels();
@@ -775,8 +782,10 @@ function renderProject() {
       ? '<button class="btn block" onclick="S.mode=\'during\';render()">🏗 فتح التوثيق أثناء الأعمال ←</button>'
       : '<button class="btn ghost block" onclick="enableDuring()">🏗 نقل المشروع لمرحلة أثناء الأعمال</button>') + '</div>' +
     (typeof isSuper === 'function' && isSuper() ? '<div style="margin-top:8px;text-align:left"><button class="btn ghost small danger" onclick="deleteProjectAsk()">🗑 حذف المشروع</button></div>' : '') + '</div>';
-  if (S.tab === 'plans' && !isAdmin()) S.tab = 'site';
-  h += '<div class="tabs">' + [['plans', (isAdmin() ? '' : '🔒 ') + 'المساقط'], ['site', 'الموقع والتصوير'], ['register', 'سجل العناصر']].map(function (t) {
+  if (S.mode === 'coding') return renderCoding(counts);
+  if (S.tab === 'plans') S.tab = 'site';
+  h += (canCode() ? '<div class="row no-print" style="justify-content:flex-end;margin:-4px 0 8px"><button class="btn ghost small" onclick="vOpenDoc(\'' + p.id + '\',\'coding\')">📐 التكويد والمساقط</button></div>' : '') +
+    '<div class="tabs">' + [['site', 'الموقع والتصوير'], ['register', 'سجل العناصر']].map(function (t) {
     return '<button class="' + (S.tab === t[0] ? 'on' : '') + '" onclick="goTab(\'' + t[0] + '\')">' + t[1] + '</button>';
   }).join('') + '</div><div id="tab"></div>';
   $('app').innerHTML = h;
@@ -784,8 +793,24 @@ function renderProject() {
   else if (S.tab === 'site') renderSite();
   else renderRegister();
 }
+/** خانة «التكويد والمساقط» (S.mode = coding): الاستيراد من Claude والأدوار والمساقط وسجل العناصر. نفس بيانات التوثيق قبل وأثناء الأعمال. */
+function renderCoding(counts) {
+  var p = S.project;
+  if (!canCode()) { S.mode = p.during ? 'during' : 'before'; return render(); }
+  if (S.tab !== 'register') S.tab = 'plans';
+  if (!S.level || !levelObj()) S.level = p.levels[0] && p.levels[0].code;
+  var h = '<div class="card"><div class="row"><div class="grow"><b>📐 التكويد والمساقط</b> <span class="chip code">' + esc(p.building) + '</span>' +
+    '<div class="muted">' + p.levels.length + ' دور · ' + counts.spaces + ' فراغ · ' + counts.elements + ' عنصر' + (counts.pending ? ' · <span style="color:var(--warn)">' + counts.pending + ' معلّق</span>' : '') + '</div></div>' +
+    '<a class="btn secondary small" target="_blank" href="' + p.folderUrl + '">فولدر الدرايف</a></div>' +
+    '<div class="muted" style="margin-top:6px">التكويد ده واحد للتوثيق قبل الأعمال وأثناء الأعمال: أي فراغ أو عنصر بيتكود هنا بيظهر في الاتنين وانت بتصوّر.</div>' +
+    '<label class="row" style="margin:8px 0 0;gap:8px;font-weight:normal"><input type="checkbox" style="width:auto"' + (p.onlyDuring ? ' checked' : '') + ' onchange="setOnlyDuring(this.checked)"> المشروع ده «أثناء الأعمال» بس — ما يظهرش في قائمة «قبل الأعمال»</label></div>';
+  h += '<div class="tabs">' + [['plans', 'المساقط والتكويد'], ['register', 'سجل العناصر']].map(function (t) {
+    return '<button class="' + (S.tab === t[0] ? 'on' : '') + '" onclick="goTab(\'' + t[0] + '\')">' + t[1] + '</button>';
+  }).join('') + '</div><div id="tab"></div>';
+  $('app').innerHTML = h;
+  if (S.tab === 'plans') renderPlans(); else renderRegister();
+}
 
-// تبويب المساقط (التكويد والاستيراد) مقفول بكود الإدارة — بيفضل مفتوح لحد ما الآب يتقفل
 /** الكيبورد العربي بيكتب ٥٥٥٥ والفارسي ۵۵۵۵ — نحوّلهم لأرقام إنجليزي ونشيل أي مسافات. */
 function normDigits(s) {
   return String(s == null ? '' : s).replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); })
@@ -793,17 +818,12 @@ function normDigits(s) {
 }
 function isAdmin() { return sessionStorage.getItem('hc_admin') === '1'; }
 function goTab(t) {
-  if (t === 'plans' && !isAdmin()) {
-    var pin = prompt('تبويب المساقط للإدارة والمكتب الفني.\nاكتب كود الإدارة (4 أرقام):');
-    if (pin === null) return;
-    if (normDigits(pin) !== normDigits((window.HERITAGE_CONFIG || {}).adminPin)) return alert('الكود غلط');
-    sessionStorage.setItem('hc_admin', '1');
-  }
+  if (t === 'plans' && (S.mode !== 'coding' || !canCode())) return;
   S.tab = t; render();
 }
 
-/** يقدر يعدّل ويحذف الأدوار والمساقط: الإدارة (كود الإدارة) أو الـ Super Admin. */
-function docsManager() { return isAdmin() || (typeof isSuper === 'function' && isSuper()); }
+/** يقدر يعدّل ويحذف الأدوار والمساقط: موظفين الإدارة الهندسية ومجلس الإدارة (جوه خانة التكويد). */
+function docsManager() { return S.mode === 'coding' && canCode(); }
 function levelSelect(onchange) {
   return '<div class="row" style="margin-bottom:10px"><select class="grow" onchange="S.level=this.value;' + onchange + '">' +
     S.project.levels.map(function (l) { return '<option value="' + l.code + '"' + (l.code === S.level ? ' selected' : '') + '>' + l.code + (l.name ? ' — ' + esc(l.name) : '') + '</option>'; }).join('') +
@@ -1066,7 +1086,7 @@ function renderSite() {
   var h = levelSelect('S.space=null;S.zone=\'\';S.capture=null;render()');
   var sp = spacesOf(S.level);
   h += planBtn();
-  if (!sp.length) { $('tab').innerHTML = h + '<div class="empty">مفيش فراغات معتمدة في الدور ده. روح لتبويب المساقط وحلّل المسقط الأول.</div>'; return; }
+  if (!sp.length) { $('tab').innerHTML = h + '<div class="empty">مفيش فراغات معتمدة في الدور ده. الإدارة الهندسية بتضيفها من خانة «التكويد والمساقط».</div>'; return; }
   var plan = planSvg(S.level, S.space, 'pickSpace');
   h += '<div class="card"><h2>اختار الفراغ</h2>' + (plan ? '<div class="muted">دوس على الفراغ اللي إنت فيه في المسقط، أو اختاره من تحت:</div>' + plan : '') + '<div class="grid"' + (plan ? ' style="margin-top:8px"' : '') + '>' + sp.map(function (s) {
     return '<button class="space-btn' + (S.space === s.code ? ' on' : '') + '" onclick="pickSpace(\'' + s.code + '\')"><span class="code">' + s.code + '</span><small>' + esc(s.usage || '—') + '</small></button>';
@@ -1098,7 +1118,7 @@ function renderSpacePanel() {
   var order = { WL: 0, D: 1, W: 2, FL: 3, CL: 4 };
   var els = spaceEls();
   h += '<div class="card"><h2 id="shotCount">' + shotText() + '</h2>';
-  if (!els.length) h += '<div class="muted">مفيش عناصر متكودة في الفراغ ده. استورد التكويد من مشروع Claude في تبويب المساقط.</div>';
+  if (!els.length) h += '<div class="muted">مفيش عناصر متكودة في الفراغ ده. الإدارة الهندسية بتستورد التكويد من خانة «التكويد والمساقط».</div>';
   els.sort(function (a, b) { return (order[a.kind] - order[b.kind]) || ((a.code || a.label || 'z') < (b.code || b.label || 'z') ? -1 : 1); }).forEach(function (r) {
     h += '<div class="list-item" style="cursor:default' + (rowShot(r) ? ';background:var(--shot)' : '') + '"><div class="grow"><span class="code">' + esc(r.code || 'معلّق') + '</span>' +
       (r.label ? ' <b>' + esc(r.label) + '</b>' : '') +
@@ -1389,7 +1409,7 @@ function renderDuring() {
   if (!d) {
     $('app').innerHTML = '<div class="card"><h2>' + esc(p.name) + '</h2><div class="muted">المشروع ده لسه في مرحلة قبل الأعمال.</div>' +
       '<button class="btn block" style="margin-top:10px" onclick="enableDuring()">🏗 نقل المشروع لمرحلة أثناء الأعمال</button>' +
-      (canEng() || canBefore(S.project && S.project.id) ? '<button class="btn ghost block" style="margin-top:8px" onclick="S.mode=\'before\';render()">📐 فتح التكويد (قبل الأعمال)</button>' : '') + '</div>';
+      (canCode() ? '<button class="btn ghost block" style="margin-top:8px" onclick="vOpenDoc(\'' + p.id + '\',\'coding\')">📐 التكويد والمساقط</button>' : '') + '</div>';
     return;
   }
   var nPh = 0; d.entries.forEach(function (e) { nPh += e.photos.length; });
@@ -1398,39 +1418,20 @@ function renderDuring() {
     (run ? '<a class="btn secondary small" target="_blank" href="' + d.folderUrl + '">فولدر التوثيق</a>' : '') +
     (run && d.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + d.sheetUrl + '">سجل الأعمال</a>' : '') +
     (p.onlyDuring || !canEng() && !canBefore(p.id) ? '' : '<button class="btn ghost small" onclick="S.mode=\'before\';render()">📐 قبل الأعمال</button>') + '</div>' + chatBtn(p.id) + '</div>';
-  if (S.dtab === 'coding' && !isAdmin() && !docsManager()) S.dtab = 'log';
   var bqEd = vBoqEd(p.id);
-  if (S.dtab === 'boq' ? !bqEd : !run && S.dtab !== 'report') S.dtab = 'log';
-  h += '<div class="tabs no-print">' + [['log', '📷 التوثيق']].concat(bqEd ? [['boq', 'المقايسة']] : [], run ? [['coding', (isAdmin() || docsManager() ? '' : '🔒 ') + '📐 التكويد والمسقط']] : [], [['report', 'التقارير']]).map(function (t) {
+  if (S.dtab === 'boq' ? !bqEd : !run && S.dtab !== 'report' || S.dtab === 'coding') S.dtab = 'log';
+  h += (canCode() ? '<div class="row no-print" style="justify-content:flex-end;margin:-4px 0 8px"><button class="btn ghost small" onclick="vOpenDoc(\'' + p.id + '\',\'coding\')">📐 التكويد والمساقط</button></div>' : '') +
+    '<div class="tabs no-print">' + [['log', '📷 التوثيق']].concat(bqEd ? [['boq', 'المقايسة']] : [], [['report', 'التقارير']]).map(function (t) {
     return '<button class="' + (S.dtab === t[0] ? 'on' : '') + '" onclick="goDTab(\'' + t[0] + '\')">' + t[1] + '</button>';
   }).join('') + '</div><div id="tab"></div>';
   $('app').innerHTML = h;
   if (S.dtab === 'boq') renderBoq();
   else if (S.dtab === 'report') renderReportTab();
-  else if (S.dtab === 'coding') renderDuringCoding();
   else renderWorkLog();
 }
 function goDTab(t) {
-  if (t === 'boq' ? !vBoqEd(S.project.id) : t === 'coding' && !runsProject(S.project.id)) return;
-  if (t === 'coding' && !isAdmin() && !docsManager()) {
-    var pin = prompt('التكويد والمساقط للإدارة والمكتب الفني.\nاكتب كود الإدارة (4 أرقام):');
-    if (pin === null) return;
-    if (normDigits(pin) !== normDigits((window.HERITAGE_CONFIG || {}).adminPin)) return alert('الكود غلط');
-    sessionStorage.setItem('hc_admin', '1');
-  }
+  if (t === 'boq' ? !vBoqEd(S.project.id) : t === 'coding') return;
   S.dtab = t; render();
-}
-/** تبويب التكويد جوه «أثناء الأعمال»: نفس الاستيراد والمساقط بتوع «قبل»، والسجل مشترك. */
-function renderDuringCoding() {
-  var p = S.project;
-  if (!S.level || !levelObj()) S.level = p.levels[0] && p.levels[0].code;
-  renderPlans();
-  var note = p.onlyDuring
-    ? '<div class="alert ok">المشروع ده للتوثيق أثناء الأعمال بس. التكويد بتاعه بيتعمل هنا: الصق رد Claude في كارت الاستيراد، وبعدها الفراغات والمسقط هيظهروا في التوثيق.</div>'
-    : '<div class="alert ok">التكويد ده نفسه بتاع «قبل الأعمال» — أي فراغ أو عنصر اتكود هناك موجود هنا تلقائي، وأي تعديل هنا بيظهر هناك.</div>';
-  var tog = docsManager() ? '<label class="row" style="margin:4px 4px 12px;gap:8px;font-weight:normal"><input type="checkbox" style="width:auto"' + (p.onlyDuring ? ' checked' : '') +
-    ' onchange="setOnlyDuring(this.checked)"> المشروع ده «أثناء الأعمال» بس — ما يظهرش في قائمة «قبل الأعمال»</label>' : '';
-  $('tab').innerHTML = note + tog + $('tab').innerHTML;
 }
 function setOnlyDuring(v) {
   busy();
@@ -1704,7 +1705,7 @@ function parseBoq(text) {
         var no = String(x.no != null ? x.no : (x.item || x.number || '')).trim(), title = String(x.title || x.description || x.desc || '').trim();
         if (!title) return;
         if (!no || x.section) items.push(+x.lvl === 1 || +x.lvl === 2 ? { section: true, title: title, lvl: +x.lvl } : { section: true, title: title });
-        else items.push({ no: no, title: title, unit: String(x.unit || ''), qty: x.qty != null ? String(x.qty) : (x.quantity != null ? String(x.quantity) : '') });
+        else { var it = { no: no, title: title, unit: String(x.unit || ''), qty: x.qty != null ? String(x.qty) : (x.quantity != null ? String(x.quantity) : '') }, xa = x.actual != null ? x.actual : x.a, xd = x.done != null ? x.done : x.d; if (xa != null && xa !== '') it.aq = String(xa); if (xd != null && xd !== '') it.dq = String(xd); items.push(it); }
       });
     } catch (e) { errors.push('الـ JSON مش سليم: ' + e.message); }
   } else {
@@ -1714,12 +1715,13 @@ function parseBoq(text) {
       c = c.map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); });
       while (c.length && !c[c.length - 1]) c.pop();
       if (!c.length) return;
-      var no = c[0] || '', title = c[1] || '', unit = c[2] || '', qty = c[3] || '';
+      // ملف المهارة: 9 أعمدة (… الفعلية، المنفذة، النسبتين، منطوق البند كامل). الكامل هو البيان، والفعلية والمنفذة بيتحفظوا في كميات البند.
+      var no = c[0] || '', title = c[8] || c[1] || '', unit = c[2] || '', qty = c[3] || '', aq = c.length > 4 ? c[4] || '' : '', dq = c.length > 5 ? c[5] || '' : '';
       if (c.length === 1) { title = c[0]; no = ''; }
       if (/رقم|^م$|^no\.?$|item|^البند$/i.test(no) && /بيان|وصف|description|البند|الأعمال/i.test(title)) return; // سطر العناوين
       if (!title) return;
       if (!no) items.push({ section: true, title: title });
-      else items.push({ no: no, title: title, unit: unit, qty: qty });
+      else items.push(aq || dq ? { no: no, title: title, unit: unit, qty: qty, aq: aq, dq: dq } : { no: no, title: title, unit: unit, qty: qty });
     });
   }
   var seen = {};

@@ -11,9 +11,10 @@ function printPage(title) {
   var el = document.querySelector('#app .rep'); if (!el) return toast('اعرض التقرير الأول.', 3000);
   pdfSave(el.outerHTML, title, false);
 }
-/** html = صفحات .lh جاهزة (sheets)، أو تقرير .rep بيتقسّم على صفحات. */
+/** html = صفحات .lh جاهزة (sheets)، أو تقرير .rep بيتقسّم على صفحات. sheets = 'a3': صفحات .lh.a3 على ورقة A3 بالعرض. */
 function pdfSave(html, title, sheets) {
-  var b = document.createElement('div'), name = safeFile(title).trim() + '.pdf';
+  var b = document.createElement('div'), name = safeFile(title).trim() + '.pdf', was = [PDF_W, PDF_H], back = function () { PDF_W = was[0]; PDF_H = was[1]; };
+  if (sheets === 'a3') { PDF_W = 1587; PDF_H = 1123; }
   b.style.cssText = 'position:fixed;left:0;top:0;width:' + (sheets ? PDF_W : PDF_W - 2 * PDF_M) + 'px;visibility:hidden;pointer-events:none;z-index:-1;font-size:' + (sheets ? '' : '12px');
   b.innerHTML = html;
   [].forEach.call(b.querySelectorAll('.no-print'), function (x) { x.remove(); });
@@ -23,11 +24,11 @@ function pdfSave(html, title, sheets) {
     .then(function () { return new Promise(function (r) { setTimeout(r, 60); }); }) // الترجمة والتنسيق يخلصوا
     .then(function () { return pdfPages(b, sheets); })
     .then(function (l) {
-      b.remove(); done(); var f = pdfFile(l, title);
+      b.remove(); done(); back(); var f = pdfFile(l, title);
       if (!navigator.standalone) { saveFile(f, name); toast('✔ ملف الـ PDF نزل في التنزيلات', 4000); return f; }
       // الآيفون بيفتح شاشة الحفظ من ضغطة جديدة بس
       return askBox({ icon: 'file', title: 'ملف الـ PDF جاهز', text: 'دوس «حفظ أو مشاركة» علشان تحفظه في الملفات أو تبعته.', ok: 'حفظ أو مشاركة', cancel: 'إلغاء' }).then(function (y) { if (y) saveFile(f, name); return f; });
-    }).catch(function (e) { b.remove(); fail(e); });
+    }).catch(function (e) { b.remove(); back(); fail(e); });
 }
 
 // ---------- الرسم ----------
@@ -135,7 +136,7 @@ function pdfPages(b, sheets) {
       l.forEach(function (x) { if (x.z > j.y && x.a < j.z) x.f(cx); });
       cx.restore();
       return new Promise(function (ok, no) { cv.toBlob(function (bl) { if (bl) ok(bl); else no(new Error('الصفحة ما اترسمتش. جرّب فترة أقصر.')); }, 'image/jpeg', 0.85); });
-    }).then(function (bl) { return bl.arrayBuffer(); }).then(function (a) { out.push({ d: new Uint8Array(a), w: cv.width, h: cv.height }); });
+    }).then(function (bl) { return bl.arrayBuffer(); }).then(function (a) { out.push({ d: new Uint8Array(a), w: cv.width, h: cv.height, pt: PDF_W > 1000 ? [1190.55, 841.89] : [595.28, 841.89] }); });
   }, Promise.resolve()).then(function () { cv.width = cv.height = 0; return out; });
 }
 
@@ -150,8 +151,8 @@ function pdfFile(pages, title) {
   obj(2, '<</Type/Pages/Count ' + n + '/Kids[' + pages.map(function (p, i) { return 4 + i * 3 + ' 0 R'; }).join(' ') + ']>>');
   obj(3, '<</Title<' + hex + '>>>');
   pages.forEach(function (p, i) {
-    var a = 4 + i * 3, c = enc.encode('q 595.28 0 0 841.89 0 0 cm /I Do Q');
-    obj(a, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]/Resources<</XObject<</I ' + (a + 2) + ' 0 R>>>>/Contents ' + (a + 1) + ' 0 R>>');
+    var a = 4 + i * 3, W = p.pt ? p.pt[0] : 595.28, H = p.pt ? p.pt[1] : 841.89, c = enc.encode('q ' + W + ' 0 0 ' + H + ' 0 0 cm /I Do Q');
+    obj(a, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 ' + W + ' ' + H + ']/Resources<</XObject<</I ' + (a + 2) + ' 0 R>>>>/Contents ' + (a + 1) + ' 0 R>>');
     obj(a + 1, '<</Length ' + c.length + '>>', c);
     obj(a + 2, '<</Type/XObject/Subtype/Image/Width ' + p.w + '/Height ' + p.h + '/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ' + p.d.length + '>>', p.d);
   });

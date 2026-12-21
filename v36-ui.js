@@ -84,7 +84,7 @@ function vRoleName() { if (!PROF) return ''; if (PROF.is_super_admin) return 'ع
   };
   function vSaveUi() { try { if (S.view === 'x') sessionStorage.setItem('v36_p', V.p); else sessionStorage.removeItem('v36_p'); } catch (e) { } }
   // التوثيق الفوتوغرافي بتاع v35 بيظهر جوه ملف المشروع
-  function chrome() { if (S.project && S.view === 'project') { V.c = null; $('app').insertAdjacentHTML('afterbegin', '<div class="v36 no-print">' + vPHead(S.project.id, 'photos') + vPhotoSwitch(S.project.id, S.mode === 'during' ? 'during' : 'before') + '</div>'); vTabSee(); } }
+  function chrome() { if (S.project && S.view === 'project') { V.c = null; $('app').insertAdjacentHTML('afterbegin', '<div class="v36 no-print">' + vPHead(S.project.id, S.mode === 'coding' ? 'coding' : 'photos') + (S.mode === 'coding' ? '' : vPhotoSwitch(S.project.id, S.mode === 'during' ? 'during' : 'before')) + '</div>'); vTabSee(); } }
   renderDuring = function () { dur0(); chrome(); };
   renderProject = function () { proj0(); chrome(); };
   drawNav = function () { draw0(); if (S.view === 'x' && $('bar').children[1]) { var p = V.p.split('/')[0]; if (p !== 'me' && p !== 'tasks') $('bar').children[1].classList.add('on'); } };

@@ -4,7 +4,7 @@
  * للشكل الرسمي: الخانة ممكن تبقى {v, s: اسم شكل من XS, f: معادلة}، ومعاها merges: ['A1:H1']، وheights: {رقم الصف: ارتفاع}،
  * وimg: صورة jpg فوق أول صف بعرض imgCols عمود، وfit: صفحة A4 واحدة بالعرض، وwide: الورقة بالعرض.
  */
-var XS = { title: 2, name: 3, head: 4, cell: 5, cellOff: 6, time: 7, timeOff: 8, label: 9, sum: 10, sumTime: 11, money: 12, sumMoney: 13 };
+var XS = { title: 2, name: 3, head: 4, cell: 5, cellOff: 6, time: 7, timeOff: 8, label: 9, sum: 10, sumTime: 11, money: 12, sumMoney: 13, pct: 14 };
 function xlsxBlob(sheets) {
   var enc = new TextEncoder(), files = [], imgs = sheets.filter(function (s) { return s.img; });
   function x(s) { return String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -15,7 +15,7 @@ function xlsxBlob(sheets) {
     '<Override PartName="/xl/workbook.xml" ContentType="' + CT + 'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + CT + 'styles+xml"/>' +
     sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + CT + 'worksheet+xml"/>' + (s.img ? '<Override PartName="/xl/drawings/drawing' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ''); }).join('') + '</Types>');
   add('_rels/.rels', '<Relationships xmlns="' + PR + '"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>');
-  add('xl/workbook.xml', '<workbook xmlns="' + SM + '" xmlns:r="' + R + '"><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + x(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>');
+  add('xl/workbook.xml', '<workbook xmlns="' + SM + '" xmlns:r="' + R + '"><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + x(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets><calcPr fullCalcOnLoad="1"/></workbook>');
   add('xl/_rels/workbook.xml.rels', '<Relationships xmlns="' + PR + '">' + sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + R + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
     '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + R + '/styles" Target="styles.xml"/></Relationships>');
   var xf = function (num, font, fill, border) { return '<xf numFmtId="' + num + '" fontId="' + font + '" fillId="' + fill + '" borderId="' + border + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>'; };
@@ -24,8 +24,8 @@ function xlsxBlob(sheets) {
     '<font><b/><sz val="16"/><color rgb="FF640000"/><name val="Arial"/></font><font><b/><sz val="12"/><name val="Arial"/></font></fonts>' +
     '<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF8A4B2A"/></patternFill></fill>' + ['FF640000', 'FFF1E6D6', 'FFE6D3BC'].map(function (c) { return '<fill><patternFill patternType="solid"><fgColor rgb="' + c + '"/></patternFill></fill>'; }).join('') + '</fills>' +
     '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>' + side('left') + side('right') + side('top') + side('bottom') + '<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="14"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' +
-    xf(0, 2, 0, 0) + xf(0, 3, 0, 0) + xf(0, 1, 3, 1) + xf(0, 0, 0, 1) + xf(0, 0, 4, 1) + xf(164, 0, 0, 1) + xf(164, 0, 4, 1) + xf(0, 3, 5, 1) + xf(0, 3, 0, 1) + xf(165, 3, 0, 1) + xf(4, 0, 0, 1) + xf(4, 3, 0, 1) + '</cellXfs></styleSheet>');
+    '<cellXfs count="15"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' +
+    xf(0, 2, 0, 0) + xf(0, 3, 0, 0) + xf(0, 1, 3, 1) + xf(0, 0, 0, 1) + xf(0, 0, 4, 1) + xf(164, 0, 0, 1) + xf(164, 0, 4, 1) + xf(0, 3, 5, 1) + xf(0, 3, 0, 1) + xf(165, 3, 0, 1) + xf(4, 0, 0, 1) + xf(4, 3, 0, 1) + xf(10, 0, 0, 1) + '</cellXfs></styleSheet>');
   sheets.forEach(function (s, i) {
     add('xl/worksheets/sheet' + (i + 1) + '.xml', '<worksheet xmlns="' + SM + '" xmlns:r="' + R + '">' + (s.fit ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : '') + '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><cols>' +
       (s.widths || [20]).map(function (w, c) { return '<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols><sheetData>' +
@@ -34,9 +34,9 @@ function xlsxBlob(sheets) {
         var ht = s.heights && s.heights[r];
         return '<row r="' + (r + 1) + '"' + (ht ? ' ht="' + ht + '" customHeight="1"' : '') + '>' + row.map(function (v, c) {
           var ref = col(c) + (r + 1), f = '';
-          if (v && typeof v === 'object') { st = ' s="' + XS[v.s] + '"'; if (v.f) f = '<f>' + x(v.f) + '</f>'; v = v.v; if (v === '' || v == null) return '<c r="' + ref + '"' + st + '/>'; }
+          if (v && typeof v === 'object') { st = ' s="' + XS[v.s] + '"'; if (v.f) f = '<f>' + x(v.f) + '</f>'; v = v.v; if ((v === '' || v == null) && !f) return '<c r="' + ref + '"' + st + '/>'; }
+          if (f) return '<c r="' + ref + '"' + st + '>' + f + (v === '' || v == null ? '' : '<v>' + v + '</v>') + '</c>';
           if (v === '' || v == null) return '';
-          if (f) return '<c r="' + ref + '"' + st + '>' + f + '<v>' + v + '</v></c>';
           return typeof v === 'number' ? '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>' : '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + x(v) + '</t></is></c>';
         }).join('') + '</row>';
       }).join('') + '</sheetData>' + (s.merges ? '<mergeCells count="' + s.merges.length + '">' + s.merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join('') + '</mergeCells>' : '') +
@@ -106,9 +106,11 @@ function xlsxRead(buf) {
     if (!r[0]) throw new Error(BAD);
     var rel = {}, sh = r[2] ? all(xml(r[2]), 'si').map(str) : [];
     all(xml(r[1]), 'Relationship').forEach(function (x) { var t = x.getAttribute('Target'); rel[x.getAttribute('Id')] = t[0] === '/' ? t.slice(1) : 'xl/' + t; });
-    return Promise.all(all(xml(r[0]), 'sheet').map(function (s) { return text(rel[s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')]); })).then(function (l) {
-      return l.filter(Boolean).map(function (t) {
-        return all(xml(t), 'row').map(function (row) {
+    var ss = all(xml(r[0]), 'sheet');
+    return Promise.all(ss.map(function (s) { return text(rel[s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')]); })).then(function (l) {
+      // كل ورقة مصفوفة صفوف، واسمها في name
+      return l.map(function (t, k) { return { t: t, name: ss[k].getAttribute('name') || '' }; }).filter(function (x) { return x.t; }).map(function (x) {
+        var g = all(xml(x.t), 'row').map(function (row) {
           var out = [], i = -1;
           all(row, 'c').forEach(function (c) {
             var ref = (c.getAttribute('r') || '').replace(/\d/g, ''), ty = c.getAttribute('t'), val = all(c, 'v')[0];
@@ -117,6 +119,7 @@ function xlsxRead(buf) {
           });
           return Array.from(out, function (x) { return x == null ? '' : x; });
         });
+        g.name = x.name; return g;
       });
     });
   });

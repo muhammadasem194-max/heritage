@@ -17,13 +17,13 @@ function vRpc(fn, a) { return SB.rpc(fn, a || {}); }
 function vLoad(fresh) {
   if (V.loading) return fresh ? V.loading.catch(function () { }).then(function () { return vLoad(); }) : V.loading;
   var me = vMe();
-  V.loading = Promise.all([vRpc('v36_load'), vRpc('v36_people'), vRpc('v36_proj_list')]).then(function (x) {
+  V.loading = Promise.all([vRpc('v36_load'), vRpc('v36_people'), vRpc('v36_proj_list'), vRpc('v36_bq_all').catch(function () { return {}; })]).then(function (x) {
     var L = x[0] || {}, s = L.settings || {}, d = vEmptyDb();
     d.flow = s.flow || {}; d.rdef = s.rdef || {}; d.dopen = s.dopen || {}; d.npl = (s.np || {}).ids || []; d.efum = {}; d.bwrm = {}; d.sbxm = {}; d.pins[me || 'x'] = s['pins:' + me] || [];
     Object.keys(s).forEach(function (k) { if (k.indexOf('pdef:') === 0) d.pdef[k.slice(5)] = s[k]; else if (k.indexOf('mgacc:') === 0) d.mgacc[k.slice(6)] = s[k]; else if (k.indexOf('efu:') === 0) { d.efum[k.slice(4)] = s[k].u || ''; d.bwrm[k.slice(4)] = s[k].b || []; } else if (k.indexOf('sbx:') === 0) d.sbxm[k.slice(4)] = s[k].u; });
     (L.access || []).forEach(function (a) { var k = a.project + ':' + a.user; d.prole[k] = a.role; if (a.acc && Object.keys(a.acc).length) d.pacc[k] = a.acc; });
     (L.records || []).forEach(function (r) { (d[r._k] = d[r._k] || []).push(r); });
-    V.d = d; V.ppl = x[1] || { users: [], workers: [] }; V.prj = x[2] || []; V.ready = true; V.err = ''; V.c = null; V.lab = {}; V.pay = {};
+    d.bqm = x[3] || {}; V.d = d; V.ppl = x[1] || { users: [], workers: [] }; V.prj = x[2] || []; V.ready = true; V.err = ''; V.c = null; V.lab = {}; V.pay = {};
     if (typeof STAFF !== 'undefined') STAFF.list = null; if (typeof CW !== 'undefined') CW.list = null;
     if (typeof vOrgSync === 'function') vOrgSync();
   });
@@ -408,7 +408,8 @@ function vListBody(c, pre, key) {
   });
   var N = 12, n = Math.max(1, Math.ceil(l.length / N)), pg = Math.min(V.pg[k] || 1, n), cols = (t.cols || []).filter(function (x) { return (!pre || !(x in pre)) && (!(vF(c, x) || {}).price || vR.price()); });
   var heads = ['الكود', t.nameL || 'البيان'].concat(cols.map(function (x) { return vF(c, x).l; })), row = function (r) { return ['<span class="code">' + esc(r.id) + '</span>', '<b class="nt">' + esc(t.name(r)) + '</b>'].concat(cols.map(function (x) { var g = vF(c, x); return g.price && !vR.price(r.project) ? '🔒' : vShow(g, r); })); };
-  V.exp = V.exp || {}; V.exp[k] = function () { vCsv(t.many + ' ' + today(), heads, l.map(row)); };
+  V.exp = V.exp || {}; V.exp[k] = t.xls && pre && pre.project ? function () { t.xls(l, pre); } : function () { vCsv(t.many + ' ' + today(), heads, l.map(row)); };
+  V.pdfL = V.pdfL || {}; V.pdfL[k] = function () { t.pdf(l, pre || {}); };
   return '<div class="muted vcount">' + l.length + ' ' + 'سجل' + (t.total && vR.price() ? ' · ' + t.totalL + ': ' + vMoney(vSum(l.filter(function (r) { return vR.price(r.project); }), t.total)) : '') + '</div>' + vTable(heads, l.slice((pg - 1) * N, pg * N).map(function (r) { return { go: c + '/' + encodeURIComponent(r.id), c: row(r) }; })) +
     (n > 1 ? '<div class="vpg no-print"><button class="btn ghost small" ' + (pg < 2 ? 'disabled' : '') + ' onclick="vPage(\'' + k + '\',' + (pg - 1) + ')">السابق</button><span>' + pg + ' / ' + n + '</span><button class="btn ghost small" ' + (pg >= n ? 'disabled' : '') + ' onclick="vPage(\'' + k + '\',' + (pg + 1) + ')">التالي</button></div>' : '');
 }
@@ -428,7 +429,7 @@ function vListBox(c, pre, key, def) {
   V.def = V.def || {}; V.def[k] = Object.assign({}, pre, def);
   return '<section class="card vlist"><div class="vbar no-print"><input type="search" data-q="1" placeholder="🔍 بحث في ' + t.many + '" aria-label="بحث" value="' + esc(f.q) + '" oninput="vLF(\'' + k + '\',\'q\',this.value)">' + sels +
     (dated ? '<label>من<input type="date" data-q="1" value="' + (f.from || '') + '" onchange="vLF(\'' + k + '\',\'from\',this.value)"></label><label>إلى<input type="date" data-q="1" value="' + (f.to || '') + '" onchange="vLF(\'' + k + '\',\'to\',this.value)"></label>' : '') +
-    '<span class="vbtns">' + vBtn('مسح الفلتر', 'vLClear(\'' + k + '\')', 'x', 'ghost') + vBtn('Excel', 'V.exp[\'' + k + '\']()', 'download', 'ghost') + (vCanAdd(c, pre) ? vBtn('إضافة ' + t.one, 'vForm(\'' + c + '\',\'\',V.def[\'' + k + '\'])', 'plus', '') : '') + '</span></div><div id="vl_' + k + '">' + vListBody(c, pre, k) + '</div></section>';
+    '<span class="vbtns">' + vBtn('مسح الفلتر', 'vLClear(\'' + k + '\')', 'x', 'ghost') + vBtn('Excel', 'V.exp[\'' + k + '\']()', 'download', 'ghost') + (t.pdf ? vBtn('طباعة PDF', 'V.pdfL[\'' + k + '\']()', 'print', 'ghost') : '') + (vCanAdd(c, pre) ? vBtn('إضافة ' + t.one, 'vForm(\'' + c + '\',\'\',V.def[\'' + k + '\'])', 'plus', '') : '') + '</span></div><div id="vl_' + k + '">' + vListBody(c, pre, k) + '</div></section>';
 }
 function vCanAdd(c, pre) { var t = V.T[c]; return !t.add || t.add(pre || {}); }
 function vList(c) {
