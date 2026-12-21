@@ -547,7 +547,8 @@ function attHandle(store, email, action, p, now, extra) {
   var devOn = !!store.devices && !!p && p.via === 'sb' && !isSuper && !!emp; // دخول بإيميل الشركة وموظف مطلوب منه البصمة
   var devAll = devOn ? store.devices() : [], devMine = devAll.filter(function (d) { return d.email === email; })[0] || null;
   var devOther = dev ? devAll.filter(function (d) { return d.dev === dev && d.email !== email; })[0] || null : null;
-  function devBosses() { var ap = attApprovers([], [], false); return ap.hr.concat(ap.super).filter(function (x) { return x.email !== email; }); }
+  // الموارد البشرية بس (مجلس الإدارة بس لو مفيش مدير موارد بشرية)
+  function devBosses() { var ap = attApprovers([], [], false), l = ap.hr.filter(function (x) { return x.email !== email; }); return l.length ? l : ap.super.filter(function (x) { return x.email !== email; }); }
   function devAlert(d, why) { // مرة كل 6 ساعات على الأكتر لكل موظف
     var last = d && d.alertAt ? Date.parse(d.alertAt.replace(' ', 'T') + ':00') : 0, at = Date.parse(now.date + 'T' + now.time + ':00');
     if (last && at - last < 6 * 3600000) return;
