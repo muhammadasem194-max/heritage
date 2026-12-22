@@ -20,12 +20,14 @@ function prNew() { return { pid: '', tab: 'force', day: today(), data: null, pro
 var PR = { pid: '' };
 /** رئيس الإدارة الهندسية (أدمن engineering). */
 function engHead() { return isSuper() || adminDepts().indexOf('engineering') >= 0; }
-function canProjRep(pid) { return SB.signedIn() && (sectorHead() || engHead() || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; }))); }
+function canProjRep(pid) { return SB.signedIn() && (sectorHead() || engHead() || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; })) || prRepAcc(pid)); }
+/** اتفتحتله «تقارير المشروع» من تبويب الصلاحيات. */
+function prRepAcc(pid) { try { return typeof vMyAcc === 'function' && window.V && V.d &&!!(PROF && PROF.status === 'active') && +vMyAcc(pid).rep === 1; } catch (e) { return false; } }
 function openPrep(pid) { PR = prNew(); PR.pid = pid; S.view = 'prep'; render(); }
 function prRR() { var y = window.scrollY; renderPrep(); window.scrollTo(0, y); }
 function prProject() { return S.projects.filter(function (p) { return p.id === PR.pid; })[0]; }
 function renderPrep() {
-  if (!canProjRep(PR.pid)) { $('app').innerHTML = '<div class="empty">تقارير المشروع لمدير المشروع ورئيس القطاع ورئيس الإدارة الهندسية بس.</div>'; return; }
+  if (!canProjRep(PR.pid)) { $('app').innerHTML = '<div class="empty">تقارير المشروع لمدير المشروع ورئيس القطاع ورئيس الإدارة الهندسية، واللي اتفتحتله من تبويب «الصلاحيات».</div>'; return; }
   if (!secReady()) return;
   var p = prProject(); if (!p) { $('app').innerHTML = '<div class="empty">المشروع ده مش موجود.</div>'; return; }
   $('app').innerHTML = '<div class="card no-print"><h2 class="nt" style="margin:0">' + esc(p.name) + '</h2>' + (p.site ? '<div class="muted nt">' + esc(p.site) + '</div>' : '') + '</div>' +
@@ -57,7 +59,7 @@ function prForce() {
 function prForceCalc() {
   var at = {}, seen = {}, a = PR.data.att, lb = PR.data.labor, cats = PR_CATS.map(function (c) { return { t: c.t, all: [] }; }), other = { t: 'إدارات تانية', all: [] }, visit = { t: 'حضروا من غير تعيين', all: [], guest: true };
   (a.people || []).forEach(function (x) { at[x.email] = x; });
-  SEC.people.forEach(function (u) {
+  (SEC.people || []).forEach(function (u) {
     var r = projRole(u, PR.pid); if (!r) return;
     var em = String(u.email).toLowerCase(), i = PR_CATS.map(function (c) { return u.departments.some(function (d) { return c.is(d.id); }); }).indexOf(true);
     seen[em] = 1; (i < 0 ? other : cats[i]).all.push({ n: secName(u), j: u.job_title || '', mgr: r === 'manager', at: at[em] });

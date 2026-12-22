@@ -577,6 +577,8 @@
     'اختار ملف الـ JSON (ممكن يبقى فيه كل الأدوار)، أو الصق رد Claude، والآب يعمل الأدوار والأكواد وفولدر لكل عنصر.': 'Choose the JSON file (it can hold all levels) or paste Claude\'s reply, and the app creates the levels, codes and a folder for each element.',
     '📂 اختار الملفات (JSON + صور المساقط لو عايز)': '📂 Choose files (JSON + plan images if you like)', 'أو الصق هنا:': 'Or paste here:',
     'الملف': 'File', 'المسقط': 'Plan', 'فراغات جديدة': 'New spaces', 'فراغات هتتحدث': 'Spaces to update', 'عناصر تانية': 'Other elements',
+    'اللي تتفتحله بيطلع تقارير المشروع ويرفعها على الدرايف. بيفتحها رئيس الإدارة الهندسية، ورئيس القطاع، ومدير المشروع. وكل تقرير بيطلع بالبيانات اللي الشخص يقدر يشوفها.': 'Whoever it is opened for can produce the project reports and upload them to Drive. The head of engineering, the sector head and the project manager can open it. Each report shows only the data that person can see.',
+    'مفتوح': 'Open', 'مقفول': 'Locked','تقارير المشروع لمدير المشروع ورئيس القطاع ورئيس الإدارة الهندسية، واللي اتفتحتله من تبويب «الصلاحيات».': 'Project reports are for the project manager, the sector head, the head of engineering, and whoever it was opened for in the Permissions tab.',
     'ملف أنشطة من البنود': 'Activities file from BOQ items',
     'مفيش أنشطة؟ نزّل «ملف أنشطة من البنود»: سطر لكل بند في المقايسة، املا البداية والنهاية، وامسح البنود اللي مش عايزها، وارفعه هنا.': 'No activities? Download the "Activities file from BOQ items": one row per BOQ item. Fill in the start and end, delete the items you don\'t need, and upload it here.',
     'مقايسة المشروع فاضية. ارفع المقايسة الأول من تبويب «المقايسة والكميات».': 'The project BOQ is empty. Upload the BOQ first from the BOQ and quantities tab.',

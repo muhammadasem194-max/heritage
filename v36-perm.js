@@ -35,8 +35,15 @@ function vTabPerm(p) {
   }).join('') + vSec('المشتريات', '<p class="muted" style="margin-top:0">الأسعار ما بتظهرش لحد من هنا. والطلبات بتفضل محتاجة اعتماد مدير المشروع.</p>' + l.map(function (x) {
     var a = vAcc(pid, x.id);
     return '<div class="vpr vprb"><span class="grow"><b class="nt">' + esc(x.n) + '</b><small class="muted nt">' + sub(x) + '</small></span><span class="vchks">' + VBUY.map(function (b) { return vChk(a[b[0]], 'vAccSet(' + q(pid) + ',' + q(x.id) + ',' + q(b[0]) + ',this.checked?1:0)', b[1], !ed); }).join('') + '</span></div>';
+  }).join('')) + vSec('تقارير المشروع', '<p class="muted" style="margin-top:0">اللي تتفتحله بيطلع تقارير المشروع ويرفعها على الدرايف. بيفتحها رئيس الإدارة الهندسية، ورئيس القطاع، ومدير المشروع. وكل تقرير بيطلع بالبيانات اللي الشخص يقدر يشوفها.</p>' + l.map(function (x) {
+    return vPRow(esc(x.n), sub(x), '<select class="vprs" id="pa_rep_' + x.id + '"' + (ed || eng ? '' : ' disabled') + ' onchange="vRepSet(' + q(pid) + ',' + q(x.id) + ',+this.value)"><option value="0"' + (vAcc(pid, x.id).rep ? '' : ' selected') + '>مقفول</option><option value="1"' + (vAcc(pid, x.id).rep ? ' selected' : '') + '>مفتوح</option></select>');
   }).join('')) + '</div>';
   return h;
+}
+/** «تقارير المشروع»: رئيس الإدارة الهندسية بيفتحها لأي حد في الفريق، وكمان اللي يقدر يغيّر صلاحيات الفريق. */
+function vRepSet(pid, uid, v) {
+  if (!vPermMay(pid) && !vEngToh()) return toast('تعديل صلاحيات الفريق مقفول عليك في المشروع ده.', 3500);
+  vPermDo(vRpc('v36_set_access', { p_project: pid, p_user: uid, p_role: null, p_key: 'rep', p_val: +v ? 1 : 0 }));
 }
 function vKeepY(fn) { var y = window.scrollY; fn(); render(); window.scrollTo(0, y); }
 /** حفظ صلاحية على السيرفر، وبعدها الشاشة بتترسم في نفس مكانها. لو اترفض، الاختيار بيرجع زي ما كان. */
