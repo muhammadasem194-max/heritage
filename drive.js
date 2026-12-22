@@ -334,6 +334,39 @@ var PJ_IDS = {}, PJ_NUMS = { percent: 1, leaves_moving: 1, leaves_fixed: 1 };
   'fileId', 'refFileId', 'sheetId', 'f', 't', 'o', 'ot'].forEach(function (k) { PJ_IDS[k] = 1; });
 function pjId_(v) { return typeof v === 'number' || typeof v === 'boolean' || v == null ? v : String(v).replace(/[<>"'`&\\\u0000-\u001f\u2028\u2029]/g, ''); }
 function pjUrl_(v) { return typeof v === 'string' && /^https?:\/\/[^\s<>"'`\\]+$/.test(v) ? v : ''; }
+// ================= استيراد التكويد: الأدوار من الدفعة =================
+/** أسماء الأدوار من الدفعة: "levels":[{code,name}] أو plans.<الرمز>.name. */
+function batchLevelNames_(batch) {
+  var n = {};
+  if (!batch || Array.isArray(batch)) return n;
+  (Array.isArray(batch.levels) ? batch.levels : []).forEach(function (l) { if (l && l.code) n[String(l.code).toUpperCase().trim()] = String(l.name || '').trim(); });
+  Object.keys(batch.plans && typeof batch.plans === 'object' ? batch.plans : {}).forEach(function (k) { var x = batch.plans[k]; if (x && x.name && !n[k.toUpperCase()]) n[k.toUpperCase()] = String(x.name).trim(); });
+  return n;
+}
+/** يعمل الأدوار اللي فراغاتها في الدفعة ومش موجودة، ويحط الاسم للدور اللي ملوش اسم. */
+function addBatchLevels_(p, batch) {
+  var names = batchLevelNames_(batch);
+  p.rows.forEach(function (r) {
+    if (r.kind === 'space' && r.level && !p.levels.some(function (l) { return l.code === r.level; })) p.levels.push({ code: r.level, name: names[r.level] || (r.level === 'ST' ? 'السلالم' : ''), plans: [] });
+  });
+  p.levels.forEach(function (l) { if (!l.name && names[l.code]) l.name = names[l.code]; });
+}
+/** ملخص المعاينة لكل دور: جديد ولا موجود، وعدد الفراغات الجديدة والمتحدثة، وباقي العناصر، وفيه مسقط ولا لأ. */
+function batchLevelSummary_(was, p, results) {
+  var out = {}, byId = {}, spLevel = {};
+  p.rows.forEach(function (r) { byId[r.id] = r; if (r.kind === 'space' && r.code) spLevel[r.code] = r.level; });
+  results.forEach(function (x) {
+    var r = byId[x.id] || {}, lv = r.kind === 'space' ? r.level : spLevel[r.space] || '';
+    if (!lv) return;
+    var o = out[lv] = out[lv] || { code: lv, spNew: 0, spUpd: 0, other: 0 };
+    if (r.kind === 'space') { if (x.status === 'جديد') o.spNew++; else o.spUpd++; } else o.other++;
+  });
+  return Object.keys(out).map(function (k) {
+    var old = was.levels.filter(function (l) { return l.code === k; })[0], now = p.levels.filter(function (l) { return l.code === k; })[0] || {};
+    return Object.assign(out[k], { name: now.name || '', isNew: !old, hasPlan: !!(old && old.plans && old.plans.length) });
+  }).sort(function (a, b) { return a.code < b.code ? -1 : 1; });
+}
+
 function cleanProject_(p, id) {
   function list(v) { return Array.isArray(v) ? v : []; }
   function ids(o) { Object.keys(o || {}).forEach(function (k) { if (k === 'names') return; if (o[k] && typeof o[k] === 'object') ids(o[k]); else o[k] = pjId_(o[k]); }); }
@@ -895,16 +928,19 @@ var SERVER = (function () {
     },
 
     previewImport: function (id, text) {
-      return loadProject(id).then(function (e) { return importBatchRows_(clone(e.p), parseBatch_(text)); });
+      return loadProject(id).then(function (e) {
+        var batch = parseBatch_(text), was = e.p, p = clone(e.p), res = importBatchRows_(p, batch);
+        addBatchLevels_(p, batch);
+        res.levels = batchLevelSummary_(was, p, res.results);
+        return res;
+      });
     },
 
     importBatch: function (id, text) {
       return mutate(id, function (p) {
-        var res = importBatchRows_(p, parseBatch_(text));
+        var batch = parseBatch_(text), res = importBatchRows_(p, batch);
         if (res.errors.length) return { __noSave: true, value: { errors: res.errors, results: res.results } };
-        p.rows.forEach(function (r) {
-          if (r.kind === 'space' && r.level && !p.levels.some(function (l) { return l.code === r.level; })) p.levels.push({ code: r.level, name: r.level === 'ST' ? 'السلالم' : '', plans: [] });
-        });
+        addBatchLevels_(p, batch);
         // الأكواد بتتحفظ هنا الأول. الفولدرات خطوة لوحدها (importFolders)، فلو وقفت في النص التكويد ما يضيعش.
         return { project: clientView(p), results: res.results, errors: [] };
       });

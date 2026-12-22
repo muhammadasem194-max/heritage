@@ -246,7 +246,9 @@ function vActParse(pid, src) {
 }
 function vActImpHtml(pid) {
   var s = VAI[pid] = VAI[pid] || {}, P = jsArgP(pid);
-  if (!s.open) return vSec('استيراد الأنشطة', '<div class="muted">ارفع ملف Excel بتاع الأنشطة وربطها ببنود المقايسة (شيت «الأنشطة»)، وهتشوف معاينة قبل الحفظ.</div>', vBtn('استيراد', 'VAI[\'' + P + '\'].open=1;vRR()', 'upload', 'secondary'));
+  if (!s.open) return vSec('استيراد الأنشطة', '<div class="muted">ارفع ملف Excel بتاع الأنشطة وربطها ببنود المقايسة (شيت «الأنشطة»)، وهتشوف معاينة قبل الحفظ.</div>' +
+    '<div class="muted" style="margin-top:6px">مفيش أنشطة؟ نزّل «ملف أنشطة من البنود»: سطر لكل بند في المقايسة، املا البداية والنهاية، وامسح البنود اللي مش عايزها، وارفعه هنا.</div>',
+    '<div class="row" style="gap:6px">' + vBtn('ملف أنشطة من البنود', 'vActFromBoq(\'' + P + '\')', 'download', 'ghost') + vBtn('استيراد', 'VAI[\'' + P + '\'].open=1;vRR()', 'upload', 'secondary') + '</div>');
   var h = '<div class="muted">اختار ملف Excel اللي فيه شيت <b>«الأنشطة»</b> بالـ 12 عمود دول بالترتيب:<br><b>' + VACT_COLS.map(function (c) { return '<span>' + c + '</span>'; }).join(' · ') + '</b><br>ده نفس الملف اللي بيطلع من زرار Excel تحت. النشاط اللي مالوش بند مقايسة وحدته % وكميته 100. ومفيش نشاط بيتمسح.</div>' +
     '<div class="row" style="margin-top:10px"><label class="btn secondary small" style="margin:0">' + ic('upload') + '<span>' + (s.file ? 'اختار ملف تاني' : 'اختار ملف Excel') + '</span><input type="file" accept=".xlsx,.csv" class="hide" onchange="vActImpFile(\'' + P + '\',this)"></label>' + (s.file ? '<span class="nt muted">' + esc(s.file) + '</span>' : '') + '<div class="grow"></div><button class="btn ghost small" onclick="VAI[\'' + P + '\']={};vRR()">إلغاء</button></div>';
   var pv = s.pv;
@@ -298,6 +300,21 @@ function vActXls(l, pre) {
   });
   saveFile(xlsxBlob([{ name: 'الأنشطة', heads: [0], rows: [VACT_COLS].concat(rows), widths: [12, 40, 22, 12, 18, 9, 13, 13, 12, 12, 12, 40] }]), safeFile('البرنامج الزمني ' + (p.short || '')) + '.xlsx');
   toast('✔ الملف اتحمّل', 2500);
+}
+/** ملف أنشطة جاهز من المقايسة: سطر لكل بند (الكود = رقم البند)، والتواريخ فاضية يملاها هو. البنود اللي ليها نشاط بالفعل ما بتتكررش. */
+function vActFromBoq(pid) {
+  var go = function () {
+    var p = vProj(pid) || {}, l = vBoq(pid);
+    if (!l.length) return toast('مقايسة المشروع فاضية. ارفع المقايسة الأول من تبويب «المقايسة والكميات».', 4500);
+    var has = {}; vAll('act').forEach(function (a) { if (a.project === pid && a.boq) has[a.boq] = 1; });
+    var rows = l.filter(function (b) { return !has[b.no]; }).map(function (b) { var q = vQn(b.qty); return [b.no, boqBrief(b.title), DEPT_AR.siteeng, b.no, '', b.unit || '', q == null || isNaN(q) ? '' : q, 0, '', '', 'لم يبدأ', '']; });
+    if (!rows.length) return toast('كل بنود المقايسة ليها أنشطة بالفعل.', 4000);
+    saveFile(xlsxBlob([{ name: 'الأنشطة', heads: [0], rows: [VACT_COLS].concat(rows), widths: [12, 40, 22, 12, 18, 9, 13, 13, 12, 12, 12, 40] }]), safeFile('أنشطة من البنود ' + (p.short || '')) + '.xlsx');
+    toast('✔ الملف اتحمّل: ' + rows.length + ' بند. املا البداية والنهاية وارفعه.', 5000);
+  };
+  if (V.files[pid] || V.files[pid] === false) return go();
+  vFile(pid); busy('بحمّل مقايسة المشروع…');
+  var n = 0, t = setInterval(function () { var g = V.files[pid]; if (g || g === false || ++n > 120) { clearInterval(t); done(); if (g === undefined || g === null) return toast('مقايسة المشروع ما اتحمّلتش. جرّب تاني.', 4000); go(); } }, 150);
 }
 /** صفحات A3 بالعرض على ورقة الشركة: جدول بيتقسّم لوحده، وراس الجدول بيتكرر في كل صفحة. rows = ['<tr>…</tr>'] */
 function vLhTable(o) {

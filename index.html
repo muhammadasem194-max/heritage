@@ -934,18 +934,42 @@ function renderPlans() {
 }
 
 // ---------- الاستيراد من مشروع Claude ----------
-var IMP = { text: '', preview: null, open: false };
+var IMP = { text: '', preview: null, open: false, imgs: [], file: '' };
+/** صور المساقط اللي اتختارت مع الملف: الصورة بتروح للدور اللي اسمها مكتوب عنده في plans، أو اللي اسمها بيبدأ برمزه (GF.png أو GF_plan.jpg). */
+function impPlanFor(code) {
+  var b = null; try { b = parseBatch_(IMP.text); } catch (e) { }
+  var want = b && !Array.isArray(b) && b.plans && b.plans[code] && b.plans[code].image ? String(b.plans[code].image).toLowerCase() : '';
+  return IMP.imgs.filter(function (f) { var n = f.name.toLowerCase(); return want ? n === want : new RegExp('^' + code.toLowerCase() + '([^a-z0-9]|$)').test(n); })[0] || null;
+}
+function impFiles(input) {
+  var fs = [].slice.call(input.files || []); input.value = '';
+  var js = fs.filter(function (f) { return /\.json$|\.txt$/i.test(f.name) || /json|text/.test(f.type); })[0];
+  IMP.imgs = fs.filter(function (f) { return /^image\//.test(f.type); });
+  if (!js) { IMP.preview = null; renderPlans(); return alert('اختار ملف الـ JSON (وممكن معاه صور المساقط).'); }
+  var r = new FileReader();
+  r.onload = function () { IMP.text = String(r.result); IMP.file = js.name; IMP.preview = null; previewImport(); };
+  r.onerror = function () { alert('مش قادر أقرا الملف ' + js.name); };
+  r.readAsText(js, 'utf-8');
+}
 function renderImportCard() {
   var h = '<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">📥 استيراد التكويد من مشروع Claude</h2>' +
-    '<div class="muted">الصق رد Claude (دفعة JSON) والآب يعمل الأكواد وفولدر لكل عنصر.</div></div>' +
+    '<div class="muted">اختار ملف الـ JSON (ممكن يبقى فيه كل الأدوار)، أو الصق رد Claude، والآب يعمل الأدوار والأكواد وفولدر لكل عنصر.</div></div>' +
     '<button class="btn ' + (IMP.open ? 'ghost' : '') + ' small" onclick="IMP.open=!IMP.open;renderPlans()">' + (IMP.open ? 'إخفاء' : 'استيراد') + '</button></div>';
   if (!IMP.open) return h + '</div>';
-  h += '<textarea id="impText" dir="ltr" style="min-height:140px;margin-top:10px;font-family:Consolas,monospace;font-size:12px" placeholder="{ &quot;building&quot;: &quot;B01&quot;, &quot;rows&quot;: [ ... ] }" oninput="IMP.text=this.value;IMP.preview=null">' + esc(IMP.text) + '</textarea>' +
+  h += '<label class="btn secondary block" style="margin-top:10px;cursor:pointer">📂 اختار الملفات (JSON + صور المساقط لو عايز)<input type="file" multiple accept=".json,application/json,.txt,image/*" style="display:none" onchange="impFiles(this)"></label>' +
+    (IMP.file ? '<div class="muted" style="margin-top:4px"><span>الملف</span>: <b dir="ltr">' + esc(IMP.file) + '</b>' + (IMP.imgs.length ? ' · <span>صور</span>: ' + IMP.imgs.length : '') + '</div>' : '') +
+    '<div class="muted" style="margin-top:8px">أو الصق هنا:</div>' +
+    '<textarea id="impText" dir="ltr" style="min-height:120px;margin-top:4px;font-family:Consolas,monospace;font-size:12px" placeholder="{ &quot;building&quot;: &quot;B01&quot;, &quot;levels&quot;: [ ... ], &quot;rows&quot;: [ ... ] }" oninput="IMP.text=this.value;IMP.preview=null;IMP.file=\'\';IMP.imgs=[]">' + esc(IMP.text) + '</textarea>' +
     '<div class="row" style="margin-top:8px"><button class="btn ghost small" onclick="copyRegisterForClaude()">📋 نسخ السجل الحالي لـ Claude</button><div class="grow"></div>' +
     '<button class="btn secondary" onclick="previewImport()">معاينة</button></div>';
   var pv = IMP.preview;
   if (pv) {
     pv.errors.forEach(function (e) { h += '<div class="alert err">✕ ' + esc(e) + '</div>'; });
+    if (pv.levels && pv.levels.length) h += '<h3 style="margin:10px 0 4px">الأدوار</h3><div class="table-wrap"><table><tr><th>الدور</th><th>الحالة</th><th>فراغات جديدة</th><th>فراغات هتتحدث</th><th>عناصر تانية</th><th>المسقط</th></tr>' + pv.levels.map(function (l) {
+      var img = impPlanFor(l.code);
+      return '<tr><td><b class="code">' + esc(l.code) + '</b>' + (l.name ? ' — ' + esc(l.name) : ' <small class="muted">(من غير اسم)</small>') + '</td><td>' + (l.isNew ? '<span class="chip sel">دور جديد</span>' : 'موجود') + '</td><td>' + l.spNew + '</td><td>' + l.spUpd + '</td><td>' + l.other + '</td><td>' +
+        (img ? '<span class="chip stage-after">هيترفع: <span dir="ltr">' + esc(img.name) + '</span></span>' : l.hasPlan ? 'مرفوع' : '<span class="chip warn">مفيش مسقط</span>') + '</td></tr>';
+    }).join('') + '</table></div>';
     var cnt = { جديد: 0, تحديث: 0, pending: 0 };
     pv.results.forEach(function (r) { cnt[r.status]++; if (r.pending) cnt.pending++; });
     h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '">' + cnt['جديد'] + ' جديد · ' + cnt['تحديث'] + ' تحديث · ' + cnt.pending + ' معلّق' + (pv.errors.length ? ' · ' + pv.errors.length + ' خطأ — صححهم في Claude والصق تاني' : '') + '</div>';
@@ -966,16 +990,28 @@ function applyImport() {
   var pid = S.project.id;
   api('importBatch', pid, IMP.text).then(function (res) {
     if (res.errors && res.errors.length) { done(); IMP.preview = res; return renderPlans(); }
-    S.project = res.project; IMP = { text: '', preview: null, open: false };
+    // صور المساقط اللي اتختارت مع الملف: كل صورة للدور بتاعها (بعد ما الأدوار اتعملت)
+    var plans = (IMP.preview && IMP.preview.levels || []).map(function (l) { return { code: l.code, f: impPlanFor(l.code) }; }).filter(function (x) { return x.f; }), planBad = [];
+    S.project = res.project; IMP = { text: '', preview: null, open: false, imgs: [], file: '' };
+    var up = plans.reduce(function (q, x, i) {
+      return q.then(function () {
+        busy('برفع مسقط ' + x.code + ' (' + (i + 1) + ' / ' + plans.length + ')…');
+        return compressImage(x.f, 3000, 0.9).then(function (file) { return api('uploadPlan', pid, x.code, { name: file.name, mimeType: file.mimeType, data: file.data }); })
+          .then(function (p) { S.project = p; }, function (e) { if (/^AUTH:/.test(e.message)) throw e; planBad.push(x.code + ': ' + e.message); });
+      });
+    }, Promise.resolve());
+    return up.then(function () {
     busy('الأكواد اتحفظت ✔ بعمل فولدرات العناصر على الدرايف… ممكن ياخد كام دقيقة');
     var wait = res.results.filter(function (r) { return r.pending; }).length;
     return api('importFolders', pid).then(function (f) {
       S.project = f.project; done(); render();
+      if (planBad.length) alert('المساقط اللي ما اترفعتش (ارفعها من تبويب المساقط):\n' + planBad.join('\n'));
       if (f.failed) alert('التكويد اتحفظ كله. فيه ' + f.failed + ' فولدر ما اتعملش، وهيتعمل لوحده مع أول صورة للعنصر.\n' + f.why);
       else toast('✔ اتحفظ ' + res.results.length + ' سجل' + (wait ? '، منهم ' + wait + ' معلّق محتاج قرار' : ''), 5000);
     }, function (e) {
       done(); render();
       alert('التكويد اتحفظ كله. الفولدرات ما كملتش، وهتتعمل لوحدها مع أول صورة لكل عنصر.\n' + (e.message || e));
+    });
     });
   }).catch(fail);
 }
