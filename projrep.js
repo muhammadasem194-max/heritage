@@ -4,7 +4,9 @@
  */
 var PR_TYPES = [
   { id: 'force', title: 'قوة العمل اليومية', fn: function () { prForce(); } },
-  { id: 'works', title: 'متابعة الأعمال', fn: function () { prWorks(); } }
+  { id: 'works', title: 'متابعة الأعمال', fn: function () { prWorks(); } },
+  { id: 'sched', title: 'البرنامج الزمني', fn: function () { prSched(); } },
+  { id: 'drive', title: 'رفع على الدرايف', fn: function () { prDrive(); } }
 ];
 /** فئات قوة العمل بالترتيب. الموظف اللي في أكتر من إدارة بيتعد مرة واحدة، في أول فئة تنطبق عليه. */
 var PR_CATS = [
@@ -16,12 +18,14 @@ var PR_CATS = [
 ];
 function prNew() { return { pid: '', tab: 'force', day: today(), data: null, proj: null, type: 'day', date: today(), month: today().slice(0, 7) }; }
 var PR = { pid: '' };
-function canProjRep(pid) { return SB.signedIn() && (sectorHead() || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; }))); }
+/** رئيس الإدارة الهندسية (أدمن engineering). */
+function engHead() { return isSuper() || adminDepts().indexOf('engineering') >= 0; }
+function canProjRep(pid) { return SB.signedIn() && (sectorHead() || engHead() || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; }))); }
 function openPrep(pid) { PR = prNew(); PR.pid = pid; S.view = 'prep'; render(); }
 function prRR() { var y = window.scrollY; renderPrep(); window.scrollTo(0, y); }
 function prProject() { return S.projects.filter(function (p) { return p.id === PR.pid; })[0]; }
 function renderPrep() {
-  if (!canProjRep(PR.pid)) { $('app').innerHTML = '<div class="empty">تقارير المشروع لمدير المشروع ورئيس القطاع بس.</div>'; return; }
+  if (!canProjRep(PR.pid)) { $('app').innerHTML = '<div class="empty">تقارير المشروع لمدير المشروع ورئيس القطاع ورئيس الإدارة الهندسية بس.</div>'; return; }
   if (!secReady()) return;
   var p = prProject(); if (!p) { $('app').innerHTML = '<div class="empty">المشروع ده مش موجود.</div>'; return; }
   $('app').innerHTML = '<div class="card no-print"><h2 class="nt" style="margin:0">' + esc(p.name) + '</h2>' + (p.site ? '<div class="muted nt">' + esc(p.site) + '</div>' : '') + '</div>' +
@@ -93,6 +97,66 @@ function prForceXlsx() {
   toast('✔ الملف اتحمّل', 3000);
 }
 
+// ---------- البرنامج الزمني: المخطط لحد تاريخ التقرير قصاد المنفذ، حسب التعاقدي أو الفعلي ----------
+/** PR.qm = 'c' (المنفذة ÷ التعاقدية) أو 'a' (المنفذة ÷ الفعلية). PR.sd = تاريخ التقرير (بيأثر على المخطط والتأخير؛ المنفذ هو آخر كمية متسجلة). */
+function prSchedCalc() {
+  var pid = PR.pid, m = PR.qm || vQMode(), D = PR.sd || today();
+  var acts = vAll('act').filter(function (a) { return a.project === pid; }).sort(vActCmp);
+  var pct = function (a) {
+    var p = a.boq ? vBqPct(pid, a.boq, m) : null; if (p != null) return p;
+    if (!a.total) return 0;
+    var d = (+a.base || 0) + vSum(vAll('mov').filter(function (x) { return x.act === a.id && x.status === 'معتمد' && (!x.date || x.date <= D); }), function (x) { return x.qty; });
+    return Math.min(100, d / a.total * 100);
+  };
+  var plan = function (a) { return !a.start || !a.end ? 0 : D <= a.start ? 0 : D >= a.end ? 100 : vDays(a.start, D) / Math.max(1, vDays(a.start, a.end)) * 100; };
+  var l = acts.map(function (a) {
+    var x = { a: a, pc: pct(a), pl: plan(a) };
+    x.late = a.status !== 'مكتمل' && x.pc < 100 && (a.end && a.end < D || x.pl - x.pc > 15 && a.start && a.start < D);
+    x.st = a.status === 'مكتمل' || x.pc >= 100 ? 'done' : x.late ? 'late' : x.pc > 0 || a.status === 'قيد التنفيذ' ? 'run' : 'wait';
+    return x;
+  });
+  var w = function (x) { return Math.max(1, vDays(x.a.start || D, x.a.end || D)); }, tw = vSum(l, w) || 1;
+  return { l: l, m: m, D: D, plan: vSum(l, function (x) { return x.pl * w(x); }) / tw, act: vSum(l, function (x) { return x.pc * w(x); }) / tw,
+    n: { done: l.filter(function (x) { return x.st === 'done'; }).length, run: l.filter(function (x) { return x.st === 'run'; }).length, late: l.filter(function (x) { return x.st === 'late'; }).length, wait: l.filter(function (x) { return x.st === 'wait'; }).length } };
+}
+function prSchedMode(m) { return m === 'a' ? 'حسب الكمية الفعلية (المنفذة ÷ الفعلية)' : 'حسب الكمية التعاقدية (المنفذة ÷ التعاقدية)'; }
+function prSDay(d) { if (!d) d = today(); PR.sd = d; prRR(); }
+function prSched() {
+  if (typeof vAll !== 'function' || !vDb()) { $('prBody').innerHTML = '<div class="empty">بحمّل البرنامج الزمني…</div>'; return; }
+  if (!PR.qm) PR.qm = vQMode(); if (!PR.sd) PR.sd = today();
+  var c = prSchedCalc(), r = function (v) { return Math.round(v); }, diff = r(c.act) - r(c.plan);
+  var top = '<div class="card no-print"><div class="vsw" style="margin-bottom:10px">' + [['c', 'حسب التعاقدي', 'المنفذة ÷ الكمية التعاقدية'], ['a', 'حسب الفعلي', 'المنفذة ÷ الكمية الفعلية']].map(function (t) { return '<button class="' + (c.m === t[0] ? 'on' : '') + '" onclick="PR.qm=\'' + t[0] + '\';prRR()"><span><b>' + t[1] + '</b><small>' + t[2] + '</small></span></button>'; }).join('') + '</div>' +
+    '<label>تاريخ التقرير</label><input type="date" data-q value="' + c.D + '" onchange="prSDay(this.value)">' +
+    '<div class="muted" style="margin-top:6px">التاريخ بيحدد المخطط والتأخير. المنفذ هو آخر كمية متسجلة للبنود.</div>' +
+    (c.l.length ? '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="prSchedPdf()">🖨 طباعة PDF</button><button class="btn secondary grow" onclick="prSchedXlsx()">⬇ Excel</button></div>' : '') + '</div>';
+  if (!c.l.length) { $('prBody').innerHTML = top + '<div class="empty">مفيش أنشطة في البرنامج الزمني للمشروع ده.</div>'; return; }
+  var kpi = vKpi([['المخطط لحد ' + fmtD(c.D), r(c.plan) + '%', 'calendar'], ['المنفذ', r(c.act) + '%', 'check'], ['الفرق', (diff > 0 ? '+' : '') + diff + '%', 'chart', '', diff < 0 ? 'bad' : ''], ['الأنشطة', c.l.length, 'layers', '', '', c.n.done + ' خلصت · ' + c.n.run + ' شغالة · ' + c.n.late + ' متأخرة · ' + c.n.wait + ' لسه']]);
+  var rows = c.l.map(function (x) {
+    var a = x.a, d = r(x.pc) - r(x.pl);
+    return { go: 'act/' + a.id, c: ['<span class="code" dir="ltr">' + esc(vActCode(a.note)) + '</span>', '<b class="nt">' + esc(a.name) + '</b>', '<span class="nt">' + esc(a.area || '') + '</span>', '<span class="code" dir="ltr">' + esc(a.boq || '') + '</span>', a.start ? fmtD(a.start) : '', a.end ? fmtD(a.end) : '', r(x.pl) + '%', '<span class="vpw">' + vPct(x.pc, x.late ? 'bad' : '') + '<b class="nt">' + r(x.pc) + '%</b></span>', '<b style="color:' + (d < 0 ? 'var(--bad,#b3261e)' : 'inherit') + '">' + (d > 0 ? '+' : '') + d + '%</b>', vB(a.status) + (x.late ? ' ' + vB('متأخر') : '')] };
+  });
+  $('prBody').innerHTML = top + '<div class="card"><div class="muted" style="margin-bottom:8px">' + prSchedMode(c.m) + '</div>' + kpi + vTable(['الكود', 'النشاط', 'المكان', 'البند', 'البداية', 'النهاية', 'المخطط', 'المنفذ', 'الفرق', 'الحالة'], rows) + '</div>';
+}
+function prSchedPdf(blob) { // blob = يرجّع ملف PDF بدل الطباعة
+  var c = prSchedCalc(), p = prProject(), r = function (v) { return Math.round(v); }, T = function (v) { return esc(String(v == null ? '' : v)); };
+  var a = c.l.reduce(function (m, x) { return x.a.start && x.a.start < m ? x.a.start : m; }, '9'), b = c.l.reduce(function (m, x) { return x.a.end > m ? x.a.end : m; }, ''), n = Math.max(1, vDays(a, b)), pos = function (d) { return Math.max(0, Math.min(100, vDays(a, d) / n * 100)); };
+  var rows = c.l.map(function (x) {
+    var t = x.a, d = r(x.pc) - r(x.pl), bar = t.start && t.end ? '<div class="lh-bar"><b class="' + (x.st === 'done' ? 'ok' : x.late ? 'late' : '') + '" style="inset-inline-start:' + pos(t.start) + '%;width:' + Math.max(1.5, pos(t.end) - pos(t.start)) + '%"><em style="width:' + Math.min(100, x.pc) + '%"></em></b>' + (c.D >= a && c.D <= b ? '<u style="inset-inline-start:' + pos(c.D) + '%"></u>' : '') + '</div>' : '';
+    return '<tr' + (x.late ? ' class="off"' : '') + '><td dir="ltr">' + T(vActCode(t.note)) + '</td><td class="t">' + T(t.name) + '</td><td>' + T(t.area) + '</td><td dir="ltr">' + T(t.boq) + '</td><td>' + (t.start ? fmtD(t.start) : '') + '</td><td>' + (t.end ? fmtD(t.end) : '') + '</td><td class="gb">' + bar + '</td><td>' + r(x.pl) + '%</td><td><b>' + r(x.pc) + '%</b></td><td><b>' + (d > 0 ? '+' : '') + d + '%</b></td><td>' + T(t.status) + (x.late ? ' · متأخر' : '') + '</td></tr>';
+  });
+  var diff = r(c.act) - r(c.plan);
+  return vLhTable({ blob: blob, title: 'البرنامج الزمني — المخطط والمنفذ', file: 'البرنامج الزمني ' + (p.name || '') + ' ' + c.D,
+    who: '<span>المشروع: <b>' + esc(p.name) + '</b></span><span>حتى: <b>' + fmtD(c.D) + '</b></span><span>المخطط: <b>' + r(c.plan) + '%</b></span><span>المنفذ: <b>' + r(c.act) + '%</b></span><span>الفرق: <b>' + (diff > 0 ? '+' : '') + diff + '%</b></span><span>متأخر: <b>' + c.n.late + '</b> من ' + c.l.length + '</span>',
+    heads: ['الكود', 'النشاط', 'المكان', 'بند المقايسة', 'البداية', 'النهاية', 'الخط الزمني <small>(' + fmtD(a) + ' ← ' + fmtD(b) + ')</small>', 'المخطط', 'المنفذ', 'الفرق', 'الحالة'], rows: rows,
+    note: 'الإنجاز ' + prSchedMode(c.m) + '. المخطط محسوب لحد ' + fmtD(c.D) + ' بالتوزيع على مدة كل نشاط، والمنفذ هو آخر كمية متسجلة. الجزء الغامق في الخط الزمني هو المنفذ، والأحمر متأخر، والخط الرأسي هو تاريخ التقرير. ' + c.l.length + ' نشاط.' });
+}
+function prSchedXlsx() {
+  var c = prSchedCalc(), p = prProject(), r = function (v) { return Math.round(v); };
+  vCsv('البرنامج الزمني ' + (p.name || '') + ' ' + c.D, ['الكود', 'النشاط', 'المكان', 'بند المقايسة', 'البداية', 'النهاية', 'المخطط %', 'المنفذ %', 'الفرق %', 'الحالة'], c.l.map(function (x) {
+    var t = x.a; return [vActCode(t.note), t.name, t.area || '', t.boq || '', t.start || '', t.end || '', r(x.pl), r(x.pc), r(x.pc) - r(x.pl), (t.status || '') + (x.late ? ' · متأخر' : '')];
+  }).concat([[], ['الإجمالي (' + prSchedMode(c.m) + ')', '', '', '', '', fmtD(c.D), r(c.plan), r(c.act), r(c.act) - r(c.plan), c.n.late + ' متأخر من ' + c.l.length]]));
+}
+
 // ---------- متابعة الأعمال (من التوثيق أثناء الأعمال) ----------
 function prWDay(d) { if (!d || d > today()) d = today(); PR.date = d; prRR(); }
 function prWorks() {
@@ -108,4 +172,155 @@ function prWorks() {
     '<button class="btn block" style="margin-top:10px" onclick="printReport()">🖨 طباعة / PDF</button></div>';
   $('prBody').innerHTML = h + '<div id="report">' + worksHtml(PR) + '</div>';
   loadImages();
+}
+
+// ---------- رفع التقارير على الدرايف: أسبوع أو شهر لحد اليوم المختار ----------
+/** الأسبوعي = 7 أيام آخرها اليوم المختار. الشهري = من بعد نفس اليوم في الشهر اللي قبله لحد اليوم المختار. */
+function prDrvPeriod(k, d) {
+  if (k !== 'm') return { from: addDays(d, -6), to: d };
+  var y = +d.slice(0, 4), m = +d.slice(5, 7) - 1, day = +d.slice(8, 10), last = new Date(y, m, 0).getDate();
+  return { from: addDays(ymd(new Date(y, m - 1, Math.min(day, last))), 1), to: d };
+}
+function prDDay(d) { if (!d || d > today()) d = today(); PR.dd = d; PR.dres = null; prRR(); }
+function prDrive() {
+  if (!PR.dk) PR.dk = 'w'; if (!PR.dd) PR.dd = today();
+  var p = prProject(), per = prDrvPeriod(PR.dk, PR.dd), sch = typeof vAll === 'function' && vDb();
+  var h = '<div class="card no-print"><h2 style="margin-top:0">⬆ رفع التقارير على الدرايف</h2><div class="row">' + [['w', 'أسبوعي'], ['m', 'شهري']].map(function (t) {
+    return '<button class="btn small ' + (PR.dk === t[0] ? '' : 'ghost') + '" onclick="PR.dk=\'' + t[0] + '\';PR.dres=null;prRR()">' + t[1] + '</button>'; }).join('') + '</div>' +
+    '<label>' + (PR.dk === 'm' ? 'آخر يوم في الشهر اللي عايزه' : 'آخر يوم في الأسبوع اللي عايزه') + '</label>' + prDayHtml(PR.dd, 'prDDay') +
+    '<div class="alert" style="margin-top:10px"><span>الفترة</span>: <b>' + fmtDate(per.from) + ' ← ' + fmtDate(per.to) + '</b></div>' +
+    '<div class="muted">هيترفع 3 ملفات PDF:</div><ul class="muted" style="margin:4px 0 0">' +
+    '<li>متابعة الأعمال بالصور' + (p.during ? '' : ' <b>(التوثيق أثناء الأعمال لسه ما بدأش، فمش هيطلع)</b>') + '</li>' +
+    '<li><span>البرنامج الزمني A3 لحد</span> ' + fmtDate(per.to) + ' (<span>' + prSchedMode(PR.qm || (sch ? vQMode() : 'c')) + '</span>)</li>' +
+    '<li>قوة العمل لكل يوم في الفترة</li></ul>' +
+    '<div class="muted" style="margin-top:6px"><span>مكانهم في فولدر المشروع:</span> <span class="nt">التقارير / ' + (PR.dk === 'm' ? 'شهري' : 'أسبوعي') + ' / ' + per.from + ' إلى ' + per.to + '</span>. <span>لو رفعت نفس الفترة تاني، الملفات القديمة بتتبدّل.</span></div>' +
+    '<button class="btn block" style="margin-top:10px" onclick="prDriveGo()">⬆ رفع على الدرايف</button></div>' + prRemHtml();
+  var r = PR.dres;
+  if (r) h += '<div class="card">' + (r.ok.length ? '<div class="alert ok">✔ <span>اترفعوا</span>: ' + r.ok.map(esc).join('، ') + '</div>' : '') +
+    r.bad.map(function (e) { return '<div class="alert err">✕ ' + esc(e) + '</div>'; }).join('') +
+    r.skip.map(function (e) { return '<div class="alert warn">' + esc(e) + '</div>'; }).join('') +
+    (r.url ? '<a class="btn secondary block" target="_blank" rel="noopener" href="' + esc(r.url) + '">📂 افتح الفولدر على الدرايف</a>' : '') + '</div>';
+  $('prBody').innerHTML = h + '<div id="prDrvBox" style="position:fixed;left:0;top:0;width:700px;visibility:hidden;pointer-events:none;z-index:-1"></div>';
+}
+// ---------- تذكير رفع التقارير (phase24): إشعار لرئيس الإدارة الهندسية بس ----------
+var PR_DOW = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+function prRemHtml() {
+  var r = PR.rem;
+  if (r === undefined) {
+    PR.rem = null; var pr = PR;
+    SB.rpc('report_remind_get', { p_project: PR.pid }).then(function (x) { if (PR !== pr) return; PR.rem = x || false; if (S.view === 'prep' && PR.tab === 'drive') prRR(); },
+      function (e) { if (PR !== pr) return; PR.rem = false; if (/^AUTH:/.test(e.message)) fail(e); });
+    return '';
+  }
+  if (!r) return '';
+  var ed = !!r.can_edit, dis = ed ? '' : ' disabled';
+  var w = '<label class="row" style="gap:6px"><input type="checkbox" id="rmWOn"' + (r.w_on ? ' checked' : '') + dis + '> <b>التذكير الأسبوعي</b></label>' +
+    '<div class="row" style="gap:8px"><select id="rmWDow" class="grow"' + dis + '>' + PR_DOW.map(function (d, i) { return '<option value="' + i + '"' + (+r.w_dow === i ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
+    '<input type="time" id="rmWTime" class="grow" value="' + esc(r.w_time) + '"' + dis + '></div>';
+  var m = '<label class="row" style="gap:6px;margin-top:10px"><input type="checkbox" id="rmMOn"' + (r.m_on ? ' checked' : '') + dis + '> <b>التذكير الشهري</b></label>' +
+    '<div class="row" style="gap:8px"><select id="rmMDay" class="grow"' + dis + '>' + Array.apply(null, Array(31)).map(function (x, i) { return '<option value="' + (i + 1) + '"' + (+r.m_day === i + 1 ? ' selected' : '') + '>' + (i + 1) + '</option>'; }).join('') + '</select>' +
+    '<input type="time" id="rmMTime" class="grow" value="' + esc(r.m_time) + '"' + dis + '></div>';
+  return '<div class="card no-print"><h2 style="margin-top:0">🔔 التذكير</h2><div class="muted" style="margin-bottom:8px">إشعار على الموبايل لرئيس الإدارة الهندسية في الميعاد ده علشان يرفع التقارير. لو الشهر أقصر من اليوم المختار، التذكير بيوصل آخر يوم في الشهر.</div>' + w + m +
+    (ed ? '<button class="btn secondary block" style="margin-top:10px" onclick="prRemSave()">حفظ التذكير</button>' : '<div class="muted" style="margin-top:8px">رئيس الإدارة الهندسية بس اللي يغيّر الميعاد.</div>') + '</div>';
+}
+function prRemSave() {
+  var t = function (id) { return $(id).value || '16:45'; };
+  var p = { w_on: $('rmWOn').checked, w_dow: +$('rmWDow').value, w_time: t('rmWTime'), m_on: $('rmMOn').checked, m_day: +$('rmMDay').value, m_time: t('rmMTime') };
+  busy('بحفظ التذكير…');
+  SB.rpc('report_remind_set', { p_project: PR.pid, p: p }).then(function () { done(); PR.rem = Object.assign({}, PR.rem, p); toast('✔ اتحفظ التذكير', 3000); prRR(); }).catch(fail);
+}
+/** الإشعار بيفتح x:prep/<المشروع>/<w|m>: تبويب «رفع على الدرايف» للمشروع ده، والأسبوعي أو الشهري متختار. */
+function prFromNotif(pid, k) {
+  var open = function () { openPrep(pid); PR.tab = 'drive'; PR.dk = k === 'm' ? 'm' : 'w'; render(); };
+  if (S.projects && S.projects.some(function (p) { return p.id === pid; })) return open();
+  busy(); api('listProjects').then(function (l) { S.projects = l; S.projectsLoaded = true; done(); open(); }).catch(fail);
+}
+/** بيستنى صور التقرير (ويعيد اللي فشل مرة). بيرجّع عدد الصور اللي ما وصلتش. */
+function prImgWait(box) {
+  var t0 = Date.now(), last = -1, again = false;
+  function ok(i) { return !!i.getAttribute('src') && i.complete && i.naturalWidth > 0; }
+  function bad(i) { return !!i.getAttribute('data-failed') || !!i.getAttribute('src') && i.complete && !i.naturalWidth; }
+  loadImages();
+  return new Promise(function (res) {
+    (function wait() {
+      var l = [].slice.call(box.querySelectorAll('img[data-fid]')), n = l.filter(ok).length, left = l.filter(function (i) { return !ok(i); }), failed = left.filter(bad);
+      if (!left.length) return res(0);
+      if (n !== last) { last = n; t0 = Date.now(); }
+      busy('بجهّز صور متابعة الأعمال… ' + n + ' / ' + l.length);
+      if (left.length > failed.length && Date.now() - t0 < PRINT_STALL) return setTimeout(wait, 300);
+      if (left.length === failed.length && !again) {
+        again = true; failed.forEach(function (i) { ['data-loading', 'data-failed', 'src'].forEach(function (k) { i.removeAttribute(k); }); i.setAttribute('data-fresh', '1'); });
+        last = -1; t0 = Date.now(); loadImages(); return setTimeout(wait, 300);
+      }
+      res(left.length);
+    })();
+  });
+}
+/** قوة العمل لكل يوم في الفترة: الموظفين اللي سجّلوا حضور في موقع المشروع، والعمال من العمالة اليومية. */
+function prForceRange(per) {
+  var days = [], d = per.from, pid = PR.pid, out = {}, k = 0;
+  while (d <= per.to && d <= today()) { days.push(d); d = addDays(d, 1); }
+  var soft = function (e) { if (/^AUTH:/.test(e.message)) throw e; return { err: e.message }; };
+  function next() {
+    if (k >= days.length) return Promise.resolve();
+    var day = days[k++]; busy('بحمّل قوة العمل… ' + k + ' / ' + days.length);
+    return Promise.all([ATT.call('projectDay', { project: pid, date: day }).catch(soft), SB.rpc('labor_day', { p_project: pid, p_day: day }).catch(soft)])
+      .then(function (r) { out[day] = { att: r[0] || {}, labor: r[1] || {} }; }).then(next);
+  }
+  return Promise.all([next(), next(), next()]).then(function () {
+    var tr = {}, rows = [], sumS = 0, sumW = 0, attErr = '', noSite = false;
+    days.forEach(function (day) {
+      var a = out[day].att, lb = out[day].labor, ws = lb.workers || [], known = !a.err && (a.sites || []).length;
+      if (a.err) attErr = a.err; else if (!(a.sites || []).length) noSite = true;
+      var st = known ? (a.people || []).length : null; sumS += st || 0; sumW += ws.length;
+      ws.forEach(function (w) { var t = w.j || 'من غير مهنة'; tr[t] = (tr[t] || 0) + (w.h ? 0.5 : 1); });
+      rows.push([fmtDate(day), st == null ? '—' : st, lb.err ? '—' : lb.saved ? ws.length : '—', st == null && !lb.saved ? '—' : (st || 0) + (lb.saved ? ws.length : 0), lb.err ? esc(lb.err) : !lb.saved ? 'العمالة ما اتسجّلتش' : esc(lb.note || '')]);
+    });
+    var trades = Object.keys(tr).map(function (t) { return [esc(t), tr[t]]; }).sort(function (x, y) { return y[1] - x[1]; }), n = days.length || 1;
+    var title = 'تقرير قوة العمل — ' + (PR.dk === 'm' ? 'شهري' : 'أسبوعي');
+    return '<div class="rep">' + prHead(title, fmtDate(per.from) + ' ← ' + fmtDate(per.to)) +
+      (attErr ? '<div class="alert warn"><span>حضور الموظفين ما اتحمّلش</span>: ' + esc(attErr) + '</div>' : noSite ? '<div class="alert warn">المشروع ده مش مربوط بموقع حضور، فعدد الموظفين مش ظاهر.</div>' : '') +
+      rpStat([[days.length, 'يوم'], [Math.round(sumS / n * 10) / 10, 'متوسط الموظفين في اليوم'], [Math.round(sumW / n * 10) / 10, 'متوسط العمال في اليوم'], [sumS + sumW, 'إجمالي يوميات قوة العمل']]) +
+      '<h2>كل يوم</h2>' + rpTable(['اليوم', 'موظفين حاضرين', 'عمال', 'الإجمالي', 'ملاحظات'], rows) +
+      '<h2>يوميات العمال بالمهنة</h2>' + (trades.length ? rpTable(['المهنة', 'يوميات (نص اليوم = 0.5)'], trades) : '<div class="muted">مفيش عمالة متسجلة في الفترة.</div>') + '</div>';
+  });
+}
+function prDriveGo() {
+  var pr = PR, p = prProject(), per = prDrvPeriod(PR.dk, PR.dd), files = [], res = { ok: [], bad: [], skip: [], url: '' }, tag = per.from + ' إلى ' + per.to;
+  var nm = function (t) { return safeFile(t + ' ' + (p.name || '') + ' ' + tag).trim() + '.pdf'; };
+  var add = function (name) { return function (b) { if (b) files.push({ name: name, blob: b }); }; };
+  var oops = function (what) { return function (e) { if (/^AUTH:/.test(e.message)) throw e; res.bad.push(what + ': ' + e.message); }; };
+  busy('بجهّز التقارير…');
+  // 1) متابعة الأعمال
+  var step = !p.during ? (res.skip.push('متابعة الأعمال ما طلعتش: التوثيق أثناء الأعمال لسه ما بدأش في المشروع ده.'), Promise.resolve())
+    : (PR.proj ? Promise.resolve(PR.proj) : api('getProject', PR.pid).then(function (x) { PR.proj = x; return x; })).then(function (x) {
+      S.project = x; var box = $('prDrvBox');
+      box.innerHTML = worksHtml({ type: PR.dk === 'm' ? 'month' : 'week', from: per.from, to: per.to });
+      return prImgWait(box).then(function (miss) {
+        if (miss) res.skip.push('متابعة الأعمال: ' + miss + ' صورة ما اتحمّلتش وطلعت فاضية.');
+        var html = box.innerHTML; box.innerHTML = '';
+        return pdfSave(html, 'متابعة الأعمال', false, true);
+      }).then(add(nm('متابعة الأعمال')));
+    }).catch(oops('متابعة الأعمال'));
+  // 2) البرنامج الزمني لحد آخر يوم في الفترة
+  step = step.then(function () {
+    if (!(typeof vAll === 'function' && vDb())) { res.skip.push('البرنامج الزمني ما طلعش: لسه بيتحمّل، جرّب تاني بعد ثواني.'); return; }
+    var was = PR.sd; PR.sd = per.to;
+    var c = prSchedCalc(); if (!c.l.length) { PR.sd = was; res.skip.push('البرنامج الزمني ما طلعش: مفيش أنشطة للمشروع ده.'); return; }
+    var pr2 = prSchedPdf(true); PR.sd = was;
+    return pr2.then(add(nm('البرنامج الزمني')));
+  }).catch(oops('البرنامج الزمني'));
+  // 3) قوة العمل
+  step = step.then(function () { return prForceRange(per); }).then(function (html) { return pdfSave(html, 'قوة العمل', false, true); }).then(add(nm('قوة العمل'))).catch(oops('قوة العمل'));
+  step.then(function () {
+    if (!files.length) return;
+    busy('برفع ' + files.length + ' ملف على الدرايف…');
+    return api('saveReports', PR.pid, ['التقارير', PR.dk === 'm' ? 'شهري' : 'أسبوعي', tag], files).then(function (r) {
+      res.url = r.url; res.bad = res.bad.concat(r.bad);
+      files.forEach(function (f) { if (!r.bad.some(function (b) { return b.indexOf(f.name + ':') === 0; })) res.ok.push(f.name); });
+    });
+  }).then(function () {
+    done(); if (PR !== pr) return; PR.dres = res; if (S.view === 'prep') prRR();
+    if (res.ok.length) toast('✔ اترفع ' + res.ok.length + ' ملف على الدرايف', 4000);
+  }).catch(function (e) { done(); fail(e); });
 }

@@ -667,6 +667,21 @@ var SERVER = (function () {
     },
 
     getProject: function (id) { return loadProject(id, true).then(function (e) { return clientView(e.p); }); },
+    /** تقارير المشروع على الدرايف: path = فولدرات جوه فولدر المشروع (بتتعمل لو مش موجودة). الملف اللي بنفس الاسم بيتبدّل. */
+    saveReports: function (id, path, files) {
+      var dir = path.reduce(function (p, name) {
+        return p.then(function (par) { return D.findFile(par, name).then(function (f) { return f || D.createFolder(name, par); }); });
+      }, Promise.resolve(id));
+      return dir.then(function (fid) {
+        var bad = [];
+        return files.reduce(function (p, x) {
+          return p.then(function () {
+            return D.findFile(fid, x.name).then(function (old) { return old ? D.writeMedia(old, x.blob) : D.uploadFile(x.name, fid, x.blob); })
+              .catch(function (e) { if (/^AUTH:/.test(e.message)) throw e; bad.push(x.name + ': ' + e.message); });
+          });
+        }, Promise.resolve()).then(function () { return { url: folderUrl(fid), bad: bad }; });
+      });
+    },
 
     addLevel: function (id, level) {
       return mutate(id, function (p) {

@@ -12,7 +12,7 @@ function printPage(title) {
   pdfSave(el.outerHTML, title, false);
 }
 /** html = صفحات .lh جاهزة (sheets)، أو تقرير .rep بيتقسّم على صفحات. sheets = 'a3': صفحات .lh.a3 على ورقة A3 بالعرض. */
-function pdfSave(html, title, sheets) {
+function pdfSave(html, title, sheets, only) { // only = يرجّع الملف من غير ما ينزّله (للرفع على الدرايف)
   var b = document.createElement('div'), name = safeFile(title).trim() + '.pdf', was = [PDF_W, PDF_H], back = function () { PDF_W = was[0]; PDF_H = was[1]; };
   if (sheets === 'a3') { PDF_W = 1587; PDF_H = 1123; }
   b.style.cssText = 'position:fixed;left:0;top:0;width:' + (sheets ? PDF_W : PDF_W - 2 * PDF_M) + 'px;visibility:hidden;pointer-events:none;z-index:-1;font-size:' + (sheets ? '' : '12px');
@@ -25,10 +25,11 @@ function pdfSave(html, title, sheets) {
     .then(function () { return pdfPages(b, sheets); })
     .then(function (l) {
       b.remove(); done(); back(); var f = pdfFile(l, title);
+      if (only) return f;
       if (!navigator.standalone) { saveFile(f, name); toast('✔ ملف الـ PDF نزل في التنزيلات', 4000); return f; }
       // الآيفون بيفتح شاشة الحفظ من ضغطة جديدة بس
       return askBox({ icon: 'file', title: 'ملف الـ PDF جاهز', text: 'دوس «حفظ أو مشاركة» علشان تحفظه في الملفات أو تبعته.', ok: 'حفظ أو مشاركة', cancel: 'إلغاء' }).then(function (y) { if (y) saveFile(f, name); return f; });
-    }).catch(function (e) { b.remove(); back(); fail(e); });
+    }).catch(function (e) { b.remove(); back(); if (only) throw e; fail(e); });
 }
 
 // ---------- الرسم ----------

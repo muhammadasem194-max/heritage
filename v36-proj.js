@@ -312,7 +312,9 @@ function vLhTable(o) {
     if (tb.lastElementChild.getBoundingClientRect().bottom - y0 > lim && out[out.length - 1].length) { tb.innerHTML = r; out.push([r]); } else out[out.length - 1].push(r);
   });
   box.remove();
-  lhPrint(out.map(function (l, i) { return page(i + 1, out.length, l, i === out.length - 1); }).join(''), o.file, true);
+  var html = out.map(function (l, i) { return page(i + 1, out.length, l, i === out.length - 1); }).join('');
+  if (o.blob) return pdfSave(html, o.file, 'a3', true); // ملف PDF من غير تنزيل (للرفع على الدرايف)
+  lhPrint(html, o.file, true);
 }
 /** PDF البرنامج الزمني: الأنشطة اللي في القايمة (بالفلتر) وخط زمني لكل نشاط. */
 function vActPdf(l, pre) {
@@ -334,6 +336,28 @@ function vGantt(l) {
 }
 function vTabQuality(p) { return (canCases() && (canProjRep(p.id) || sfSafe().some(function (x) { return x.id === p.id; })) ? vNavs([]) + '<button class="vnav" onclick="vOut(\'openSafety\',\'' + p.id + '\',\'teams\')"><span class="dept-ic">' + ic('vest') + '</span><span class="grow"><b>المخالفات والجزاءات</b><small>مخالفات السيفتي بالصور وجزاءات الموظفين والعمال</small></span>' + ic('left') + '</button>' : '') + vListBox('iss', { project: p.id }, 'iss_p'); }
 function vBoqStat(pid, no) { var a = vAll('act').filter(function (x) { return x.project === pid && x.boq === no; }), e = vEntries(pid).filter(function (x) { return x.boq === no; }), pc = null; e.slice().reverse().forEach(function (x) { if (x.percent != null) pc = x.percent; }); return { acts: a, done: vSum(a, vActDone), e: e, ph: vSum(e, function (x) { return x.photos.length; }), pct: pc }; }
+// ================= بحث في بنود المقايسة (بالرقم أو بالكلام) =================
+/** VBS[pid] = اللي مكتوب في خانة البحث. الجدول بيترسم كله، والبحث بيخفي الصفوف اللي مش مطابقة من غير ما يعيد الرسم. */
+var VBS = {};
+function vNzAr(s) { return String(s == null ? '' : s).replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 0x660; }).toLowerCase().replace(/[.\-_\/]+/g, '-').replace(/\s+/g, ' ').trim(); }
+/** كل كلمة في البحث لازم تبقى في رقم البند (5-3 بتلاقي 5-3 و5-3-1 وك-5-3) أو في البيان. */
+function vBoqHit(b, q) {
+  var n = vNzAr(b.no), t = vNzAr(b.title) + ' ' + vNzAr(boqShort(b.title));
+  return q.split(' ').every(function (w) { return !w || n === w || n.indexOf(w + '-') === 0 || n.slice(-(w.length + 1)) === '-' + w || n.indexOf('-' + w + '-') >= 0 || t.indexOf(w) >= 0; });
+}
+function vBoqFind(pid, v) {
+  if (v != null) VBS[pid] = v;
+  var q = vNzAr(VBS[pid]), l = vBoq(pid), all = l.filter(function (b) { return !b.section; }).length, box = $('vbs_t'), c = $('vbs_n'), x = $('vbs_x'), m = 0;
+  if (!box) return;
+  [].forEach.call(box.querySelectorAll('tbody tr'), function (tr, i) { var b = l[i], ok = !q || !b || !b.section && vBoqHit(b, q); tr.style.display = ok ? '' : 'none'; if (ok && b && !b.section) m++; });
+  if (c) c.textContent = q ? m + ' بند من ' + all : all + ' بند';
+  if (x) x.style.display = q ? '' : 'none';
+}
+function vBoqFindHtml(pid) {
+  var P = jsArgP(pid);
+  setTimeout(function () { vBoqFind(pid); }, 0);
+  return '<div class="row no-print" style="margin-bottom:8px;gap:8px"><input type="search" data-q class="grow" id="vbs_q" placeholder="بحث برقم البند أو بالكلام… مثلًا 5-3 أو حقن شروخ" value="' + esc(VBS[pid] || '') + '" oninput="vBoqFind(\'' + P + '\',this.value)"><button class="btn ghost small" id="vbs_x" style="display:none" onclick="$(\'vbs_q\').value=\'\';vBoqFind(\'' + P + '\',\'\')">✕</button></div><div class="muted no-print" id="vbs_n" style="margin-bottom:6px"></div>';
+}
 function vTabBoq(p) {
   var full = vR.full(p.id), ed = vR.tab(p.id, 'boq') >= 2, l = vBoq(p.id), P = jsArgP(p.id), pc = function (v) { return v == null ? '—' : '<span class="vpw">' + vPct(v) + '<b class="nt">' + Math.round(v) + '%</b></span>'; },
     H = ['رقم البند', 'مختصر منطوق البند', 'الوحدة', 'الكمية التعاقدية', 'الكمية الفعلية'].concat(full ? ['الكمية المنفذة', 'الإنجاز من التعاقدي', 'الإنجاز من الفعلي'] : [], ed ? [''] : []),
@@ -344,7 +368,7 @@ function vTabBoq(p) {
     });
   V.x1 = function () { vBoqXls(p, full); };
   V.p1 = function () { vBoqPdf(p, full); };
-  return (vBoqUpOk(p.id) && (VBI[p.id] || {}).open ? vBoqUpHtml(p.id) : '') + (ed && VBQ[p.id] ? vBqUpHtml(p.id) : '') + vSec('بنود المقايسة', l.length ? (ed ? '<div class="muted" style="margin-bottom:8px">الكمية الفعلية والكمية المنفذة بتتدخل باليد من زرار ✏ جنب البند، أو كلها مرة واحدة من «رفع ملف الكميات»: نزّل ملف Excel، وعدّل العمودين «الكمية الفعلية» و«الكمية المنفذة»، وارفعه. والمنفذة بتظهر في نسبة إنجاز أنشطة البند في البرنامج الزمني.</div>' : '') + vTable(H, rows) : vEmpty('المقايسة لسه ما اترفعتش.'),
+  return (vBoqUpOk(p.id) && (VBI[p.id] || {}).open ? vBoqUpHtml(p.id) : '') + (ed && VBQ[p.id] ? vBqUpHtml(p.id) : '') + vSec('بنود المقايسة', l.length ? (ed ? '<div class="muted" style="margin-bottom:8px">الكمية الفعلية والكمية المنفذة بتتدخل باليد من زرار ✏ جنب البند، أو كلها مرة واحدة من «رفع ملف الكميات»: نزّل ملف Excel، وعدّل العمودين «الكمية الفعلية» و«الكمية المنفذة»، وارفعه. والمنفذة بتظهر في نسبة إنجاز أنشطة البند في البرنامج الزمني.</div>' : '') + vBoqFindHtml(p.id) + '<div id="vbs_t">' + vTable(H, rows) + '</div>' : vEmpty('المقايسة لسه ما اترفعتش.'),
     (l.length ? vBtn('Excel', 'V.x1()', 'download', 'ghost') + vBtn('طباعة PDF', 'V.p1()', 'print', 'ghost') : '') + (ed && l.length && full ? '<label class="btn small secondary" style="margin:0">' + ic('upload') + '<span>رفع ملف الكميات</span><input type="file" accept=".xlsx" class="hide" onchange="vBqFile(\'' + P + '\',this)"></label>' : '') + (vBoqUpOk(p.id) && !(VBI[p.id] || {}).open ? vBtn(l.length ? 'تحديث المقايسة' : 'رفع المقايسة', 'VBI[\'' + P + '\']={open:1};vRR()', 'upload', 'secondary') : '')) + (full ? vListBox('mov', { project: p.id }, 'mov_p') : '');
 }
 /** Excel المقايسة بنفس ترتيب شيت «المقايسة» بتاع المهارة (9 أعمدة)، علشان يتعدّل ويترفع تاني. اللي مش بيشوف المنفذ أعمدته 6-8 فاضية. */
@@ -508,6 +532,11 @@ function vBoqUpSave(pid, mode, force) {
     if (confirm('البنود دي بدأ عليها رفع صور ومش موجودة في المقايسة الجديدة:\n' + m[1] + '\nلو كمّلت، اللي صوره لسه بتترفع هيحتاج يختار بند تاني. تكمّل؟')) vBoqUpSave(pid, mode, true);
   });
 }
+/** إشعار تذكير التقارير (phase24): x:prep/<المشروع>/<w|m> بيفتح «رفع على الدرايف» في تقارير المشروع. */
+V.P.prep = function (pid, k) {
+  setTimeout(function () { prFromNotif(decodeURIComponent(pid || ''), k); }, 0);
+  return '<div class="empty">بفتح تقارير المشروع…</div>';
+};
 V.P.boq = function (pid, no) {
   var p = vProj(pid); no = decodeURIComponent(no || ''); var b = p && vBoqItem(pid, no); if (!p || !vR.tab(pid, 'boq')) return vDeny(); if (!b) return vEmpty('البند ده مش موجود في المقايسة.');
   var full = vR.full(pid), ph = full && vR.tab(pid, 'photos') > 0, s = vBoqStat(pid, no), q = +b.qty || 0, rq = vAll('req').filter(function (r) { return r.project === pid && (r.boq === no || s.acts.some(function (a) { return a.id === r.act; })); }), iss = vAll('iss').filter(function (i) { return i.project === pid && i.boq === no; }), pr = vR.price(pid), cost = pr ? vSum(vAll('po').filter(function (o) { return rq.some(function (r) { return r.id === o.req; }) && o.status === 'معتمد'; }), vPoTotal) : 0;

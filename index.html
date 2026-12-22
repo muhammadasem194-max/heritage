@@ -1774,6 +1774,7 @@ var R = { type: 'week', date: today(), month: today().slice(0, 7), html: '' };
 function weekStart(s) { var d = new Date(s + 'T00:00'); return addDays(s, -((d.getDay() + 1) % 7)); } // الأسبوع بيبدأ السبت
 /** r = {type: day|week|month, date, month} */
 function periodOf(r) {
+  if (r.from && r.to) return { from: r.from, to: r.to }; // فترة محددة (تقارير الدرايف)
   if (r.type === 'day') return { from: r.date, to: r.date };
   if (r.type === 'week') { var f = weekStart(r.date); return { from: f, to: addDays(f, 6) }; }
   var y = +r.month.slice(0, 4), m = +r.month.slice(5, 7);
