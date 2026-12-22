@@ -551,6 +551,9 @@ function attHandle(store, email, action, p, now, extra) {
   var devAll = devOn ? store.devices() : [], devMine = devAll.filter(function (d) { return d.email === email; })[0] || null;
   var devOther = dev ? devAll.filter(function (d) { return (d.dev === dev || d.pc === dev) && d.email !== email; })[0] || null : null;
   var canPc = (extra.depts || []).some(function (d) { return PC_DEPTS.indexOf(d) >= 0; });
+  // مسؤول ربط الكمبيوتر: إيميل واحد من إعدادات السيرفر، ولو مش متحدد يبقى مجلس الإدارة
+  var pcBossMail = String(store.pcBoss || '').toLowerCase().trim(), isPcBoss = pcBossMail ? email === pcBossMail : isSuper;
+  function pcBosses() { return (pcBossMail ? [pcBossMail] : attApprovers([], [], false).super.map(function (x) { return x.email; })).filter(function (x) { return x !== email; }); }
   // الموارد البشرية بس (مجلس الإدارة بس لو مفيش مدير موارد بشرية)
   function devBosses() { var ap = attApprovers([], [], false), l = ap.hr.filter(function (x) { return x.email !== email; }); return l.length ? l : ap.super.filter(function (x) { return x.email !== email; }); }
   function devAlert(d, why) { // مرة كل 6 ساعات على الأكتر لكل موظف
@@ -586,18 +589,18 @@ function attHandle(store, email, action, p, now, extra) {
     if (ds === 'shared') devAlert(devOther, 'حاول يدخل من موبايل مسجّل باسم ' + (devOther.name || devOther.email));
     return { state: ds, pending: ds === 'other' && devMine.pend === dev, admin: isAdmin, pcAsk: ds === 'other' && canPc, pcPending: ds === 'other' && devMine.pcPend === dev };
   }
-  // طلب ربط الكمبيوتر ده من غير تسجيل حضور: بيروح لمجلس الإدارة
+  // طلب ربط الكمبيوتر ده من غير تسجيل حضور: بيروح لمسؤول ربط الكمبيوتر
   if (action === 'devPcRequest') {
     var ps = devOn ? devState(true) : 'ok';
     if (ps !== 'other') return { state: ps };
     if (!canPc) throw new Error('ربط الكمبيوتر للإدارة الهندسية والمكتب الفني بس.');
     if (devMine.pcPend === dev) return { state: 'other', pcAsk: true, pcPending: true };
     attLocked(store, function () { devMine.pcPend = dev; devMine.pcPendName = devName; devMine.pcPendAt = now.date + ' ' + now.time; store.saveDevice(devMine); });
-    attNotify(attApprovers([], [], false).super.filter(function (x) { return x.email !== email; }), 'طلب ربط كمبيوتر — ' + (emp.name || email), (emp.name || email) + ' بيطلب يربط كمبيوتر بحسابه (من غير تسجيل حضور)' + (devName ? ' (' + devName + ')' : '') + '.\nوافق أو ارفض من «إدارة ملفات الموظفين والعمالة» ← «طلبات تغيير الموبايل».', 'both');
+    attNotify(pcBosses(), 'طلب ربط كمبيوتر — ' + (emp.name || email), (emp.name || email) + ' بيطلب يربط كمبيوتر بحسابه (من غير تسجيل حضور)' + (devName ? ' (' + devName + ')' : '') + '.\nوافق أو ارفض من «إدارة ملفات الموظفين والعمالة» ← «طلبات تغيير الموبايل».', 'both');
     return { state: 'other', pcAsk: true, pcPending: true };
   }
   if (action === 'devPcApprove' || action === 'devPcReject' || action === 'devPcReset') {
-    if (!isSuper) throw new Error('ربط الكمبيوتر بيوافق عليه مجلس الإدارة بس.');
+    if (!isPcBoss) throw new Error('ربط الكمبيوتر بيوافق عليه مسؤول ربط الكمبيوتر بس.');
     var pm = String(p.email || '').toLowerCase(), pd = (store.devices() || []).filter(function (x) { return x.email === pm; })[0];
     if (!pd) throw new Error('الموظف ده مالوش جهاز مسجّل.');
     if (action !== 'devPcReset' && !pd.pcPend) throw new Error('مفيش طلب ربط كمبيوتر مستني للموظف ده.');
@@ -739,8 +742,8 @@ function attHandle(store, email, action, p, now, extra) {
       today: (emp && (emp.shift === 'night' || emp.shiftPrev === 'night') ? shiftToday() : mine.filter(function (r) { return r.date === now.date; })).map(attPublicRec), shift: attShiftOn(emp, now.date),
       month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,
       leaves: emp ? myLeaves() : [], balance: emp ? attLeaveBalance(emp, leaves(), settings, now.date.slice(0, 4)) : null,
-      pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok', noFace: !!(emp && emp.noFace), isSuper: isSuper,
-      devPending: (isAdmin || isSuper) && store.devices ? (store.devices() || []).filter(function (x) { return x.pend || isSuper && x.pcPend; }).length : 0
+      pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok', noFace: !!(emp && emp.noFace), isSuper: isSuper, pcBoss: isPcBoss,
+      devPending: (isAdmin || isSuper || isPcBoss) && store.devices ? (store.devices() || []).filter(function (x) { return (isAdmin || isSuper) && x.pend || isPcBoss && x.pcPend; }).length : 0
     };
   }
   // مدير قسم أو مدير مشروع (مش موارد بشرية): يشوف ويرد على طلبات موظفينه بس
@@ -901,7 +904,7 @@ function attHandle(store, email, action, p, now, extra) {
   }
   if (action === 'siteProjects') return store.projects ? store.projects() : [];
   if (action === 'admin') return { sites: store.sites(), employees: emps, settings: settings, sheetUrl: isOwner ? store.sheetUrl() : '', now: now, devices: store.devices ? attDevList(store.devices()) : [],
-    guards: staffList() ? Object.keys(attGuardSet(staffList())) : null, isSuper: isSuper };
+    guards: staffList() ? Object.keys(attGuardSet(staffList())) : null, isSuper: isSuper, pcBoss: isPcBoss };
   // عضو مجلس الإدارة بيلغي حضور موظف في يوم: البصمات بتفضل محفوظة، واليوم بيتحسب غياب بخصم يوم. undo يرجّعه.
   if (action === 'voidDay') {
     if (!isSuper) throw new Error('إلغاء الحضور لعضو مجلس الإدارة بس.');

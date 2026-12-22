@@ -74,7 +74,7 @@ function devLockShow(r) {
     : 'حسابك مربوط بجهاز تاني. ما ينفعش تدخل من الجهاز ده إلا بموافقة الموارد البشرية أو مجلس الإدارة.';
   el.innerHTML = '<div class="card" style="max-width:420px;width:100%;text-align:center"><div style="font-size:40px">🔒</div><h2>الجهاز ده مش مسموح</h2><p>' + msg + '</p>' +
     (r.state === 'other' ? (r.pending ? '<div class="alert ok">طلبك اتبعت للموارد البشرية ومجلس الإدارة، ومستني الموافقة.</div>' : '<div class="muted" style="margin-bottom:10px">لو غيّرت موبايلك أو مسحت التطبيق، اطلب نقل حسابك للجهاز ده.</div><button class="btn block" onclick="devAsk()">اطلب نقل حسابي للجهاز ده</button>') : '') +
-    (r.state === 'other' && r.pcAsk ? (r.pcPending ? '<div class="alert ok" style="margin-top:10px">طلب ربط الكمبيوتر اتبعت لمجلس الإدارة، ومستني الموافقة.</div>'
+    (r.state === 'other' && r.pcAsk ? (r.pcPending ? '<div class="alert ok" style="margin-top:10px">طلب ربط الكمبيوتر اتبعت، ومستني الموافقة.</div>'
       : '<div class="muted" style="margin:12px 0 8px">لو ده الكمبيوتر بتاعك في الشغل: اطلب ربطه بحسابك. هتقدر تستخدم التطبيق منه، والحضور والانصراف هيفضلوا من موبايلك بس.</div><button class="btn secondary block" onclick="devPcAsk()">🖥 طلب ربط الكمبيوتر</button>') : '') +
     '<div class="row" style="margin-top:10px"><button class="btn ghost grow" onclick="devGate(true)">تحديث</button><button class="btn secondary grow" onclick="devLockOff();signOutNow()">تسجيل خروج</button></div></div>';
 }
@@ -578,13 +578,15 @@ function attPnl() {
 function attDevOf(email) { return (A.admin && A.admin.devices || []).filter(function (d) { return d.email === email; })[0] || null; }
 function attDevChip(email) { var d = attDevOf(email); return (!d ? '' : d.pend ? '<span class="chip warn">طلب جهاز جديد</span>' : d.has ? '<span class="chip">📱 ' + esc(d.devName || 'جهاز') + '</span>' : '') +
   (!d ? '' : d.pcPend ? '<span class="chip warn">طلب ربط كمبيوتر</span>' : d.hasPc ? '<span class="chip">🖥 ' + esc(d.pcName || 'كمبيوتر') + '</span>' : ''); }
-/** كارت الكمبيوتر المربوط (من غير تسجيل حضور): الموافقة والفك لمجلس الإدارة بس. */
+/** مسؤول ربط الكمبيوتر (السيرفر بيحدده). */
+function pcBoss() { return !!(A.admin && A.admin.pcBoss || A.me && A.me.pcBoss); }
+/** كارت الكمبيوتر المربوط (من غير تسجيل حضور): الموافقة والفك لمسؤول ربط الكمبيوتر بس. */
 function attPcCard(d, q) {
   if (!d || !d.hasPc && !d.pcPend) return '';
-  var sup = isSuper();
+  var sup = pcBoss();
   return '<div class="card"><h3>🖥 الكمبيوتر (من غير تسجيل حضور)</h3>' + (d.hasPc ? '<div>🖥 <b>' + esc(d.pcName || 'كمبيوتر') + '</b> <span class="muted">مربوط من ' + esc(d.pcSince) + '</span></div>' : '') +
     (d.pcPend ? '<div class="alert warn" style="margin-top:8px">بيطلب يربط كمبيوتر: <b>' + esc(d.pcPendName || 'كمبيوتر') + '</b> (' + esc(d.pcPendAt) + ')</div>' +
-      (sup ? '<div class="row"><button class="btn grow" onclick="attDevAct(\'devPcApprove\',' + q + ')">موافقة على الكمبيوتر</button><button class="btn ghost" onclick="attDevAct(\'devPcReject\',' + q + ')">رفض</button></div>' : '<div class="muted">بيوافق عليه مجلس الإدارة.</div>') : '') +
+      (sup ? '<div class="row"><button class="btn grow" onclick="attDevAct(\'devPcApprove\',' + q + ')">موافقة على الكمبيوتر</button><button class="btn ghost" onclick="attDevAct(\'devPcReject\',' + q + ')">رفض</button></div>' : '<div class="muted">بيوافق عليه مسؤول ربط الكمبيوتر.</div>') : '') +
     (d.hasPc && sup ? '<button class="btn secondary block" style="margin-top:8px" onclick="attDevAct(\'devPcReset\',' + q + ')">فك ربط الكمبيوتر</button>' : '') + '</div>';
 }
 /** كارت الجهاز جوه ملف الموظف. */
@@ -603,7 +605,7 @@ var DEV_ASK = {
   devPcReject: ['ترفض ربط الكمبيوتر؟', 'التطبيق هيفضل مقفول على الكمبيوتر ده، والموظف هيوصله إن الطلب اترفض.', 'رفض'],
   devPcReset: ['تفك ربط الكمبيوتر؟', 'التطبيق هيتقفل على الكمبيوتر ده، ومحتاج طلب جديد علشان يتربط تاني.', 'فك الربط']
 };
-function attDevPendOf(d) { return d.pend || isSuper() && d.pcPend; }
+function attDevPendOf(d) { return d.pend || pcBoss() && d.pcPend; }
 function attDevAct(act, email) {
   var t = DEV_ASK[act];
   askBox({ icon: 'lock', title: t[0], text: t[1], ok: t[2], cancel: 'رجوع', warn: act !== 'devApprove' && act !== 'devPcApprove' }).then(function (yes) {
@@ -623,7 +625,7 @@ function attDevReqs() {
     h += '<div class="card"><div class="row"><b class="grow">' + esc(d.name || d.email) + '</b><span class="chip warn">🖥 ربط كمبيوتر</span><span class="chip">' + esc(d.pcPendAt) + '</span></div>' + staffLine(d.email) +
       '<div style="margin-top:6px">الكمبيوتر: <b>' + esc(d.pcPendName || 'كمبيوتر') + '</b> <span class="muted">— من غير تسجيل حضور</span></div>' +
       (d.hasPc ? '<div class="muted">هيحل محل الكمبيوتر المربوط دلوقتي: ' + esc(d.pcName || 'كمبيوتر') + '</div>' : '') +
-      (isSuper() ? '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attDevAct(\'devPcApprove\',' + q + ')">✔ موافقة</button><button class="btn ghost grow" onclick="attDevAct(\'devPcReject\',' + q + ')">✕ رفض</button></div>' : '<div class="muted" style="margin-top:6px">بيوافق عليه مجلس الإدارة.</div>') + '</div>';
+      (pcBoss() ? '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attDevAct(\'devPcApprove\',' + q + ')">✔ موافقة</button><button class="btn ghost grow" onclick="attDevAct(\'devPcReject\',' + q + ')">✕ رفض</button></div>' : '<div class="muted" style="margin-top:6px">بيوافق عليه مسؤول ربط الكمبيوتر.</div>') + '</div>';
   });
   if (!l.length && !pcs.length) h += '<div class="empty">مفيش طلبات تغيير موبايل مستنية.</div>';
   l.forEach(function (d) {
@@ -1002,6 +1004,7 @@ var AttMock = {
     var self = this, d = this.db();
     var store = {
       owner: 'owner@example.com',
+      pcBoss: localStorage.hc_mock_pcboss || '',
       sites: function () { return d.sites.slice(); },
       employees: function () { return d.employees.slice(); },
       settings: function () { return Object.assign({}, d.settings, { holidays: (SBMock.db().posts || []).filter(function (x) { return !x.deleted && x.holiday_from; }).map(function (x) { var dep = x.holiday_dept; return { from: x.holiday_from, to: x.holiday_to, title: x.title, dept: dep || '', emails: dep ? SBMock.db().users.filter(function (u) { return u.status === 'active' && u.departments.some(function (y) { return y.id === dep || dep === 'engineering' && (y.id === 'eng_heritage' || y.id === 'eng_arch'); }); }).map(function (u) { return u.email.toLowerCase(); }) : null }; }) }); },
