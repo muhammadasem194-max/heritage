@@ -213,7 +213,14 @@ function attMe() {
 }
 function attWhere() {
   busy('بحدد مكانك…');
-  attGetPos().then(function (p) { A.pos = p; done(); attRR(); }).catch(function (e) { done(); alert(e.message); });
+  attGetPos().then(function (p) { A.pos = p; done(); attRR(); if (p.acc >= ATT_COARSE) alert(attCoarseMsg(p.acc)); }).catch(function (e) { done(); alert(e.message); });
+}
+/** دقة 1000 متر أو أكتر = الموبايل مدّي المتصفح «الموقع التقريبي» (أندرويد بيدّي ±2000 متر). */
+var ATT_COARSE = 1000;
+function attCoarseMsg(acc) {
+  return 'الموبايل مدّي التطبيق مكانك بالتقريب بس (±' + acc + ' متر)، والمطلوب 100 متر أو أقل.\n\nشغّل «الموقع الدقيق»:\n' +
+    'أندرويد: الإعدادات ← التطبيقات ← Chrome ← الأذونات ← الموقع ← «السماح أثناء الاستخدام» وشغّل «استخدام الموقع الدقيق».\n' +
+    'آيفون: الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← Safari (أو مواقع Safari) ← شغّل «الموقع الدقيق».\n\nواتأكد إن الـ GPS شغال، وجرّب «أنا فين؟» الأول.';
 }
 // ---------- فحص الوش في السيلفي ----------
 // أداة كشف الوشوش من جوجل (MediaPipe)، بتشتغل على الموبايل نفسه. بتنزل أول مرة وبعدها من الكاش.
@@ -243,6 +250,8 @@ function attPunch(type, input) {
   input.value = '';
   if (!file) return;
   var selfie, face = '';
+  // المكان بيبدأ يتحدد على طول، مع تجهيز الصورة وفحص الوش (مش بعدهم)، علشان الـ GPS ياخد وقته.
+  var posP = attGetPos(); posP.catch(function () { });
   busy('بجهّز الصورة…');
   compressImage(file, 640, 0.7).then(function (img) {
     selfie = img.data;
@@ -251,8 +260,9 @@ function attPunch(type, input) {
     return attFaceCheck(selfie).then(function (f) { face = f; if (f === 'no') throw new Error('الصورة لازم يبان فيها وشك. صوّر تاني بالكاميرا الأمامية، ووشك قدام الكاميرا.'); });
   }).then(function () {
     busy('بحدد مكانك… (ممكن ياخد لحد 15 ثانية)');
-    return attGetPos();
+    return posP;
   }).then(function (pos) {
+    if (pos.acc >= ATT_COARSE) throw new Error(attCoarseMsg(pos.acc));
     A.pos = pos;
     busy(type === 'in' ? 'بسجّل الحضور…' : 'بسجّل الانصراف…');
     return ATT.call('punch', { type: type, pos: pos, selfie: selfie, face: face, device: navigator.userAgent });
