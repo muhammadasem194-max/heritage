@@ -82,30 +82,37 @@ var DEV_ASKING = false;
 function devPcAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(function () { DEV_ASKING = false; }, 4000); busy('ببعت الطلب…'); ATT.call('devPcRequest').then(function (r) { done(); DEVG.st = Object.assign({}, DEVG.st, r); devLockShow(DEVG.st); }).catch(fail); }
 function devAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(function () { DEV_ASKING = false; }, 4000); busy('ببعت الطلب…'); ATT.call('devRequest').then(function (r) { done(); DEVG.st = r; devLockShow(r); }).catch(fail); }
 
-/** مكان الموبايل بأحسن دقة في خلال ~12 ثانية. */
+/** مكان الموبايل: الـ GPS لحد 30 ثانية (12 لو لقى مكان)، ولو ما لقاش خالص، المكان من الواي فاي والشبكة. */
 function attGetPos() {
   if (MOCK) {
     var q = new URLSearchParams(location.search), m = AttMock.db(), s = m.sites[0] || { lat: 31.2, lng: 29.9 };
     return Promise.resolve({ lat: +(q.get('lat') || +s.lat + 0.0003), lng: +(q.get('lng') || +s.lng + 0.0003), acc: +(q.get('acc') || 12) });
   }
   if (!navigator.geolocation) return Promise.reject(new Error('الموبايل ده مش بيدعم تحديد الموقع.'));
+  var NOFIX = 'ما قدرتش أحدد مكانك.\n\nاتأكد إن الـ GPS (Location) شغال، وشغّل «دقة الموقع من جوجل» (Google Location Accuracy) من إعدادات الموقع في الموبايل.\nافتح Google Maps واستنى لحد ما النقطة الزرقا تظهر، وبعدين جرّب تاني.';
+  var DENIED = 'الآب مش مسموح له يعرف مكانك.\n\nآيفون: الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← شغّلها، وبعدين «مواقع Safari» ← «أثناء الاستخدام».\nأندرويد: اسمح للموقع لما Chrome يسأل، أو من إعدادات Chrome ← إعدادات المواقع ← الموقع.';
+  // 1) الـ GPS: بنقف أول ما الدقة توصل 25 متر، أو بعد 12 ثانية لو فيه مكان، ولو مفيش أي مكان بنستنى لحد 30 ثانية
   return new Promise(function (resolve, reject) {
-    var best = null, id, t;
-    function finish() {
-      navigator.geolocation.clearWatch(id); clearTimeout(t);
-      if (best) resolve(best); else reject(new Error('ما قدرتش أحدد مكانك. شغّل الـ GPS (Location) واطلع في مكان مفتوح وجرّب تاني.'));
-    }
+    var best = null, id, t1, t2;
+    function finish() { navigator.geolocation.clearWatch(id); clearTimeout(t1); clearTimeout(t2); resolve(best); }
     id = navigator.geolocation.watchPosition(function (p) {
       var c = p.coords;
       if (!best || c.accuracy < best.acc) best = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy) };
       if (c.accuracy <= 25) finish();
     }, function (err) {
-      navigator.geolocation.clearWatch(id); clearTimeout(t);
-      if (err.code === 1) reject(new Error('الآب مش مسموح له يعرف مكانك.\n\nآيفون: الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← شغّلها، وبعدين «مواقع Safari» ← «أثناء الاستخدام».\nأندرويد: اسمح للموقع لما Chrome يسأل، أو من إعدادات Chrome ← إعدادات المواقع ← الموقع.'));
-      else if (best) resolve(best);
-      else reject(new Error('ما قدرتش أحدد مكانك. شغّل الـ GPS واطلع في مكان مفتوح وجرّب تاني.'));
-    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
-    t = setTimeout(finish, 12000);
+      if (err.code === 1) { navigator.geolocation.clearWatch(id); clearTimeout(t1); clearTimeout(t2); reject(new Error(DENIED)); }
+      else finish();
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+    t1 = setTimeout(function () { if (best) finish(); }, 12000);
+    t2 = setTimeout(finish, 30000);
+  }).then(function (best) {
+    if (best) return best;
+    // 2) الـ GPS ما لقاش حاجة (جوه مبنى غالبًا): المكان من الواي فاي والشبكة. السيرفر بيرفض لو الدقة أسوأ من حد الموقع.
+    return new Promise(function (resolve, reject) {
+      navigator.geolocation.getCurrentPosition(function (p) {
+        resolve({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) });
+      }, function (err) { reject(new Error(err.code === 1 ? DENIED : NOFIX)); }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
+    });
   });
 }
 
@@ -262,7 +269,7 @@ function attPunch(type, input) {
     busy('بتأكد إن الصورة فيها وش…');
     return attFaceCheck(selfie).then(function (f) { face = f; if (f === 'no') throw new Error('الصورة لازم يبان فيها وشك. صوّر تاني بالكاميرا الأمامية، ووشك قدام الكاميرا.'); });
   }).then(function () {
-    busy('بحدد مكانك… (ممكن ياخد لحد 15 ثانية)');
+    busy('بحدد مكانك… (ممكن ياخد لحد 30 ثانية)');
     return posP;
   }).then(function (pos) {
     if (pos.acc >= ATT_COARSE) throw new Error(attCoarseMsg(pos.acc));
