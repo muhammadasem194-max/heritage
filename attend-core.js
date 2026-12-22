@@ -496,7 +496,10 @@ function attEnsureEmployee(store, email, extra, now) {
 }
 
 /** الأجهزة زي ما بتروح للإدارة: من غير أرقام الأجهزة نفسها. */
-function attDevList(l) { return (l || []).map(function (d) { return { email: d.email, name: d.name, devName: d.devName || '', since: d.since || '', has: !!d.dev, pend: !!d.pend, pendName: d.pendName || '', pendAt: d.pendAt || '' }; }); }
+function attDevList(l) { return (l || []).map(function (d) { return { email: d.email, name: d.name, devName: d.devName || '', since: d.since || '', has: !!d.dev, pend: !!d.pend, pendName: d.pendName || '', pendAt: d.pendAt || '',
+  hasPc: !!d.pc, pcName: d.pcName || '', pcSince: d.pcSince || '', pcPend: !!d.pcPend, pcPendName: d.pcPendName || '', pcPendAt: d.pcPendAt || '' }; }); }
+/** كمبيوتر مربوط من غير تسجيل حضور: للإدارة الهندسية وأقسامها والمكتب الفني، بموافقة مجلس الإدارة. */
+var PC_DEPTS = ['engineering', 'eng_heritage', 'eng_arch', 'techoffice'];
 function attHandle(store, email, action, p, now, extra) {
   email = String(email || '').toLowerCase();
   extra = extra || {};
@@ -546,7 +549,8 @@ function attHandle(store, email, action, p, now, extra) {
   var dev = String(p && p.dev || ''), devName = String(p && p.devName || '').slice(0, 60);
   var devOn = !!store.devices && !!p && p.via === 'sb' && !isSuper && !!emp; // دخول بإيميل الشركة وموظف مطلوب منه البصمة
   var devAll = devOn ? store.devices() : [], devMine = devAll.filter(function (d) { return d.email === email; })[0] || null;
-  var devOther = dev ? devAll.filter(function (d) { return d.dev === dev && d.email !== email; })[0] || null : null;
+  var devOther = dev ? devAll.filter(function (d) { return (d.dev === dev || d.pc === dev) && d.email !== email; })[0] || null : null;
+  var canPc = (extra.depts || []).some(function (d) { return PC_DEPTS.indexOf(d) >= 0; });
   // الموارد البشرية بس (مجلس الإدارة بس لو مفيش مدير موارد بشرية)
   function devBosses() { var ap = attApprovers([], [], false), l = ap.hr.filter(function (x) { return x.email !== email; }); return l.length ? l : ap.super.filter(function (x) { return x.email !== email; }); }
   function devAlert(d, why) { // مرة كل 6 ساعات على الأكتر لكل موظف
@@ -555,11 +559,12 @@ function attHandle(store, email, action, p, now, extra) {
     if (d) attLocked(store, function () { d.alertAt = now.date + ' ' + now.time; store.saveDevice(d); });
     attNotify(devBosses(), 'محاولة دخول من جهاز تاني — ' + (emp.name || email), (emp.name || email) + ' ' + why + (devName ? ' (' + devName + ')' : '') + '.\nلو ده جهازه الجديد، وافق على النقل من الحضور ← الموظفين.', 'push');
   }
-  /** حالة الجهاز ده: ok، أو other (الحساب مربوط بجهاز تاني)، أو shared (الجهاز مسجّل لموظف تاني). */
+  /** حالة الجهاز ده: ok، أو pc (كمبيوتره المربوط: كل حاجة إلا البصمة)، أو other (الحساب مربوط بجهاز تاني)، أو shared (الجهاز مسجّل لموظف تاني). */
   function devState(peek) {
     if (!devOn) return 'ok';
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(dev)) return 'old';
-    if (devOther && devOther.dev) return 'shared';
+    if (devOther) return 'shared';
+    if (devMine && devMine.pc && devMine.pc === dev) return 'pc';
     if (!devMine || !devMine.dev) { // أول جهاز (أو الإدارة فكّت الربط): يتسجّل. الإدارة بيتسجّل جهازها مع أول بصمة بس
       if (peek) return 'ok';
       attLocked(store, function () { devMine = Object.assign(devMine || { email: email }, { name: emp.name || '', dev: dev, devName: devName, since: now.date + ' ' + now.time, pend: '', pendName: '', pendAt: '' }); store.saveDevice(devMine); });
@@ -567,8 +572,9 @@ function attHandle(store, email, action, p, now, extra) {
     }
     return devMine.dev === dev ? 'ok' : 'other';
   }
-  var DEV_FREE = ['devStatus', 'devRequest', 'me', 'hireMail', 'admin', 'day', 'report', 'photo', 'leaves', 'leaveDecide', 'leaveAdd', 'saveSite', 'saveEmployee', 'saveSettings', 'siteProjects', 'projectDay', 'devApprove', 'devReset', 'devReject'];
-  var devS = devOn && (DEV_FREE.indexOf(action) < 0 || !isAdmin && action !== 'devStatus' && action !== 'devRequest') ? devState() : 'ok';
+  var DEV_FREE = ['devStatus', 'devRequest', 'me', 'hireMail', 'admin', 'day', 'report', 'photo', 'leaves', 'leaveDecide', 'leaveAdd', 'saveSite', 'saveEmployee', 'saveSettings', 'siteProjects', 'projectDay', 'devApprove', 'devReset', 'devReject', 'devPcRequest', 'devPcApprove', 'devPcReject', 'devPcReset'];
+  var devS = devOn && (DEV_FREE.indexOf(action) < 0 || !isAdmin && action !== 'devStatus' && action !== 'devRequest' && action !== 'devPcRequest') ? devState() : 'ok';
+  if (devS === 'pc' && action === 'punch') throw new Error('الكمبيوتر ده مربوط بحسابك من غير تسجيل حضور. سجّل حضورك وانصرافك من موبايلك.');
   if (devS === 'old') throw new Error('DEVICE: حدّث التطبيق (اقفله وافتحه تاني) علشان تكمّل.');
   if (devS === 'shared') { devAlert(devOther, 'حاول يدخل من موبايل مسجّل باسم ' + (devOther.name || devOther.email)); throw new Error('DEVICE: الجهاز ده مسجّل باسم موظف تاني. كل موظف يبصم من موبايله هو بس.'); }
   if (devS === 'other') { devAlert(devMine, 'دخل من جهاز غير جهازه المسجّل'); throw new Error('DEVICE: حسابك مربوط بجهاز تاني. لو غيّرت موبايلك، اطلب نقل الحساب للجهاز ده والموارد البشرية توافق.'); }
@@ -578,7 +584,31 @@ function attHandle(store, email, action, p, now, extra) {
     var ds = devState(isAdmin);
     if (ds === 'other') devAlert(devMine, 'دخل من جهاز غير جهازه المسجّل');
     if (ds === 'shared') devAlert(devOther, 'حاول يدخل من موبايل مسجّل باسم ' + (devOther.name || devOther.email));
-    return { state: ds, pending: ds === 'other' && devMine.pend === dev, admin: isAdmin };
+    return { state: ds, pending: ds === 'other' && devMine.pend === dev, admin: isAdmin, pcAsk: ds === 'other' && canPc, pcPending: ds === 'other' && devMine.pcPend === dev };
+  }
+  // طلب ربط الكمبيوتر ده من غير تسجيل حضور: بيروح لمجلس الإدارة
+  if (action === 'devPcRequest') {
+    var ps = devOn ? devState(true) : 'ok';
+    if (ps !== 'other') return { state: ps };
+    if (!canPc) throw new Error('ربط الكمبيوتر للإدارة الهندسية والمكتب الفني بس.');
+    if (devMine.pcPend === dev) return { state: 'other', pcAsk: true, pcPending: true };
+    attLocked(store, function () { devMine.pcPend = dev; devMine.pcPendName = devName; devMine.pcPendAt = now.date + ' ' + now.time; store.saveDevice(devMine); });
+    attNotify(attApprovers([], [], false).super.filter(function (x) { return x.email !== email; }), 'طلب ربط كمبيوتر — ' + (emp.name || email), (emp.name || email) + ' بيطلب يربط كمبيوتر بحسابه (من غير تسجيل حضور)' + (devName ? ' (' + devName + ')' : '') + '.\nوافق أو ارفض من «إدارة ملفات الموظفين والعمالة» ← «طلبات تغيير الموبايل».', 'both');
+    return { state: 'other', pcAsk: true, pcPending: true };
+  }
+  if (action === 'devPcApprove' || action === 'devPcReject' || action === 'devPcReset') {
+    if (!isSuper) throw new Error('ربط الكمبيوتر بيوافق عليه مجلس الإدارة بس.');
+    var pm = String(p.email || '').toLowerCase(), pd = (store.devices() || []).filter(function (x) { return x.email === pm; })[0];
+    if (!pd) throw new Error('الموظف ده مالوش جهاز مسجّل.');
+    if (action !== 'devPcReset' && !pd.pcPend) throw new Error('مفيش طلب ربط كمبيوتر مستني للموظف ده.');
+    attLocked(store, function () {
+      if (action === 'devPcApprove') { pd.pc = pd.pcPend; pd.pcName = pd.pcPendName; pd.pcSince = now.date + ' ' + now.time; }
+      else if (action === 'devPcReset') pd.pc = pd.pcName = pd.pcSince = '';
+      pd.pcPend = pd.pcPendName = pd.pcPendAt = ''; pd.by = email; store.saveDevice(pd);
+    });
+    var pmsg = { devPcApprove: ['تمت الموافقة على ربط الكمبيوتر', 'تقدر تستخدم التطبيق من الكمبيوتر. الحضور والانصراف من موبايلك بس.'], devPcReject: ['طلب ربط الكمبيوتر اترفض', 'التطبيق هيفضل شغال من موبايلك المسجّل بس.'], devPcReset: ['الكمبيوتر اتفك ربطه', 'التطبيق مش هيفتح من الكمبيوتر ده تاني إلا بطلب جديد.'] }[action];
+    attNotify([pm], pmsg[0], pmsg[1], 'push');
+    return attDevList(store.devices());
   }
   if (action === 'devRequest') {
     var rs = devOn ? devState(isAdmin) : 'ok';
@@ -710,7 +740,7 @@ function attHandle(store, email, action, p, now, extra) {
       month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,
       leaves: emp ? myLeaves() : [], balance: emp ? attLeaveBalance(emp, leaves(), settings, now.date.slice(0, 4)) : null,
       pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok', noFace: !!(emp && emp.noFace), isSuper: isSuper,
-      devPending: (isAdmin || isSuper) && store.devices ? (store.devices() || []).filter(function (x) { return x.pend; }).length : 0
+      devPending: (isAdmin || isSuper) && store.devices ? (store.devices() || []).filter(function (x) { return x.pend || isSuper && x.pcPend; }).length : 0
     };
   }
   // مدير قسم أو مدير مشروع (مش موارد بشرية): يشوف ويرد على طلبات موظفينه بس

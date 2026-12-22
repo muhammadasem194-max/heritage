@@ -63,7 +63,7 @@ function devGate(again) {
   var who = (SB.session() || {}).access || '';
   if (DEVG.who === who && !again) return;
   DEVG.who = who;
-  ATT.call('devStatus').then(function (r) { DEVG.st = r; if (r.state === 'ok' || r.admin) devLockOff(); else devLockShow(r); }).catch(function () { });
+  ATT.call('devStatus').then(function (r) { DEVG.st = r; if (r.state === 'ok' || r.state === 'pc' || r.admin) devLockOff(); else devLockShow(r); }).catch(function () { });
 }
 function devLockOff() { var el = document.getElementById('devLock'); if (el) el.remove(); }
 function devLockShow(r) {
@@ -74,9 +74,12 @@ function devLockShow(r) {
     : 'حسابك مربوط بجهاز تاني. ما ينفعش تدخل من الجهاز ده إلا بموافقة الموارد البشرية أو مجلس الإدارة.';
   el.innerHTML = '<div class="card" style="max-width:420px;width:100%;text-align:center"><div style="font-size:40px">🔒</div><h2>الجهاز ده مش مسموح</h2><p>' + msg + '</p>' +
     (r.state === 'other' ? (r.pending ? '<div class="alert ok">طلبك اتبعت للموارد البشرية ومجلس الإدارة، ومستني الموافقة.</div>' : '<div class="muted" style="margin-bottom:10px">لو غيّرت موبايلك أو مسحت التطبيق، اطلب نقل حسابك للجهاز ده.</div><button class="btn block" onclick="devAsk()">اطلب نقل حسابي للجهاز ده</button>') : '') +
+    (r.state === 'other' && r.pcAsk ? (r.pcPending ? '<div class="alert ok" style="margin-top:10px">طلب ربط الكمبيوتر اتبعت لمجلس الإدارة، ومستني الموافقة.</div>'
+      : '<div class="muted" style="margin:12px 0 8px">لو ده الكمبيوتر بتاعك في الشغل: اطلب ربطه بحسابك. هتقدر تستخدم التطبيق منه، والحضور والانصراف هيفضلوا من موبايلك بس.</div><button class="btn secondary block" onclick="devPcAsk()">🖥 طلب ربط الكمبيوتر</button>') : '') +
     '<div class="row" style="margin-top:10px"><button class="btn ghost grow" onclick="devGate(true)">تحديث</button><button class="btn secondary grow" onclick="devLockOff();signOutNow()">تسجيل خروج</button></div></div>';
 }
 var DEV_ASKING = false;
+function devPcAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(function () { DEV_ASKING = false; }, 4000); busy('ببعت الطلب…'); ATT.call('devPcRequest').then(function (r) { done(); DEVG.st = Object.assign({}, DEVG.st, r); devLockShow(DEVG.st); }).catch(fail); }
 function devAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(function () { DEV_ASKING = false; }, 4000); busy('ببعت الطلب…'); ATT.call('devRequest').then(function (r) { done(); DEVG.st = r; devLockShow(r); }).catch(fail); }
 
 /** مكان الموبايل بأحسن دقة في خلال ~12 ثانية. */
@@ -171,7 +174,7 @@ function attMe() {
     $('attBody').innerHTML = h; return;
   }
   if (me.devState && me.devState !== 'ok') {
-    h += '<div class="alert warn">' + (me.devState === 'shared' ? 'الجهاز ده مسجّل باسم موظف تاني، فما ينفعش تبصم منه.' : 'البصمة من جهازك المسجّل بس. شاشات الإدارة شغالة عادي من هنا.') + '</div></div>';
+    h += '<div class="alert warn">' + (me.devState === 'shared' ? 'الجهاز ده مسجّل باسم موظف تاني، فما ينفعش تبصم منه.' : me.devState === 'pc' ? '🖥 الكمبيوتر ده مربوط بحسابك من غير تسجيل حضور. سجّل حضورك وانصرافك من موبايلك.' : 'البصمة من جهازك المسجّل بس. شاشات الإدارة شغالة عادي من هنا.') + '</div></div>';
     $('attBody').innerHTML = h; return;
   }
   h += '<div class="att-status ' + (isIn ? 'in' : '') + '">' + (isIn
@@ -573,34 +576,56 @@ function attPnl() {
   Promise.all([isSuper() ? SB.rpc('admin_users') : null, pnlLoad()]).then(function (r) { if (r[0]) ACC.users = r[0]; if ($('empPnl') && A.edit === e) $('empPnl').innerHTML = pnlHtml(e.v.email); }).catch(fail);
 }
 function attDevOf(email) { return (A.admin && A.admin.devices || []).filter(function (d) { return d.email === email; })[0] || null; }
-function attDevChip(email) { var d = attDevOf(email); return !d ? '' : d.pend ? '<span class="chip warn">طلب جهاز جديد</span>' : d.has ? '<span class="chip">📱 ' + esc(d.devName || 'جهاز') + '</span>' : ''; }
+function attDevChip(email) { var d = attDevOf(email); return (!d ? '' : d.pend ? '<span class="chip warn">طلب جهاز جديد</span>' : d.has ? '<span class="chip">📱 ' + esc(d.devName || 'جهاز') + '</span>' : '') +
+  (!d ? '' : d.pcPend ? '<span class="chip warn">طلب ربط كمبيوتر</span>' : d.hasPc ? '<span class="chip">🖥 ' + esc(d.pcName || 'كمبيوتر') + '</span>' : ''); }
+/** كارت الكمبيوتر المربوط (من غير تسجيل حضور): الموافقة والفك لمجلس الإدارة بس. */
+function attPcCard(d, q) {
+  if (!d || !d.hasPc && !d.pcPend) return '';
+  var sup = isSuper();
+  return '<div class="card"><h3>🖥 الكمبيوتر (من غير تسجيل حضور)</h3>' + (d.hasPc ? '<div>🖥 <b>' + esc(d.pcName || 'كمبيوتر') + '</b> <span class="muted">مربوط من ' + esc(d.pcSince) + '</span></div>' : '') +
+    (d.pcPend ? '<div class="alert warn" style="margin-top:8px">بيطلب يربط كمبيوتر: <b>' + esc(d.pcPendName || 'كمبيوتر') + '</b> (' + esc(d.pcPendAt) + ')</div>' +
+      (sup ? '<div class="row"><button class="btn grow" onclick="attDevAct(\'devPcApprove\',' + q + ')">موافقة على الكمبيوتر</button><button class="btn ghost" onclick="attDevAct(\'devPcReject\',' + q + ')">رفض</button></div>' : '<div class="muted">بيوافق عليه مجلس الإدارة.</div>') : '') +
+    (d.hasPc && sup ? '<button class="btn secondary block" style="margin-top:8px" onclick="attDevAct(\'devPcReset\',' + q + ')">فك ربط الكمبيوتر</button>' : '') + '</div>';
+}
 /** كارت الجهاز جوه ملف الموظف. */
 function attDevCard(email) {
   var d = attDevOf(email), q = "'" + jsArg(email) + "'";
-  if (!d || !d.has && !d.pend) return '<div class="card"><h3>الجهاز</h3><div class="muted">لسه مالوش جهاز مسجّل. أول جهاز يدخل منه هيتسجّل جهازه.</div></div>';
+  if (!d || !d.has && !d.pend) return '<div class="card"><h3>الجهاز</h3><div class="muted">لسه مالوش جهاز مسجّل. أول جهاز يدخل منه هيتسجّل جهازه.</div></div>' + attPcCard(d, q);
   return '<div class="card"><h3>الجهاز</h3>' + (d.has ? '<div>📱 <b>' + esc(d.devName || 'جهاز') + '</b> <span class="muted">مسجّل من ' + esc(d.since) + '</span></div>' : '<div class="muted">الربط اتفك. أول جهاز يدخل منه هيتسجّل.</div>') +
     (d.pend ? '<div class="alert warn" style="margin-top:8px">بيطلب ينقل حسابه لجهاز جديد: <b>' + esc(d.pendName || 'جهاز') + '</b> (' + esc(d.pendAt) + ')</div><div class="row"><button class="btn grow" onclick="attDevAct(\'devApprove\',' + q + ')">موافقة على الجهاز الجديد</button><button class="btn ghost" onclick="attDevAct(\'devReject\',' + q + ')">رفض</button></div>' : '') +
-    (d.has ? '<button class="btn secondary block" style="margin-top:8px" onclick="attDevAct(\'devReset\',' + q + ')">فك ربط الجهاز</button><div class="muted">بعد فك الربط، أول جهاز يدخل منه الموظف هيتسجّل جهازه.</div>' : '') + '</div>';
+    (d.has ? '<button class="btn secondary block" style="margin-top:8px" onclick="attDevAct(\'devReset\',' + q + ')">فك ربط الجهاز</button><div class="muted">بعد فك الربط، أول جهاز يدخل منه الموظف هيتسجّل جهازه.</div>' : '') + '</div>' + attPcCard(d, q);
 }
 var DEV_ASK = {
   devApprove: ['توافق على الجهاز الجديد؟', 'الجهاز الجديد هيشتغل، والقديم هيتقفل. وافق بس لو متأكد إنه موبايل الموظف نفسه.', 'موافقة'],
   devReject: ['ترفض طلب تغيير الموبايل؟', 'الموبايل القديم هيفضل هو المسجّل، والموظف هيوصله إن الطلب اترفض.', 'رفض'],
-  devReset: ['تفك ربط الجهاز؟', 'الموظف هيقدر يدخل من أول جهاز يفتح منه بعد كده.', 'فك الربط']
+  devReset: ['تفك ربط الجهاز؟', 'الموظف هيقدر يدخل من أول جهاز يفتح منه بعد كده.', 'فك الربط'],
+  devPcApprove: ['توافق على ربط الكمبيوتر؟', 'الموظف هيقدر يستخدم التطبيق من الكمبيوتر ده، من غير تسجيل حضور أو انصراف. الموبايل هيفضل زي ما هو.', 'موافقة'],
+  devPcReject: ['ترفض ربط الكمبيوتر؟', 'التطبيق هيفضل مقفول على الكمبيوتر ده، والموظف هيوصله إن الطلب اترفض.', 'رفض'],
+  devPcReset: ['تفك ربط الكمبيوتر؟', 'التطبيق هيتقفل على الكمبيوتر ده، ومحتاج طلب جديد علشان يتربط تاني.', 'فك الربط']
 };
+function attDevPendOf(d) { return d.pend || isSuper() && d.pcPend; }
 function attDevAct(act, email) {
   var t = DEV_ASK[act];
-  askBox({ icon: 'lock', title: t[0], text: t[1], ok: t[2], cancel: 'رجوع', warn: act !== 'devApprove' }).then(function (yes) {
+  askBox({ icon: 'lock', title: t[0], text: t[1], ok: t[2], cancel: 'رجوع', warn: act !== 'devApprove' && act !== 'devPcApprove' }).then(function (yes) {
     if (!yes) return; busy();
-    ATT.call(act, { email: email }).then(function (l) { A.admin.devices = l; if (A.me) A.me.devPending = l.filter(function (d) { return d.pend; }).length; done(); toast('✔ اتحفظ'); attRR(); }).catch(fail);
+    ATT.call(act, { email: email }).then(function (l) { A.admin.devices = l; if (A.me) A.me.devPending = l.filter(attDevPendOf).length; done(); toast('✔ اتحفظ'); attRR(); }).catch(fail);
   });
 }
 /** عدد طلبات تغيير الموبايل المستنية. */
-function attDevPend() { return A.admin && A.admin.devices ? A.admin.devices.filter(function (d) { return d.pend; }).length : A.me && A.me.devPending || 0; }
+function attDevPend() { return A.admin && A.admin.devices ? A.admin.devices.filter(attDevPendOf).length : A.me && A.me.devPending || 0; }
 /** تبويب «طلبات تغيير الموبايل»: كل الطلبات المستنية في مكان واحد. */
 function attDevReqs() {
   var l = (A.admin.devices || []).filter(function (d) { return d.pend; }).sort(function (a, b) { return a.pendAt < b.pendAt ? -1 : 1; });
   var h = hrTabs() + '<div class="card"><h2>طلبات تغيير الموبايل</h2><div class="muted">الموظف اللي غيّر موبايله بيبعت طلب من الموبايل الجديد. وافق بس لو متأكد إنه موبايله هو. الرفض بيسيب الموبايل القديم شغال.</div></div>';
-  if (!l.length) h += '<div class="empty">مفيش طلبات تغيير موبايل مستنية.</div>';
+  var pcs = (A.admin.devices || []).filter(function (d) { return d.pcPend; }).sort(function (a, b) { return a.pcPendAt < b.pcPendAt ? -1 : 1; });
+  pcs.forEach(function (d) {
+    var q = "'" + jsArg(d.email) + "'";
+    h += '<div class="card"><div class="row"><b class="grow">' + esc(d.name || d.email) + '</b><span class="chip warn">🖥 ربط كمبيوتر</span><span class="chip">' + esc(d.pcPendAt) + '</span></div>' + staffLine(d.email) +
+      '<div style="margin-top:6px">الكمبيوتر: <b>' + esc(d.pcPendName || 'كمبيوتر') + '</b> <span class="muted">— من غير تسجيل حضور</span></div>' +
+      (d.hasPc ? '<div class="muted">هيحل محل الكمبيوتر المربوط دلوقتي: ' + esc(d.pcName || 'كمبيوتر') + '</div>' : '') +
+      (isSuper() ? '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attDevAct(\'devPcApprove\',' + q + ')">✔ موافقة</button><button class="btn ghost grow" onclick="attDevAct(\'devPcReject\',' + q + ')">✕ رفض</button></div>' : '<div class="muted" style="margin-top:6px">بيوافق عليه مجلس الإدارة.</div>') + '</div>';
+  });
+  if (!l.length && !pcs.length) h += '<div class="empty">مفيش طلبات تغيير موبايل مستنية.</div>';
   l.forEach(function (d) {
     var q = "'" + jsArg(d.email) + "'";
     h += '<div class="card"><div class="row"><b class="grow">' + esc(d.name || d.email) + '</b><span class="chip warn">' + esc(d.pendAt) + '</span></div>' + staffLine(d.email) +
