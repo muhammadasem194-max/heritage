@@ -304,6 +304,9 @@ function attToday() {
     '<div class="rep-stats"><div><b>' + cnt.in + '</b>في الموقع دلوقتي</div><div><b>' + cnt.out + '</b>انصرفوا</div><div><b>' + cnt.absent + '</b>ما حضروش</div><div><b>' + cnt.late + '</b>متأخرين</div></div>' +
     (cnt.leave ? '<div class="muted">في إجازة النهارده: ' + cnt.leave + '</div>' : '') + '</div>';
   if (!es.length) h += '<div class="empty">مفيش موظفين لسه — ضيفهم من «إدارة ملفات الموظفين والعمالة».</div>';
+  // بصمات الوش فيها ما اتفحصش على الموبايل (نسخة قديمة أو موبايل مش بيدعم الفحص): اتقبلت، بس محتاجة مراجعة الصورة
+  var fr = es.filter(function (e) { return e.faceReview; });
+  if (fr.length) h += '<div class="card"><div class="alert warn" style="margin-top:0"><b>بصمات محتاجة مراجعة الموارد البشرية</b> (الوش ما اتفحصش على الموبايل): <span class="nt">' + fr.map(function (e) { return esc(e.name) + ' (' + e.faceReview + ')'; }).join('، ') + '</span>. افتح اسم الموظف وراجع صورة السيلفي.</div></div>';
   // كل موقع ومين فيه، وبعدهم اللي ما حضرش واللي في إجازة
   var names = A.admin.sites.filter(function (s) { return s.active !== false; }).map(function (s) { return s.name; });
   es.forEach(function (e) { if ((e.status === 'in' || e.status === 'out') && names.indexOf(e.site) < 0) names.push(e.site); });
@@ -326,7 +329,7 @@ function attToday() {
 function attDayRow(e) {
   var h = '<div class="entry" onclick="A.open[\'' + jsArg(e.email) + '\']=!A.open[\'' + jsArg(e.email) + '\'];attRR()" style="cursor:pointer;margin:8px 0 0"><div class="row">' +
     '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? (e.leave === 'holiday' ? 'إجازة رسمية' : attLeaveName(e.leave)) : 'لسه') + '</span>' +
-    '<b class="grow">' + esc(e.name) + '</b>' + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
+    '<b class="grow">' + esc(e.name) + '</b>' + (e.faceReview ? '<span class="chip warn" style="font-size:11px">مراجعة الوش</span>' : '') + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
     (e.late || e.mins ? '<div class="muted">' + [e.late ? '<span style="color:var(--err)">تأخير ' + minsAr(e.late) + '</span>' : '', e.mins ? minsAr(e.mins) : ''].filter(Boolean).join(' · ') + '</div>' : '');
   var sup = A.admin && A.admin.isSuper, q = "'" + jsArg(e.email) + "'";
   if (e.voided) h += '<div class="alert warn" style="margin:6px 0 0">الحضور اتلغى بقرار مجلس الإدارة' + (e.voided !== 'اتلغى' ? ': ' + esc(e.voided) : '') + ' — بيتحسب غياب بخصم يوم.' +
@@ -553,12 +556,13 @@ function attEmps() {
       '<div class="muted">سيبه فاضي علشان ياخد الرصيد الافتراضي من الإعدادات.</div>' +
       '<label style="margin-top:8px;display:block">عدد ساعات العمل في اليوم</label><input id="ae_hours" inputmode="decimal" value="' + esc(e.hours || '') + '" placeholder="مواعيد الشركة: ' + attDayMins(null, ad.settings) / 60 + '">' +
       '<div class="muted">سيبه فاضي لو الموظف على مواعيد الشركة. اكتب رقم بس للحالات الاستثنائية، زي 8.</div>' +
-      (!attIsGuard(e.email) ? '<div class="muted" style="margin-top:8px">الشيفتات لأفراد الأمن بس (المسمى «فرد أمن»). أي وقت زيادة بيتحسب إضافي.</div>' :
+      (!attIsGuard(e.email) && !(A.edit.existing && e.shift) ? '<div class="muted" style="margin-top:8px">الشيفتات لأفراد الأمن بس (المسمى فيه «أمن» زي «فرد أمن»). أي وقت زيادة بيتحسب إضافي.</div>' :
       '<label style="margin-top:8px;display:block">الشيفت</label><select id="ae_shift"><option value="">عادي — مواعيد الشركة</option>' +
       Object.keys(SHIFTS).map(function (k) { return '<option value="' + k + '"' + (e.shift === k ? ' selected' : '') + '>' + SHIFTS[k].label + '</option>'; }).join('') + '</select>' +
       '<div class="muted">لأفراد الأمن: الشيفت 12 ساعة، والتأخير بيتحسب من بدايته. المسائي: بصمة الصبح بتقفل شيفت الليلة اللي فاتت.</div>' +
-      (A.edit.existing ? '<label style="margin-top:8px;display:block">لو غيّرت الشيفت: يبدأ من يوم</label><input id="ae_sfrom" type="date" value="' + esc(e.shiftFrom || '') + '">' +
-        '<div class="muted">الأيام اللي قبل التاريخ ده بتفضل محسوبة على الشيفت القديم. لو سبته فاضي، التغيير بيبدأ من النهارده.' + (e.shiftFrom ? ' آخر تغيير: من ' + esc(e.shiftFrom) + '، وقبله كان ' + (SHIFTS[e.shiftPrev] ? 'شيفت ' + SHIFTS[e.shiftPrev].name : 'على مواعيد الشركة') + '.' : '') + '</div>' : '')) +
+      (!attIsGuard(e.email) ? '<div class="alert warn" style="margin-top:8px">مسماه مش «فرد أمن»، بس عليه شيفت. الشيفت بيفضل زي ما هو لحد ما تختار «عادي» وتأكد.</div>' : '') +
+      (A.edit.existing ? '<label style="margin-top:8px;display:block">لو غيّرت الشيفت: يبدأ من يوم</label><input id="ae_sfrom" type="date" min="' + esc(A.me.now.date) + '" value="' + esc(e.shiftFrom && e.shiftFrom > A.me.now.date ? e.shiftFrom : '') + '">' +
+        '<div class="muted">التغيير بيبدأ من النهارده أو بعده بس، والأيام اللي فاتت بتفضل محسوبة على الشيفت اللي كان وقتها. لو سبته فاضي، التغيير بيبدأ من النهارده.' + (e.shiftFrom ? ' آخر تغيير: من ' + esc(e.shiftFrom) + '، وقبله كان ' + attShiftName(attShiftOn(e, attDateAdd(e.shiftFrom, -1))) + '.' : '') + '</div>' : '')) +
       '<label class="row" style="margin-top:8px"><input id="ae_noface" type="checkbox" style="width:auto" ' + (e.noFace ? 'checked' : '') + '> من غير فحص الوش (البصمة تتقبل حتى لو الصورة مفيهاش وش)</label>' +
       '<label class="row" style="margin-top:8px"><input id="ae_act" type="checkbox" style="width:auto" ' + (e.active !== false ? 'checked' : '') + '> شغال (لو اتشال، ما يقدرش يسجّل)</label>' +
       '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveEmp()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
@@ -673,10 +677,11 @@ function attEmpList() {
 }
 /** فرد أمن (من المسمى في ملفه). لو السيرفر ما جابش المسميات، بنسيب الشيفت يظهر للي عليه شيفت بس. */
 function attIsGuard(email) { var g = A.admin && A.admin.guards, em = String(email || '').toLowerCase(); if (!g) { var x = (A.admin && A.admin.employees || []).filter(function (y) { return y.email === em; })[0]; return !!(x && x.shift); } return g.indexOf(em) >= 0; }
-function attShiftBad() { var g = A.admin && A.admin.guards; return !g ? [] : (A.admin.employees || []).filter(function (e) { return g.indexOf(e.email) < 0 && (e.shift || e.shiftPrev || e.shiftFrom); }); }
+function attShiftBad() { var g = A.admin && A.admin.guards; return !g ? [] : (A.admin.employees || []).filter(function (e) { return g.indexOf(e.email) < 0 && !!e.shift; }); }
+function attShiftName(k) { return SHIFTS[k] ? 'شيفت ' + SHIFTS[k].name : 'على مواعيد الشركة'; }
 function attClearShifts() {
   var bad = attShiftBad();
-  askBox({ icon: 'warn', title: 'تشيل الشيفت من ' + bad.length + ' موظف؟', text: 'هيرجعوا لمواعيد الشركة (أو مواعيد موقعهم)، والأيام اللي فاتت هتتحسب من الأول على المواعيد دي. ده ممكن يغيّر التأخير والساعات في شيتاتهم القديمة.', ok: 'شيل الشيفت', cancel: 'رجوع', warn: true }).then(function (y) {
+  askBox({ icon: 'warn', title: 'تشيل الشيفت من ' + bad.length + ' موظف؟', text: 'مسماهم مش «فرد أمن». هيرجعوا لمواعيد الشركة (أو مواعيد موقعهم) من النهارده، والأيام اللي فاتت بتفضل محسوبة على الشيفت اللي كانوا عليه: ' + bad.map(function (e) { return e.name || e.email; }).join('، '), ok: 'شيل الشيفت من النهارده', cancel: 'رجوع', warn: true }).then(function (y) {
     if (!y) return; busy();
     ATT.call('clearShifts').then(function (r) { A.admin.employees = r.employees; A.day = null; SH.data = null; A.rep = null; done(); toast('✔ اتشال الشيفت من ' + r.cleared.length + ' موظف', 3500); attRR(); }).catch(fail);
   });
@@ -687,7 +692,17 @@ function attEditEmp(email) {
 }
 function attEditAcc(email) { var u = staffOf(email); A.edit = { kind: 'acc', v: { email: u.email, name: u.full_name || u.email } }; attRR(); window.scrollTo(0, 0); }
 function attSaveEmp() {
-  var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim(), hours: normDigits($('ae_hours').value).replace(/[,٫]/, '.').trim(), shift: $('ae_shift') ? $('ae_shift').value : '', shiftFrom: $('ae_sfrom') ? $('ae_sfrom').value : '', lead: $('ae_lead') ? $('ae_lead').value : undefined, noFace: $('ae_noface').checked };
+  // الشيفت: لو الخانة مش ظاهرة ما بنبعتوش خالص (السيرفر بيسيب المتسجل)، وأي تغيير أو شيل محتاج تأكيد
+  var e = { name: $('ae_name').value, email: $('ae_email').value, role: $('ae_role').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim(), hours: normDigits($('ae_hours').value).replace(/[,٫]/, '.').trim(), shift: $('ae_shift') ? $('ae_shift').value : undefined, shiftFrom: $('ae_sfrom') ? $('ae_sfrom').value : '', lead: $('ae_lead') ? $('ae_lead').value : undefined, noFace: $('ae_noface').checked };
+  var was = A.edit.existing ? A.edit.v.shift || '' : null;
+  if (e.shift === undefined || was === null || e.shift === was) { if (was === null) e.shiftOk = true; return attSaveEmpGo(e); }
+  if (e.shiftFrom && e.shiftFrom < A.me.now.date) return toast('تغيير الشيفت بيبدأ من النهارده أو بعده.', 3500);
+  var from = e.shiftFrom || A.me.now.date;
+  askBox({ icon: 'warn', title: e.shift ? 'تغيّر الشيفت لـ ' + attShiftName(e.shift) + '؟' : 'تشيل الشيفت؟', text: (e.name || e.email) + ': من ' + attShiftName(was) + ' لـ ' + attShiftName(e.shift) + ' ابتداءً من ' + from + '. الأيام اللي قبل كده بتفضل محسوبة على ' + attShiftName(was) + ' زي ما هي.', ok: 'أيوه، غيّر الشيفت', cancel: 'رجوع', warn: true }).then(function (y) {
+    if (!y) return; e.shiftOk = true; attSaveEmpGo(e);
+  });
+}
+function attSaveEmpGo(e) {
   busy('بحفظ الموظف…');
   ATT.call('saveEmployee', { employee: e }).then(function (list) { A.admin.employees = list; A.edit = null; A.day = null; SH.data = null; A.rep = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
 }

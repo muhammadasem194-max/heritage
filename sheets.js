@@ -96,21 +96,25 @@ function shDraw() {
   var rows = l.map(function (e) { return { e: e, s: shCalc(e) }; }), owed = shOwed(l).length;
   h += '<div class="card no-print">' + (cur ? '<div class="alert warn" style="margin-top:0">الشهر لسه ما خلصش. الحساب لحد آخر يوم خلص.</div>' : '') +
     '<div class="row"><button class="btn grow" onclick="shPrint()"' + (l.length ? '' : ' disabled') + '>🖨 <span>طباعة / PDF للكل</span> (' + l.length + ')</button><button class="btn secondary grow" onclick="shXlsx()"' + (l.length ? '' : ' disabled') + '>⬇ <span>Excel للكل</span></button></div>' +
-    (SH.toBal ? '<div class="acc-box"><b>تسجيل الخصم في الأرصدة</b><div class="muted">الشيت بيعرض الخصم بس. لما تتأكد منه، سجّله علشان رصيد الموظفين ينقص فعلًا.</div><button class="btn small" style="margin-top:8px" onclick="shCommit()"' + (owed ? '' : ' disabled') + '><span>سجّل خصم الأيام دي</span> (' + owed + ')</button></div>' : '') + '</div>';
+    (SH.toBal || owed ? '<div class="acc-box"><b>تسجيل الخصم في الأرصدة</b><div class="muted">الشيت بيعرض الخصم بس. لما تتأكد منه، سجّله علشان رصيد الموظفين ينقص فعلًا.</div><button class="btn small" style="margin-top:8px" onclick="shCommit()"' + (owed ? '' : ' disabled') + '><span>سجّل خصم الأيام دي</span> (' + owed + ')</button></div>' : '') + '</div>';
   h += l.length ? '<div class="table-wrap sh-sum" style="max-height:none"><table><tr><th>الموظف</th><th>المستهدف</th><th>الفعلي</th><th>إضافي</th><th>عجز</th><th>من الرصيد</th><th>من الراتب</th><th>اشتغل في إجازة</th></tr>' + rows.map(function (x) {
     var s = x.s;
     return '<tr onclick="SH.open=\'' + jsArg(x.e.email) + '\';shDraw();window.scrollTo(0,0)"><td><button class="sh-nm nt">' + esc(x.e.name) + '</button>' + (x.e.active === false ? ' <span class="chip">موقوف</span>' : '') + '</td><td>' + shTime(s.target) + '</td><td>' + shTime(s.actual) + '</td><td' + (s.over ? ' style="color:var(--ok)"' : '') + '>' + (s.over ? shTime(s.over) : '—') + '</td><td' + (s.short ? ' style="color:var(--err)"' : '') + '>' + (s.short ? shTime(s.short) : '—') + '</td><td>' + (s.balance || '—') + '</td><td>' + (s.salary || '—') + '</td><td>' + (s.extra || '—') + '</td></tr>';
   }).join('') + '</table></div><div class="muted no-print" style="margin:8px 4px">دوس على اسم الموظف علشان تشوف الشيت بتاعه.</div>' : '<div class="empty">مفيش موظف بالبحث ده.</div>';
   el.innerHTML = h;
 }
-/** أيام الغياب اللي الشيت خصمها من الرصيد ولسه ما اتسجّلتش إجازة: [{email, from, to}]، والأيام اللي ورا بعض في سطر. */
+/**
+ * أيام الغياب اللي الشيت خصمها من الرصيد ولسه ما اتسجّلتش: [{email, from, to, pen}]، والأيام اللي ورا بعض في سطر.
+ * pen: نصيب الرصيد من الغياب من غير إذن (بيتسجّل دايمًا، واليوم بيفضل غياب بخصم من الراتب). غير كده: الغياب العادي لما «من الرصيد» شغال.
+ */
 function shOwed(l) {
   var out = [];
-  if (SH.toBal) l.forEach(function (e) {
+  l.forEach(function (e) {
     shCalc(e).rows.forEach(function (r) {
-      if (r.off !== 'balance' || !r.absent) return;
+      var pen = !!r.balPen;
+      if (!pen && !(SH.toBal && r.off === 'balance' && r.absent)) return;
       var p = out[out.length - 1];
-      if (p && p.email === e.email && attDateAdd(p.to, 1) === r.date) p.to = r.date; else out.push({ email: e.email, from: r.date, to: r.date });
+      if (p && p.email === e.email && p.pen === pen && attDateAdd(p.to, 1) === r.date) p.to = r.date; else out.push({ email: e.email, from: r.date, to: r.date, pen: pen });
     });
   });
   return out;
@@ -121,7 +125,7 @@ function shCommit() {
   (function next() {
     if (n >= l.length) { done(); SH.data = null; LV.data = null; A.rep = null; if (bad.length) alert('ما اتسجّلوش:\n' + bad.join('\n')); else toast('✔ اتسجّل الخصم في الأرصدة', 3500); if (S.view === 'hrsheet') attRR(); return; }
     var x = l[n]; busy('بسجّل الخصم ' + (n + 1) + ' من ' + l.length + '…');
-    ATT.call('leaveAdd', { email: x.email, leave: { type: 'annual', from: x.from, to: x.to, note: 'خصم غياب من الشيت الشهري' } }).catch(function (e) { bad.push(x.email + ' ' + x.from + ': ' + e.message); }).then(function () { n++; next(); });
+    ATT.call('leaveAdd', { email: x.email, leave: { type: 'annual', from: x.from, to: x.to, note: x.pen ? ATT_ABS_NOTE + ' (من الشيت الشهري)' : 'خصم غياب من الشيت الشهري' } }).catch(function (e) { bad.push(x.email + ' ' + x.from + ': ' + e.message); }).then(function () { n++; next(); });
   })();
 }
 

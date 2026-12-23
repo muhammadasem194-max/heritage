@@ -9,6 +9,12 @@ var LEAVE_TYPES = { annual: 'اعتيادية', casual: 'عارضة', sick: 'م�
 function attLeaveName(k) { return k === 'mission' ? 'مأمورية' : 'إجازة ' + (LEAVE_TYPES[k] || k); }
 /** إعلان إداري (1): فترة السماح 4 مرات في الشهر، وبعدها أي تأخير مخالفة بجزاء متدرج، والغياب من غير إذن بيومين. بيتطبق من التاريخ ده. */
 var ATT_RULES_FROM = '2026-12-01', ATT_GRACE_MAX = 4;
+/** يوم الغياب من غير إذن: يتخصم من الراتب ATT_ABS_SALARY يوم، ومن رصيد الإجازات ATT_ABS_BALANCE يوم (لو الرصيد خلص بيتخصم من الراتب). */
+var ATT_ABS_SALARY = 1, ATT_ABS_BALANCE = 1;
+/** نصيب الرصيد من الغياب من غير إذن بيتسجّل من الشيت الشهري كإجازة اعتيادية ملاحظتها بتبدأ بالكلام ده: بتنقص الرصيد بس، واليوم بيفضل غياب. */
+var ATT_ABS_NOTE = 'خصم غياب من غير إذن';
+function attIsAbsPen(l) { return !!l && l.type === 'annual' && String(l.note || '').indexOf(ATT_ABS_NOTE) === 0; }
+function attDaysAr(n) { return n === 1 ? 'يوم' : n === 2 ? 'يومين' : n + ' أيام'; }
 var LATE_STEPS = ['', 'تنبيه شفهي', 'تنبيه رسمي من الإدارة', 'إنذار كتابي', 'خصم يوم من الراتب'];
 var LEAVE_STATUS = { pending: 'مستنية الموافقة', approved: 'اتوافق عليها', rejected: 'اترفضت', cancelled: 'اتلغت' };
 var SECTOR_DEPTS = ['restoration', 'siteeng', 'techoffice']; // أقسام قطاع المشروعات (الإدارة الهندسية مستقلة)
@@ -38,9 +44,10 @@ function attVoidMap(list) {
   return o;
 }
 function attVoided(st, email, date) { return st && st.voids && st.voids[email] && st.voids[email][date] || null; }
-/** فرد أمن: المسمى في ملفه بالظبط. الشيفتات ليهم بس. */
+/** فرد أمن: المسمى في ملفه فيه كلمة «أمن» (من غير فرق بين أ/ا/إ/آ ولا المسافات الزيادة): فرد أمن، فرد امن، مشرف أمن، فرد أمن ليلي. الشيفتات ليهم بس. */
 var ATT_GUARD = 'فرد أمن';
-function attGuardSet(staff) { var o = {}; (staff || []).forEach(function (u) { if (String(u.job_title || '').trim() === ATT_GUARD && u.email) o[String(u.email).toLowerCase()] = 1; }); return o; }
+function attIsGuardTitle(t) { t = String(t || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/\s+/g, ' ').trim(); return /(^|\s)(ال)?امن(\s|$)/.test(t); }
+function attGuardSet(staff) { var o = {}; (staff || []).forEach(function (u) { if (attIsGuardTitle(u.job_title) && u.email) o[String(u.email).toLowerCase()] = 1; }); return o; }
 /** مواعيد كل موقع (لو متحددة) من شيت المواقع. */
 function attSiteHours(sites) {
   var o = {};
@@ -64,11 +71,16 @@ function attValidDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !isNaN(
  */
 function attStFor(settings, email, strip) {
   var st = attSettings(settings), hs = st.holidays || [], em = String(email || '').toLowerCase();
-  if (!hs.some(function (h) { return h.emails; })) return st;
+  if (!strip && !hs.some(function (h) { return h.emails; })) return st;
   var o = Object.assign({}, st);
   o.holidays = hs.filter(function (h) { return !h.emails || h.emails.indexOf(em) >= 0; }).map(function (h) { return strip ? { from: h.from, to: h.to, title: h.title, dept: h.dept || '' } : h; });
+  if (strip) o.voids = attVoidsOf(st, em); // الموظف بياخد إلغاء حضوره هو بس، مش زمايله
   return o;
 }
+/** إلغاء الحضور الخاص بموظف واحد بس: {إيميله: {يوم: …}}. */
+function attVoidsOf(st, email) { var v = st && st.voids && st.voids[email], o = {}; if (v) o[email] = v; return o; }
+/** الإعدادات من غير إلغاء الحضور (لأي رد بيروح للتطبيق ومش محتاجها: كل يوم ملغي بيوصل في سطره). */
+function attStNoVoids(st) { var o = Object.assign({}, st); o.voids = {}; return o; }
 /** اسم الإجازة الرسمية في اليوم ده، أو ''. */
 function attHoliday(settings, date) {
   var h = (settings && settings.holidays || []).filter(function (x) { return x.from <= date && x.to >= date; })[0];
@@ -78,8 +90,39 @@ function attHoliday(settings, date) {
 function attDayMins(emp, settings) { var st = attSettings(settings), h = emp && +emp.hours; return h > 0 ? Math.round(h * 60) : emp && SHIFTS[emp.shift] ? 720 : Math.max(0, attMins(st.end) - attMins(st.start)); }
 /** بداية يوم الموظف بالدقايق: بداية شيفته، أو مواعيد الشركة. */
 function attStartMins(emp, settings) { return emp && SHIFTS[emp.shift] ? attMins(SHIFTS[emp.shift].start) : attMins(attSettings(settings).start); }
-/** الشيفت في يوم معين: لو الشيفت اتغيّر من تاريخ (shiftFrom)، الأيام اللي قبله بتتحسب على الشيفت القديم (shiftPrev). */
-function attShiftOn(emp, date) { return !emp ? '' : emp.shiftFrom && date && date < emp.shiftFrom ? (emp.shiftPrev || '') : (emp.shift || ''); }
+/**
+ * تاريخ الشيفتات: الشيفت الحالي (shift) من shiftFrom، وقبله shiftPrev. shiftPrev ممكن يبقى شيفت واحد (الشكل القديم: day أو night أو فاضي)
+ * أو تاريخ كامل «night@2026-12-10;day@» (الأحدث الأول، كل جزء «الشيفت@بدايته»، والبداية الفاضية = من الأول). كده أي تغيير جديد ما بيمسحش اللي قبله.
+ * بيرجّع [{s, f}] الأحدث الأول.
+ */
+function attShiftHist(emp) {
+  if (!emp) return [];
+  var out = [{ s: emp.shift || '', f: emp.shiftFrom || '' }], p = String(emp.shiftPrev || '');
+  if (!emp.shiftFrom) return out;
+  if (p.indexOf('@') < 0) { out.push({ s: p, f: '' }); return out; }
+  p.split(';').forEach(function (x) { var i = x.indexOf('@'); if (i >= 0) out.push({ s: x.slice(0, i), f: x.slice(i + 1) }); });
+  return out;
+}
+/** shiftPrev لتغيير بيبدأ من يوم from: كل اللي كان قبل اليوم ده زي ما هو. */
+function attShiftPrevFor(emp, from) {
+  var l = attShiftHist(emp).filter(function (x) { return !x.f || x.f < from; }).slice(0, 12);
+  if (!l.length) return '';
+  if (l.length === 1 && !l[0].f) return l[0].s; // الشكل القديم: شيفت واحد قبل التغيير
+  if (l[l.length - 1].f) l.push({ s: '', f: '' }); // قبل أول تاريخ متسجّل: مواعيد الشركة
+  return l.map(function (x) { return x.s + '@' + x.f; }).join(';');
+}
+/** الموظف كان أو هيبقى على المسائي في أي وقت (علشان بصمة الصبح تتنقل لليلة اللي قبلها). */
+function attHasNight(emp) { return !!emp && attShiftHist(emp).some(function (x) { return x.s === 'night'; }); }
+/** الشيفت في يوم معين: لو الشيفت اتغيّر من تاريخ (shiftFrom)، الأيام اللي قبله بتتحسب على الشيفت اللي كان وقتها. */
+function attShiftOn(emp, date) {
+  if (!emp) return '';
+  if (!emp.shiftFrom || !date || date >= emp.shiftFrom) return emp.shift || '';
+  var l = attShiftHist(emp).slice(1);
+  for (var i = 0; i < l.length; i++) if (!l[i].f || date >= l[i].f) return l[i].s;
+  return '';
+}
+/** اليوم خلص؟ الشيفت المسائي بيبدأ يوم D ويخلص صباح D+1، فيومه بيتقفل بعد ما D+1 يعدّي (وقبل كده حضوره وانصرافه لسه ممكن). */
+function attDayDone(emp, date, today) { return attShiftOn(emp, date) === 'night' ? attDateAdd(date, 1) < today : date < today; }
 /** نسخة من الموظف بشيفت اليوم ده. */
 function attEmpOn(emp, date) { var sh = attShiftOn(emp, date); if (!emp || sh === (emp.shift || '')) return emp; var o = {}; Object.keys(emp).forEach(function (k) { o[k] = emp[k]; }); o.shift = sh; return o; }
 /** بصمة قبل 12 الضهر بتتنقل لليلة اللي قبلها لو الموظف كان مسائي الليلة دي. */
@@ -109,7 +152,8 @@ function attLeaveMap(leaves, settings) {
   (leaves || []).forEach(function (l) {
     if (l.status !== 'approved') return;
     var ls = attStFor(settings, l.email), sal = attSalaryDates(l, ls); // الرصيد ما كفاش: آخر الأيام من الراتب
-    attWorkDays(l.from, l.to, ls).forEach(function (d) { (m[l.email] = m[l.email] || {})[d] = sal.indexOf(d) >= 0 ? 'unpaid' : l.type; });
+    var pen = attIsAbsPen(l); // خصم الغياب من الرصيد: اليوم مش إجازة
+    attWorkDays(l.from, l.to, ls).forEach(function (d) { (m[l.email] = m[l.email] || {})[d] = pen ? 'abspen' : sal.indexOf(d) >= 0 ? 'unpaid' : l.type; });
   });
   return m;
 }
@@ -282,6 +326,7 @@ function attDaySummary(recs, settings, date, isPast, emp) {
   return {
     date: date, present: !!firstIn, firstIn: firstIn ? firstIn.time : '', lastOut: lastOut ? lastOut.time : '', dayMins: attDayMins(emp, st),
     mins: mins, late: late, lateRaw: lateRaw, early: early, missingOut: missingOut, open: !!(lastPair && !lastPair.out),
+    faceReview: recs.filter(function (r) { return r.face === 'none'; }).length, // بصمات الوش فيها ما اتفحصش: محتاجة مراجعة الموارد البشرية
     sites: Object.keys(sites), pairs: pairs.map(function (p) {
       return { in: p.in.time, out: p.out ? p.out.time : '', inSite: p.in.siteName, outSite: p.out ? p.out.siteName : '', inSelfie: p.in.selfieId || '', outSelfie: p.out ? p.out.selfieId || '' : '' };
     })
@@ -324,40 +369,47 @@ function attLateMark(s, lad, st, off) {
   if (s.lateRaw > st.grace || c.g >= ATT_GRACE_MAX) { c.v++; s.viol = c.v; s.step = Math.min(4, c.v); s.late = s.lateRaw; }
   else { c.g++; s.grace = c.g; }
 }
-/** نفس تقرير الشهر، بس لأي أيام. */
+/**
+ * نفس تقرير الشهر، بس لأي أيام. فترة السماح والمخالفات عدّادها شهري، فلو الفترة بتبدأ من نص الشهر بنعدّ من أول الشهر
+ * (الأيام دي warm: بتتحسب في العدّاد بس ومش بتظهر). records لازم تبدأ من أول شهر أول يوم.
+ */
 function attRangeReport(records, employees, settings, days, today, leaves) {
   var st = attSettings(settings), wk = attWeekend(st), lm = attLeaveMap(leaves, st);
-  var byEmp = {}, inRange = {}, night = {};
+  var byEmp = {}, inRange = {}, night = {}, warm = {};
+  var pre = days.length && days[0].slice(8) !== '01' ? attRangeDays(days[0].slice(0, 8) + '01', attDateAdd(days[0], -1), days[0]) : [];
+  pre.forEach(function (d) { inRange[d] = 1; warm[d] = 1; });
   days.forEach(function (d) { inRange[d] = 1; });
-  employees.forEach(function (e) { if (e.shift === 'night' || e.shiftPrev === 'night') night[e.email] = e; });
+  employees.forEach(function (e) { if (attHasNight(e)) night[e.email] = e; });
   records.forEach(function (r) { if (night[r.email]) r = attNightFix(night[r.email], r); if (inRange[r.date]) (byEmp[r.email] = byEmp[r.email] || []).push(r); });
   var list = employees.filter(function (e) { return e.active !== false || byEmp[e.email]; }).map(function (e) {
     var recs = byEmp[e.email] || [], byDay = {};
     recs.forEach(function (r) { (byDay[r.date] = byDay[r.date] || []).push(r); });
     var o = { email: e.email, name: e.name, active: e.active !== false, since: e.since || '', hours: e.hours || '', shift: e.shift || '', shiftFrom: e.shiftFrom || '', shiftPrev: e.shiftPrev || '', workDays: 0, present: 0, absent: 0, lateDays: 0, lateMins: 0, earlyMins: 0, mins: 0, missingOut: 0, extraDays: 0, leaveDays: 0, leaves: {}, days: [] };
     var myLeave = lm[e.email] || {}, lad = {}, est = attStFor(st, e.email);
-    days.forEach(function (d) {
+    pre.concat(days).forEach(function (d) {
       var hol = attHoliday(est, d), weekend = wk.indexOf(attDow(d)) >= 0 || !!hol, before = e.since && d < e.since;
-      var vd = attVoided(st, e.email, d);
-      var s = attDaySummary(vd ? [] : byDay[d] || [], st, d, d < today, attEmpOn(e, d));
+      var vd = attVoided(st, e.email, d), w = !!warm[d];
+      var dn = attDayDone(e, d, today), s = attDaySummary(vd ? [] : byDay[d] || [], st, d, dn, attEmpOn(e, d));
       s.weekend = weekend; s.holiday = hol; s.dow = ATT_DOW[attDow(d)];
-      if (vd) { s.voided = vd.reason || 'اتلغى'; s.voidBy = vd.by; s.voidRecs = (byDay[d] || []).length; o.voided = (o.voided || 0) + 1; } // البصمات محفوظة، واليوم بيتحسب غياب
-      if (myLeave[d] === 'excuse') s.excuse = true;
-      else if (myLeave[d] === 'mission') { s.leave = 'mission'; s.excuse = true; s.late = 0; o.leaves.mission = (o.leaves.mission || 0) + 1; } // مأمورية: مش غياب، ولو حضر بعدها التأخير ما يتحسبش
-      else if (myLeave[d]) { s.leave = myLeave[d]; o.leaveDays++; o.leaves[myLeave[d]] = (o.leaves[myLeave[d]] || 0) + 1; }
+      if (vd) { s.voided = vd.reason || 'اتلغى'; s.voidBy = vd.by; s.voidRecs = (byDay[d] || []).length; if (!w) o.voided = (o.voided || 0) + 1; } // البصمات محفوظة، واليوم بيتحسب غياب
+      if (myLeave[d] === 'abspen') s.absPen = true; // نصيب الرصيد من الغياب اتسجّل خلاص
+      else if (myLeave[d] === 'excuse') { s.excuse = true; s.late = 0; } // عذر متوافق عليه: مش يوم تأخير ولا دقايق تأخير (lateRaw فاضل للعرض)
+      else if (myLeave[d] === 'mission') { s.leave = 'mission'; s.excuse = true; s.late = 0; if (!w) o.leaves.mission = (o.leaves.mission || 0) + 1; } // مأمورية: مش غياب، ولو حضر بعدها التأخير ما يتحسبش
+      else if (myLeave[d]) { s.leave = myLeave[d]; if (!w) { o.leaveDays++; o.leaves[myLeave[d]] = (o.leaves[myLeave[d]] || 0) + 1; } }
       attLateMark(s, lad, st, weekend);
+      if (w) return; // قبل الفترة: للعدّاد بس
       if (!weekend && !before) o.workDays++;
       if (s.present) {
         o.present++; if (weekend) o.extraDays++;
         if (s.grace) o.graceUsed = s.grace; if (s.viol) { o.viol = s.viol; if (s.step >= 4) o.lateDeduct = (o.lateDeduct || 0) + 1; }
         if (s.late) { o.lateDays++; o.lateMins += s.late; }
-        o.earlyMins += s.early; o.mins += s.mins; if (s.missingOut) o.missingOut++;
-      } else if (!weekend && !before && d < today && !s.leave) { o.absent++; s.absent = true; }
+        o.earlyMins += s.early; o.mins += s.mins; if (s.missingOut) o.missingOut++; if (s.faceReview) o.faceReview = (o.faceReview || 0) + s.faceReview;
+      } else if (!weekend && !before && dn && !s.leave) { o.absent++; s.absent = true; }
       if (!before) o.days.push(s);
     });
     return o;
   });
-  return { from: days[0] || '', to: days[days.length - 1] || '', settings: st, days: days.length, employees: list };
+  return { from: days[0] || '', to: days[days.length - 1] || '', settings: attStNoVoids(st), days: days.length, employees: list };
 }
 
 /**
@@ -374,7 +426,8 @@ function attSheet(emp, month, today, settings, o) {
     var d = by[date], hol = attHoliday(st, date), dow = attDow(date), weekend = wk.indexOf(dow) >= 0, off = weekend || !!hol, before = !!emp.since && date < emp.since;
     var x = { date: date, dow: ATT_DOW[dow], in: '', out: '', mins: 0, target: 0, present: false, pairs: 0, weekend: weekend, holiday: hol, note: [], off: '', absent: false };
     if (off) { r.official++; x.note.push(hol ? 'إجازة رسمية: ' + hol : 'إجازة أسبوعية'); } else if (!before) r.full += attDayMins(attEmpOn(emp, date), st); else x.note.push('قبل التعيين');
-    if (d && !before && (date < today || date === today && d.present && !d.open)) {
+    var dn = attDayDone(emp, date, today); // المسائي: يوم D بيخلص صباح D+1
+    if (d && !before && (dn || d.present && !d.open)) {
       r.upto = date;
       if (d.present) {
         x.present = true; x.in = d.firstIn; x.out = d.lastOut; x.mins = d.mins; x.pairs = d.pairs.length;
@@ -390,9 +443,11 @@ function attSheet(emp, month, today, settings, o) {
           x.absent = true;
           if (plan && plan.indexOf(date) >= 0) { x.off = 'free'; x.note.push('إجازة حسب خطة السبت (الإدارة الهندسية)'); }
           else if (sats && dow === 6) { sats--; x.off = 'free'; x.note.push('سبت إجازة (الإدارة الهندسية)'); }
-          else if (date >= ATT_RULES_FROM) { // غياب من غير إذن: يومين من الرصيد، واللي ناقص من الراتب
-            var fb = Math.min(2, left); left -= fb; r.balance += fb; r.salary += 2 - fb; x.off = fb ? 'balance' : 'salary'; x.cost = 2;
-            x.note.push('غياب من غير إذن: ' + (fb === 2 ? 'يومين من الرصيد' : fb === 1 ? 'يوم من الرصيد ويوم من الراتب' : 'يومين من الراتب'));
+          else if (date >= ATT_RULES_FROM) { // غياب من غير إذن: من الراتب ومن الرصيد كمان (مهما كان اختيار «من الرصيد»). لو الرصيد خلص، نصيبه من الراتب
+            var fb = d.absPen ? ATT_ABS_BALANCE : Math.min(ATT_ABS_BALANCE, left), fs = ATT_ABS_SALARY + ATT_ABS_BALANCE - fb;
+            if (!d.absPen) { left -= fb; x.balPen = fb; } // لسه ما اتسجّلش في الرصيد: زرار «سجّل الخصم» بيسجّله
+            r.balance += fb; r.salary += fs; x.off = 'salary'; x.cost = fs + fb;
+            x.note.push('غياب من غير إذن: ' + attDaysAr(fs) + ' من الراتب' + (fb ? ' و' + attDaysAr(fb) + ' من الرصيد' + (d.absPen ? ' (اتسجّل)' : '') : ' (الرصيد خلص)'));
           }
           else if (o.toBalance && left > 0) { left--; x.off = 'balance'; x.note.push('غياب: من الرصيد'); }
           else { x.off = 'salary'; x.note.push('غياب: من الراتب'); }
@@ -521,7 +576,10 @@ function attHandle(store, email, action, p, now, extra) {
   if (ownDepts.indexOf('engineering') >= 0) deptAdmin = deptAdmin.concat('techoffice', ENG_DEPTS); // المكتب الفني كمان بيتبع رئيس الإدارة الهندسية
   var pmProjects = (extra.projects || []).filter(function (x) { return x.role === 'manager'; }).map(function (x) { return x.id; });
   var isLead = emps.some(function (e) { return e.lead === email && e.active !== false; });
-  var isSuper = !!extra.super, isApprover = isAdmin || deptAdmin.length > 0 || pmProjects.length > 0 || isLead || ownDepts.indexOf('projects') >= 0;
+  var isSuper = !!extra.super;
+  // نقل الموبايل: الموارد البشرية (extra.admin من حساب الشركة) أو مجلس الإدارة بس، مش أي مدير في شيت الحضور
+  var isHrDev = !!extra.admin || isSuper;
+  var isApprover = isAdmin || deptAdmin.length > 0 || pmProjects.length > 0 || isLead || ownDepts.indexOf('projects') >= 0;
 
   /** {dept:[{email,name,dept}], pm:[…], hr:[…], super:[…]} من حسابات الشركة. strict: لو السيرفر وقع نوقف بدل ما نعدّي مرحلة موافقة. */
   function attApprovers(depts, projects, strict) {
@@ -547,7 +605,8 @@ function attHandle(store, email, action, p, now, extra) {
   // أول جهاز يدخل منه الموظف بيتسجّل باسمه. أي جهاز تاني بيتقفل لحد ما الموارد البشرية أو مجلس الإدارة يوافقوا على النقل.
   // أعضاء مجلس الإدارة من أي جهاز. مدير الموارد البشرية بيفتح شاشات الإدارة من أي جهاز، والبصمة من جهازه بس.
   var dev = String(p && p.dev || ''), devName = String(p && p.devName || '').slice(0, 60);
-  var devOn = !!store.devices && !!p && p.via === 'sb' && !isSuper && !!emp; // دخول بإيميل الشركة وموظف مطلوب منه البصمة
+  // أي موظف مطلوب منه البصمة، مهما كانت طريقة الدخول (إيميل الشركة أو جوجل). p.via جاي من الموبايل فمش بنعتمد عليه هنا
+  var devOn = !!store.devices && !!p && !isSuper && !!emp;
   var devAll = devOn ? store.devices() : [], devMine = devAll.filter(function (d) { return d.email === email; })[0] || null;
   var devOther = dev ? devAll.filter(function (d) { return (d.dev === dev || d.pc === dev) && d.email !== email; })[0] || null : null;
   var canPc = (extra.depts || []).some(function (d) { return PC_DEPTS.indexOf(d) >= 0; });
@@ -634,7 +693,7 @@ function attHandle(store, email, action, p, now, extra) {
     return { sent: true };
   }
   if (action === 'devApprove' || action === 'devReset' || action === 'devReject') {
-    if (!isAdmin && !isSuper) throw new Error('الموارد البشرية أو مجلس الإدارة بس.');
+    if (!isHrDev) throw new Error('الموارد البشرية أو مجلس الإدارة بس.');
     var dm = String(p.email || '').toLowerCase(), d = (store.devices() || []).filter(function (x) { return x.email === dm; })[0];
     if (!d) throw new Error('الموظف ده مالوش جهاز مسجّل.');
     if (action !== 'devReset' && !d.pend) throw new Error('مفيش طلب نقل مستني للموظف ده.');
@@ -653,10 +712,12 @@ function attHandle(store, email, action, p, now, extra) {
    */
   function attLateNotify() {
     if (!emp || now.date < ATT_RULES_FROM || !store.notify) return;
-    var m1 = now.date.slice(0, 8) + '01', rep = attRangeReport(store.recs(m1, now.date), [emp], settings, attRangeDays(m1, now.date, now.date), now.date, leaves());
-    var me = rep.employees[0], d = me && me.days.filter(function (x) { return x.date === now.date; })[0];
+    // يوم الشيفت: حضور المسائي بعد نص الليل (قبل 12 الضهر) تأخير لليلة اللي فاتت
+    var sd = now.mins < 720 && attShiftOn(emp, attDateAdd(now.date, -1)) === 'night' ? attDateAdd(now.date, -1) : now.date;
+    var m1 = sd.slice(0, 8) + '01', rep = attRangeReport(store.recs(m1, now.date), [emp], settings, attRangeDays(m1, sd, now.date), now.date, leaves());
+    var me = rep.employees[0], d = me && me.days.filter(function (x) { return x.date === sd; })[0];
     if (!d || !d.present) return;
-    var nm = emp.name || email, when = ' (' + now.date.split('-').reverse().join('/') + ')';
+    var nm = emp.name || email, when = ' (' + sd.split('-').reverse().join('/') + ')';
     if (d.grace === ATT_GRACE_MAX && !d.viol) return store.notify([email], 'تنبيه: خلصت مرات فترة السماح الشهر ده', 'استخدمت فترة السماح (لحد 15 دقيقة تأخير) ' + ATT_GRACE_MAX + ' مرات الشهر ده' + when + '.\nحسب إعلان إداري رقم (1)، أي تأخير تاني الشهر ده — حتى لو أقل من 15 دقيقة — هيتحسب مخالفة.', 'push');
     if (!d.viol) return;
     var ap = attApprovers([], [], false), hr = attHrList(ap), head = 'تأخير ' + d.lateRaw + ' دقيقة' + when + (d.lateRaw > (+settings.grace || 15) ? ' (أكتر من فترة السماح).\n' : ' بعد ما خلصت مرات فترة السماح الشهر ده.\n');
@@ -739,11 +800,11 @@ function attHandle(store, email, action, p, now, extra) {
       email: email, name: emp ? emp.name : '', role: isAdmin ? 'admin' : emp && emp.active !== false ? 'employee' : 'none',
       isOwner: isOwner, employee: !!(emp && emp.active !== false), exempt: !!extra.exempt, settings: attStFor(settings, email, true), now: now,
       sites: emp ? attOpenSites(sites).map(function (s) { return { id: s.id, name: s.name, lat: +s.lat, lng: +s.lng, radius: +s.radius }; }) : [],
-      today: (emp && (emp.shift === 'night' || emp.shiftPrev === 'night') ? shiftToday() : mine.filter(function (r) { return r.date === now.date; })).map(attPublicRec), shift: attShiftOn(emp, now.date),
+      today: (attHasNight(emp) ? shiftToday() : mine.filter(function (r) { return r.date === now.date; })).map(attPublicRec), shift: attShiftOn(emp, now.date),
       month: emp ? attMonthReport(mine, [emp], settings, month, now.date, leaves()).employees[0] : null,
       leaves: emp ? myLeaves() : [], balance: emp ? attLeaveBalance(emp, leaves(), settings, now.date.slice(0, 4)) : null,
       pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok', noFace: !!(emp && emp.noFace), isSuper: isSuper, pcBoss: isPcBoss,
-      devPending: (isAdmin || isSuper || isPcBoss) && store.devices ? (store.devices() || []).filter(function (x) { return (isAdmin || isSuper) && x.pend || isPcBoss && x.pcPend; }).length : 0
+      devPending: (isHrDev || isPcBoss) && store.devices ? (store.devices() || []).filter(function (x) { return isHrDev && x.pend || isPcBoss && x.pcPend; }).length : 0
     };
   }
   // مدير قسم أو مدير مشروع (مش موارد بشرية): يشوف ويرد على طلبات موظفينه بس
@@ -882,7 +943,11 @@ function attHandle(store, email, action, p, now, extra) {
     store.append(rec); okIn = true;
     return attPublicRec(rec);
     }); } catch (e) { if (store.dropSelfie) try { store.dropSelfie(selfieId); } catch (x) { } throw e; }
-    finally { if (okIn && p.type === 'in' && chk.lateRaw > 0) try { attLateNotify(); } catch (x) { } }
+    finally {
+      if (okIn && p.type === 'in' && chk.lateRaw > 0) try { attLateNotify(); } catch (x) { }
+      // الوش ما اتفحصش (موبايل قديم أو نسخة قديمة أو طلب متعدّل): البصمة اتقبلت علشان الحضور ما يضيعش، بس الموارد البشرية لازم تراجعها
+      if (okIn && face === '' && !emp.noFace) try { attNotify(attHrList(attApprovers([], [], false)), 'بصمة محتاجة مراجعة: الوش ما اتفحصش — ' + (emp.name || email), (emp.name || email) + ' سجّل ' + (p.type === 'in' ? 'حضور' : 'انصراف') + ' ' + now.date + ' ' + now.time + ' من غير فحص الوش على الموبايل.\nراجع صورة السيلفي من الحضور ← النهارده (اليوم ده).', 'push'); } catch (x) { }
+    }
   }
 
   // مين حضر في موقع المشروع في يوم: لمدير المشروع ده، ورئيس القطاع، والموارد البشرية
@@ -891,9 +956,11 @@ function attHandle(store, email, action, p, now, extra) {
     if (!pj || !isAdmin && !isSuper && ownDepts.indexOf('projects') < 0 && pmProjects.indexOf(pj) < 0) throw new Error('التقرير ده لمدير المشروع ورئيس القطاع بس.');
     if (!attValidDate(pd) || pd > now.date) throw new Error('اختار تاريخ النهارده أو قبله');
     var pSt = store.sites().filter(function (s) { return s.project === pj; }), ids = pSt.map(function (s) { return String(s.id); }), who = {}, seen = {};
-    if (ids.length) store.recs(pd, pd).forEach(function (r) { (who[r.email] = who[r.email] || []).push(r); if (ids.indexOf(String(r.siteId)) >= 0) seen[r.email] = 1; });
+    var empOf = function (em) { return emps.filter(function (e) { return e.email === em; })[0] || null; };
+    // اليوم اللي بعده علشان انصراف الشيفت المسائي (بصمة الصبح تبع ليلة pd)
+    if (ids.length) store.recs(pd, attDateAdd(pd, 1)).forEach(function (r) { var pe = empOf(r.email); if (attHasNight(pe)) r = attNightFix(pe, r); if (r.date !== pd) return; (who[r.email] = who[r.email] || []).push(r); if (ids.indexOf(String(r.siteId)) >= 0) seen[r.email] = 1; });
     return { date: pd, sites: pSt.map(function (s) { return s.name; }), people: Object.keys(seen).map(function (em) {
-      var s = attDaySummary(who[em], settings, pd, pd < now.date), me = emps.filter(function (e) { return e.email === em; })[0];
+      var me = empOf(em), s = attDaySummary(who[em], settings, pd, attDayDone(me, pd, now.date), attEmpOn(me, pd));
       return { email: em, name: me ? me.name : who[em][0].name, in: s.firstIn, out: s.lastOut, open: s.open, late: s.late };
     }) };
   }
@@ -903,7 +970,7 @@ function attHandle(store, email, action, p, now, extra) {
     try { if (staffList() && attSyncStaff(store, staffList(), now)) emps = store.employees(); } catch (e) { }
   }
   if (action === 'siteProjects') return store.projects ? store.projects() : [];
-  if (action === 'admin') return { sites: store.sites(), employees: emps, settings: settings, sheetUrl: isOwner ? store.sheetUrl() : '', now: now, devices: store.devices ? attDevList(store.devices()) : [],
+  if (action === 'admin') return { sites: store.sites(), employees: emps, settings: attStNoVoids(settings), sheetUrl: isOwner ? store.sheetUrl() : '', now: now, devices: store.devices ? attDevList(store.devices()) : [],
     guards: staffList() ? Object.keys(attGuardSet(staffList())) : null, isSuper: isSuper, pcBoss: isPcBoss };
   // عضو مجلس الإدارة بيلغي حضور موظف في يوم: البصمات بتفضل محفوظة، واليوم بيتحسب غياب بخصم يوم. undo يرجّعه.
   if (action === 'voidDay') {
@@ -922,11 +989,11 @@ function attHandle(store, email, action, p, now, extra) {
       p.undo ? 'مجلس الإدارة رجّع حضور ' + vEmp.name + ' يوم ' + vDt + '.' : 'مجلس الإدارة لغى حضور ' + vEmp.name + ' يوم ' + vDt + '، واليوم هيتحسب غياب بخصم يوم من الراتب.\nالسبب: ' + vReason, 'push');
     return { ok: true };
   }
-  // الشيفتات لأفراد الأمن بس: أي حد تاني عليه شيفت بيرجع لمواعيد الشركة، والأيام اللي فاتت بتتحسب من الأول
+  // الشيفتات لأفراد الأمن بس: أي حد تاني عليه شيفت بيرجع لمواعيد الشركة من النهارده. الأيام اللي فاتت بتفضل على الشيفت اللي كان عليه
   if (action === 'clearShifts') {
     var gs = staffList(); if (!gs) throw new Error('ما قدرتش أجيب المسميات الوظيفية دلوقتي. جرّب تاني بعد شوية.');
-    var gset = attGuardSet(gs), cl = emps.filter(function (x) { return !gset[x.email] && (x.shift || x.shiftPrev || x.shiftFrom); });
-    attLocked(store, function () { cl.forEach(function (x) { var o = Object.assign({}, x, { shift: '', shiftPrev: '', shiftFrom: '' }); store.saveEmployee(o); }); });
+    var gset = attGuardSet(gs), cl = emps.filter(function (x) { return !gset[x.email] && !!x.shift; });
+    attLocked(store, function () { cl.forEach(function (x) { var o = Object.assign({}, x, { shift: '', shiftFrom: now.date, shiftPrev: attShiftPrevFor(x, now.date) }); store.saveEmployee(o); }); });
     return { cleared: cl.map(function (x) { return x.name || x.email; }), employees: store.employees() };
   }
   if (action === 'day') {
@@ -942,7 +1009,7 @@ function attHandle(store, email, action, p, now, extra) {
       if (p.to < p.from) throw new Error('تاريخ النهاية قبل البداية');
       if (p.from > now.date) throw new Error('الفترة دي لسه ما جاتش');
       if (p.to > attDateAdd(p.from, 366)) throw new Error('أقصى فترة للتقرير سنة واحدة');
-      rep = attRangeReport(store.recs(p.from, attDateAdd(p.to, 1)), emps, settings, attRangeDays(p.from, p.to, now.date), now.date, leaves());
+      rep = attRangeReport(store.recs(p.from.slice(0, 8) + '01', attDateAdd(p.to, 1)), emps, settings, attRangeDays(p.from, p.to, now.date), now.date, leaves()); // من أول الشهر علشان عدّاد فترة السماح
     } else rep = attMonthReport(store.recs(m + '-01', attDateAdd(attMonthDays(m).slice(-1)[0], 1)), emps, settings, m, now.date, leaves());
     if (p.email) rep.employees = rep.employees.filter(function (e) { return e.email === p.email; });
     return rep;
@@ -1001,21 +1068,30 @@ function attHandle(store, email, action, p, now, extra) {
     // التطبيق القديم ما بيبعتش hours: نسيب المتسجل. فاضي = مواعيد الشركة
     var hours = e.hours === undefined ? (prev && prev.hours || '') : e.hours === null || String(e.hours).trim() === '' ? '' : +e.hours;
     if (hours !== '' && !(hours >= 1 && hours <= 16)) throw new Error('ساعات العمل لازم تكون رقم من 1 لـ 16');
-    var shift = e.shift === undefined ? (prev && prev.shift || '') : String(e.shift || '');
+    var prevShift = prev && prev.shift || '', shift = e.shift === undefined ? prevShift : String(e.shift || '');
     if (shift && !SHIFTS[shift]) throw new Error('الشيفت مش معروف');
-    var retro = false; // مش فرد أمن: من غير شيفت خالص، حتى الأيام اللي فاتت
-    if (shift || prev && (prev.shift || prev.shiftPrev)) {
+    // تغيير أو شيل الشيفت لازم تأكيد صريح من الشاشة (shiftOk). نسخة قديمة من التطبيق كانت بتبعت شيفت فاضي لما الخانة مستخبية: الشيفت يفضل زي ما هو
+    if (prev && shift !== prevShift && !e.shiftOk) {
+      if (shift) throw new Error('حدّث التطبيق (اقفله وافتحه تاني) علشان تغيّر الشيفت.');
+      shift = prevShift;
+    }
+    // شيفت جديد لأفراد الأمن بس. اللي عليه شيفت ومسماه اتغيّر: الشيفت بيفضل لحد ما الموارد البشرية تشيله بنفسها (مفيش شيل لوحده)
+    if (shift && shift !== prevShift) {
       var gl = staffList();
-      if (!gl) { if (shift && shift !== (prev && prev.shift || '')) throw new Error('ما قدرتش أتأكد من المسمى الوظيفي دلوقتي. جرّب تاني بعد شوية.'); }
-      else if (!attGuardSet(gl)[em]) { if (shift && e.shift !== undefined && shift !== (prev && prev.shift || '')) throw new Error('الشيفت لأفراد الأمن بس (المسمى «' + ATT_GUARD + '» في ملف الموظف).'); shift = ''; retro = true; }
+      if (!gl) throw new Error('ما قدرتش أتأكد من المسمى الوظيفي دلوقتي. جرّب تاني بعد شوية.');
+      if (!attGuardSet(gl)[em]) throw new Error('الشيفت لأفراد الأمن بس (المسمى فيه «أمن» زي «' + ATT_GUARD + '» في ملف الموظف).');
     }
     var noFace = e.noFace === undefined ? !!(prev && prev.noFace) : !!e.noFace;
-    // تغيير الشيفت بيبدأ من تاريخ (النهارده لو مفيش)، والأيام اللي قبله بتفضل على الشيفت القديم
+    // تغيير الشيفت بيبدأ من النهارده (أو يوم بعده)، والأيام اللي قبله بتفضل على الشيفتات اللي كانت وقتها (التاريخ كله في shiftPrev)
     var sFrom = prev && prev.shiftFrom || '', sPrev = prev && prev.shiftPrev || '', nf = e.shiftFrom ? String(e.shiftFrom).trim() : '';
-    if (nf && !/^\d{4}-\d{2}-\d{2}$/.test(nf)) throw new Error('تاريخ بداية الشيفت مش مظبوط');
-    if (prev && shift !== (prev.shift || '')) { sFrom = nf || now.date; sPrev = attShiftOn(prev, attDateAdd(sFrom, -1)); }
-    else if (prev && nf && sFrom && nf !== sFrom) sFrom = nf;
-    if (retro) { sFrom = ''; sPrev = ''; }
+    if (nf && !attValidDate(nf)) throw new Error('تاريخ بداية الشيفت مش مظبوط');
+    if (prev && shift !== prevShift) {
+      if (nf && nf < now.date) throw new Error('تغيير الشيفت بيبدأ من النهارده أو بعده. الأيام اللي فاتت بتفضل على الشيفت القديم.');
+      sFrom = nf || now.date; sPrev = attShiftPrevFor(prev, sFrom);
+    } else if (prev && nf && sFrom && nf !== sFrom) { // تأجيل أو تقديم تغيير لسه ما بداش
+      if (sFrom < now.date || nf < now.date) throw new Error('التغيير ده بدأ خلاص. تاريخ بداية الشيفت الجديد لازم يكون النهارده أو بعده.');
+      sFrom = nf;
+    }
     // المدير المباشر (قائد الفريق مثلًا): أول واحد يوافق على إجازاته
     var lead = e.lead === undefined ? (prev && prev.lead || '') : String(e.lead || '').trim().toLowerCase();
     if (lead && (lead === em || !emps.some(function (x) { return x.email === lead; }))) throw new Error('المدير المباشر لازم يكون موظف تاني في نظام الحضور');
@@ -1040,17 +1116,17 @@ function attPublicRec(r) {
 function attDayBoard(records, employees, settings, date, leaves) {
   var st = attSettings(settings), hol = attHoliday(attStFor(st, ''), date), weekend = attWeekend(st).indexOf(attDow(date)) >= 0 || !!hol, lm = attLeaveMap(leaves, st);
   var byEmp = {}, night = {};
-  employees.forEach(function (e) { if (e.shift === 'night' || e.shiftPrev === 'night') night[e.email] = e; });
+  employees.forEach(function (e) { if (attHasNight(e)) night[e.email] = e; });
   records.forEach(function (r) { if (night[r.email]) r = attNightFix(night[r.email], r); if (r.date === date) (byEmp[r.email] = byEmp[r.email] || []).push(r); });
   return {
-    date: date, weekend: weekend, holiday: hol, dow: ATT_DOW[attDow(date)], settings: st,
+    date: date, weekend: weekend, holiday: hol, dow: ATT_DOW[attDow(date)], settings: attStNoVoids(st),
     employees: employees.filter(function (e) { return e.active !== false; }).map(function (e) {
       var vd = attVoided(st, e.email, date);
       var s = attDaySummary(vd ? [] : byEmp[e.email] || [], st, date, false, attEmpOn(e, date));
       s.email = e.email; s.name = e.name;
       if (vd) { s.voided = vd.reason || 'اتلغى'; s.voidBy = vd.by; }
       var last = (byEmp[e.email] || []).slice(-1)[0];
-      s.leave = (lm[e.email] || {})[date] || '';
+      s.leave = (lm[e.email] || {})[date] || ''; if (s.leave === 'abspen') s.leave = '';
       if (!hol && attHoliday(attStFor(st, e.email), date)) s.leave = 'holiday'; // إجازة رسمية لإدارته بس
       s.status = s.open ? 'in' : s.present ? 'out' : s.leave ? 'leave' : 'absent';
       s.site = last ? last.siteName : '';
