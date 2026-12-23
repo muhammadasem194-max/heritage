@@ -491,15 +491,24 @@ function vBoqUpHtml(pid) {
   var cancel = '<button class="btn ghost small" onclick="VBI[\'' + P + '\']={};vRR()">إلغاء</button>';
   if (x === undefined || x === null) return vSec('رفع المقايسة المعتمدة', '<div class="muted">بحمّل ملف المشروع…</div>');
   if (!f) return vSec('رفع المقايسة المعتمدة', '<div class="muted">ملف التوثيق بتاع المشروع مش متاح دلوقتي. جرّب تاني بعد شوية.</div><div class="row" style="margin-top:8px">' + cancel + '</div>');
-  var h = '<div class="muted">من Excel: حدد الأعمدة بالترتيب <b><span>رقم البند</span> · <span>البيان</span> · <span>الوحدة</span> · <span>الكمية</span></b> وانسخها والصقها هنا. ولو معاها <b><span>الكمية الفعلية</span> · <span>الكمية المنفذة</span></b> في العمودين 5 و6 بيتحفظوا، ولو فيه عمود تاسع «منطوق البند كامل» بيبقى هو البيان. السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف Excel أو CSV.</div>' +
+  var h = '<div class="muted">من Excel: حدد الأعمدة بالترتيب <b><span>رقم البند</span> · <span>البيان</span> · <span>الوحدة</span> · <span>الكمية</span></b> وانسخها والصقها هنا. ولو معاها <b><span>الكمية الفعلية</span> · <span>الكمية المنفذة</span></b> بيتحفظوا: بأسامي الأعمدة لو نسخت سطر العناوين (والفئة والسعر والإجمالي بيتسابوا)، أو العمودين 5 و6 لو من غير عناوين. الخانة الفاضية ما بتمسحش الكمية المتسجلة، وهتشوف القديم والجديد قبل الحفظ. ولو فيه «منطوق البند كامل» بيبقى هو البيان. السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف Excel أو CSV.</div>' +
     '<textarea id="vbi_t" style="min-height:130px;margin-top:10px;font-size:13px" dir="auto" placeholder="1-1	إزالة البياض المتهالك للحوائط حتى طبقة الحجر	م2	350" oninput="VBI[\'' + P + '\'].text=this.value;VBI[\'' + P + '\'].pv=null">' + esc(s.text || '') + '</textarea>' +
     '<div class="row" style="margin-top:8px"><label class="btn ghost small" style="margin:0">ملف Excel أو CSV<input type="file" accept=".csv,.txt,.json,.xlsx,.xls" class="hide" onchange="vBoqUpFile(\'' + P + '\',this)"></label><button class="btn ghost small" onclick="VBI[\'' + P + '\']={};vRR()">إلغاء</button><div class="grow"></div><button class="btn secondary" onclick="vBoqUpPv(\'' + P + '\')">معاينة</button></div>';
   var pv = s.pv;
   if (pv) {
     var items = pv.items.filter(function (x) { return !x.section; }), grp = pv.items.length - items.length;
     pv.errors.forEach(function (e) { h += '<div class="alert err">✕ ' + esc(e) + '</div>'; });
-    var nq = items.filter(function (x) { return x.aq != null || x.dq != null; }).length;
-    h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '"><span class="nt">' + items.length + '</span> <span>بند</span> · <span class="nt">' + grp + '</span> <span>مجموعة</span>' + (nq ? ' · <span class="nt">' + nq + '</span> <span>بند فيه كمية فعلية أو منفذة</span>' : '') + '</div>';
+    var qd = pv.qd || [], ovr = qd.filter(function (x) { return x.over; });
+    h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '"><span class="nt">' + items.length + '</span> <span>بند</span> · <span class="nt">' + grp + '</span> <span>مجموعة</span>' + (qd.length ? ' · <span class="nt">' + qd.length + '</span> <span>بند الكمية الفعلية أو المنفذة فيه هتتغيّر</span>' : '') + '</div>';
+    h += '<div class="muted">' + (pv.hdr ? 'الأعمدة اتقرت بأساميها من سطر العناوين (الفئة والسعر والإجمالي والنسب بيتسابوا).' : 'مفيش سطر عناوين: العمود 5 = الكمية الفعلية والعمود 6 = الكمية المنفذة (ترتيب ملف المقايسة بتاع التطبيق).') + ' الخانة الفاضية بتسيب الكمية المتسجلة زي ما هي.</div>';
+    if (qd.length) {
+      var q = function (o, n) { return o === n ? (n == null ? '—' : vN(n)) : '<s class="muted">' + (o == null ? '—' : vN(o)) + '</s> ← <b>' + (n == null ? '—' : vN(n)) + '</b>'; };
+      h += '<div class="vch"><h3>الكميات: القديم ← الجديد</h3></div><div style="max-height:40vh;overflow:auto">' + vTable(['رقم البند', 'البيان', 'الكمية الفعلية', 'الكمية المنفذة'], qd.map(function (x) {
+        return { c: ['<span class="code">' + esc(x.no) + '</span>', '<span class="nt">' + esc(x.t) + '</span>', q(x.oa, x.na), q(x.od, x.nd) + (x.over ? ' <span class="chip warn">متسجلة قبل كده</span>' : '')] };
+      })) + '</div>';
+      if (ovr.length) h += '<div class="alert warn">⚠ <span class="nt">' + ovr.length + '</span> <span>بند ليه كمية منفذة متسجلة قبل كده (اتدخلت بإيد المهندسين أو من رفع قبل كده) والملف فيه رقم تاني.</span>' +
+        '<label class="row" style="margin-top:8px"><input type="checkbox" style="width:auto" ' + (s.ovr ? 'checked' : '') + ' onchange="VBI[\'' + P + '\'].ovr=this.checked"> <span>اكتب الكميات المنفذة الجديدة فوق المتسجلة في البنود دي</span></label><small>لو سبتها من غير علامة، الكميات المنفذة المتسجلة بتفضل زي ما هي، والجديد بيتحفظ بس في البنود اللي ما كانش فيها منفذة.</small></div>';
+    }
     if (pv.items.length) h += '<div style="max-height:50vh;overflow:auto">' + vTable(['رقم البند', 'البيان', 'الوحدة', 'الكمية'], pv.items.slice(0, 400).map(function (x) {
       return x.section ? { c: ['', '<b class="nt">' + esc(x.title) + '</b>', '', ''] } : { c: ['<span class="code">' + esc(x.no) + '</span>', '<span class="nt">' + esc(x.title) + '</span>', '<span class="nt">' + esc(x.unit || '') + '</span>', esc(x.qty || '')] };
     })) + (pv.items.length > 400 ? '<div class="muted">… و' + (pv.items.length - 400) + ' سطر كمان</div>' : '') + '</div>';
@@ -509,7 +518,24 @@ function vBoqUpHtml(pid) {
   }
   return vSec(has ? 'تحديث المقايسة' : 'رفع المقايسة المعتمدة', h);
 }
-function vBoqUpPv(pid) { var s = VBI[pid]; if ($('vbi_t')) s.text = $('vbi_t').value; s.pv = parseBoq(s.text); vRR(); }
+function vBoqUpPv(pid) { var s = VBI[pid]; if ($('vbi_t')) s.text = $('vbi_t').value; s.pv = vBoqUpDiff(pid, parseBoq(s.text)); s.ovr = false; vRR(); }
+/**
+ * الكميات الفعلية والمنفذة في الملف مقارنة باللي متسجل: pv.qd = [{no, t, oa, od, na, nd, over}].
+ * الخانة الفاضية = الكمية زي ما هي (ما بتمسحش). over = البند ليه منفذة متسجلة والملف فيه رقم تاني.
+ */
+function vBoqUpDiff(pid, pv) {
+  var qd = [], bad = [];
+  pv.items.forEach(function (x) {
+    if (x.section || x.aq == null && x.dq == null) return;
+    var a = vQ4(x.aq), d = vQ4(x.dq), num = function (v) { return v === '' || /^\d{1,12}(\.\d{1,4})?$/.test(v); };
+    if (!num(a) || !num(d)) return bad.push(x.no);
+    var o = vBq(pid, x.no) || {}, oa = vQn(o.a), od = vQn(o.d), na = a === '' ? oa : +a, nd = d === '' ? od : +d;
+    if (na === oa && nd === od) return;
+    qd.push({ no: x.no, t: boqShort(x.title), q: vQ4(x.qty), oa: oa, od: od, na: na, nd: nd, over: od != null && nd !== od });
+  });
+  if (bad.length) pv.errors.push('الكمية الفعلية أو المنفذة مش رقم في البنود دي: ' + bad.slice(0, 15).join('، ') + (bad.length > 15 ? ' …' : ''));
+  pv.qd = qd; return pv;
+}
 function vBoqUpFile(pid, input) {
   var f = input.files[0]; if (!f) return;
   if (/\.xls$/i.test(f.name)) { input.value = ''; return alert('الملف ده Excel قديم (.xls).\nافتحه في Excel واحفظه بصيغة xlsx وارفعه تاني.'); }
@@ -519,12 +545,12 @@ function vBoqUpFile(pid, input) {
     r.onload = function () {
       xlsxRead(r.result).then(function (l) {
         var g = l.filter(function (x) { return String(x.name).trim() === 'المقايسة'; })[0] || l[0]; if (!g) throw new Error('الملف فاضي.');
-        var s = VBI[pid]; s.text = g.map(function (c) { return c.map(function (x) { return String(x == null ? '' : x).replace(/[\t\r\n]+/g, ' ').trim(); }).join('\t'); }).filter(function (t) { return t.replace(/\t/g, '').trim(); }).join('\n'); s.pv = parseBoq(s.text); vRR();
+        var s = VBI[pid]; s.text = g.map(function (c) { return c.map(function (x) { return String(x == null ? '' : x).replace(/[\t\r\n]+/g, ' ').trim(); }).join('\t'); }).filter(function (t) { return t.replace(/\t/g, '').trim(); }).join('\n'); s.pv = vBoqUpDiff(pid, parseBoq(s.text)); s.ovr = false; vRR();
       }).catch(function (e) { toast(e.message, 5000); });
     };
     return r.readAsArrayBuffer(f);
   }
-  r.onload = function () { var s = VBI[pid]; s.text = String(r.result); s.pv = parseBoq(s.text); vRR(); };
+  r.onload = function () { var s = VBI[pid]; s.text = String(r.result); s.pv = vBoqUpDiff(pid, parseBoq(s.text)); s.ovr = false; vRR(); };
   r.readAsText(f, 'utf-8');
 }
 /** رقم من Excel زي 69.78400000000001 بيتقرّب لـ 4 أرقام بعد العلامة. اللي مش رقم بيرجع زي ما هو علشان يتقال عليه غلط. */
@@ -532,10 +558,14 @@ function vQ4(v) { v = normNum(v); return v !== '' && /^\d+(\.\d+)?(e-?\d+)?$/i.t
 function vBoqUpSave(pid, mode, force) {
   var s = VBI[pid]; if (!s || !s.pv || s.pv.errors.length) return;
   if (!force && mode === 'replace' && vBoq(pid).length && !confirm('استبدال المقايسة الحالية كلها بالجديدة؟')) return;
-  var qs = [], items = s.pv.items.map(function (x) { if (x.section || x.aq == null && x.dq == null) return x; var y = Object.assign({}, x), a = vQ4(x.aq), d = vQ4(x.dq); delete y.aq; delete y.dq; if (a !== '' || d !== '') qs.push({ no: x.no, q: vQ4(x.qty), a: a, d: d }); return y; });
-  var bad = qs.filter(function (x) { return [x.a, x.d].some(function (v) { return v !== '' && !/^\d{1,12}(\.\d{1,4})?$/.test(v); }); });
-  if (bad.length) return alert('الكمية الفعلية أو المنفذة مش رقم في البنود دي:\n' + bad.slice(0, 15).map(function (x) { return x.no; }).join('، '));
-  qs.forEach(function (x) { if (!/^\d{1,12}(\.\d{1,6})?$/.test(x.q)) x.q = ''; });
+  // الكميات: بنبعت الفعلية والمنفذة الاتنين دايمًا (القديم مكان الفاضي)، فالخانة الفاضية عمرها ما بتمسح. المنفذة المتسجلة ما بتتغيّرش إلا بالعلامة في المعاينة
+  var items = s.pv.items.map(function (x) { if (x.section || x.aq == null && x.dq == null) return x; var y = Object.assign({}, x); delete y.aq; delete y.dq; return y; });
+  var str = function (v) { return v == null ? '' : String(v); }, qs = [];
+  (s.pv.qd || []).forEach(function (x) {
+    var d = x.over && !s.ovr ? x.od : x.nd;
+    if (x.na === x.oa && d === x.od) return;
+    qs.push({ no: x.no, q: /^\d{1,12}(\.\d{1,6})?$/.test(x.q) ? x.q : '', a: str(x.na), d: str(d) });
+  });
   busy('بحفظ المقايسة…');
   api('saveBoq', pid, items, mode, !!force).then(function (p) {
     V.files[pid] = p; V.c = null; if (S.project && S.project.id === pid) S.project = p; if (typeof BQ !== 'undefined') BQ.open = {};
