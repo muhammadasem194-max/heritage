@@ -538,8 +538,14 @@ var API_BEFORE = ['addPhotos', 'inboxFolder', 'replaceRowPhoto', 'saveElement', 
 function api(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
   if (API_CODE.indexOf(fn) >= 0 && !canCode()) return Promise.reject(new Error('التكويد والمساقط لموظفين الإدارة الهندسية بس.'));
-  if (API_BEFORE.indexOf(fn) >= 0 && !canBefore(args[0])) return Promise.reject(new Error('التوثيق قبل الأعمال بيسجّل فيه المسؤولين اللي اختارهم رئيس الإدارة الهندسية للمشروع بس.'));
-  return Promise.resolve().then(function () { return SERVER[fn].apply(null, args); });
+  var run = function () { return SERVER[fn].apply(null, args); };
+  if (API_BEFORE.indexOf(fn) >= 0 && !canBefore(args[0])) {
+    // المسؤولين عن «قبل الأعمال» بيتعرفوا من بيانات v36. لو لسه ما اتحمّلتش (أول ما التطبيق يفتح وطابور الرفع شغال) نستناها الأول
+    var wait = SB.signedIn() && typeof vLoad === 'function' && typeof V !== 'undefined' && !V.ready ? vLoad().catch(function () { }) : null;
+    var deny = function () { return Promise.reject(new Error('التوثيق قبل الأعمال بيسجّل فيه المسؤولين اللي اختارهم رئيس الإدارة الهندسية للمشروع بس.')); };
+    return wait ? wait.then(function () { return canBefore(args[0]) ? run() : deny(); }) : deny();
+  }
+  return Promise.resolve().then(run);
 }
 
 // mode: before (توثيق قبل الأعمال = التكويد) أو during (توثيق أثناء الأعمال)
