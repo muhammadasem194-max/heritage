@@ -105,10 +105,9 @@ function prSchedCalc() {
   var pid = PR.pid, m = PR.qm || vQMode(), D = PR.sd || today();
   var acts = vAll('act').filter(function (a) { return a.project === pid; }).sort(vActCmp);
   var pct = function (a) {
-    var p = a.boq ? vBqPct(pid, a.boq, m) : null; if (p != null) return p;
+    var p = vActBoqPct(a, m, D); if (p != null) return p; // نصيب النشاط من منفذ البند (لو البند عليه أكتر من نشاط)
     if (!a.total) return 0;
-    var d = (+a.base || 0) + vSum(vAll('mov').filter(function (x) { return x.act === a.id && x.status === 'معتمد' && (!x.date || x.date <= D); }), function (x) { return x.qty; });
-    return Math.min(100, d / a.total * 100);
+    return Math.min(100, vActMeas(a, D) / a.total * 100);
   };
   var plan = function (a) { return !a.start || !a.end ? 0 : D <= a.start ? 0 : D >= a.end ? 100 : vDays(a.start, D) / Math.max(1, vDays(a.start, a.end)) * 100; };
   var l = acts.map(function (a) {

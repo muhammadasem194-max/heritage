@@ -21,9 +21,32 @@ function vBqPct(pid, no, mode) {
   var q = vBqQ(pid, no), a = vQn(x.a), base = (mode || vQMode()) === 'a' && a ? a : q;
   return base ? Math.min(100, d / base * 100) : null;
 }
-/** النشاط المربوط ببند ليه كمية منفذة: نسبته = نسبة البند. غير كده الحساب القديم (الحصر المعتمد). */
-function vActDone(a) { return vC('done:' + vQMode() + a.id, function () { var p = a.boq ? vBqPct(a.project, a.boq) : null; if (p != null) return p / 100 * (+a.total || 0); return (+a.base || 0) + vSum(vAll('mov').filter(function (m) { return m.act === a.id && m.status === 'معتمد'; }), function (m) { return m.qty; }); }); }
-function vActPct(a) { var p = a.boq ? vBqPct(a.project, a.boq) : null; if (p != null) return p; return a.total ? Math.min(100, vActDone(a) / a.total * 100) : 0; }
+/** الحصر المعتمد للنشاط (منفذ قبل التسجيل + الكميات المعتمدة لحد يوم D لو متحدد). */
+function vActMeas(a, D) { return (+a.base || 0) + vSum(vAll('mov').filter(function (m) { return m.act === a.id && m.status === 'معتمد' && (!D || !m.date || m.date <= D); }), function (m) { return m.qty; }); }
+function vActHasMeas(a, D) { return vAll('mov').some(function (m) { return m.act === a.id && m.status === 'معتمد' && (!D || !m.date || m.date <= D); }); }
+/**
+ * منفذ نشاط مربوط ببند ليه كمية منفذة (بوحدة البند)، أو null لو مش مربوط أو المنفذة ما اتدخلتش.
+ * نشاط لوحده على البند: نسبة البند × كميته. أكتر من نشاط على نفس البند (دور أرضي/أول مثلًا): اللي ليه حصر معتمد بياخد حصره،
+ * والباقي من منفذ البند بيتوزّع على الباقيين حسب نصيب كل واحد من الكمية المخططة (total). كده مجموع الأنشطة = إنجاز البند.
+ */
+function vActBoqDone(a, mode, D) {
+  mode = mode || vQMode();
+  var P = a.boq ? vBqPct(a.project, a.boq, mode) : null; if (P == null) return null;
+  var l = vAll('act').filter(function (x) { return x.project === a.project && x.boq === a.boq; });
+  if (l.length < 2) return P / 100 * (+a.total || 0);
+  return vC('bqs:' + mode + ':' + (D || '') + ':' + a.project + '|' + a.boq, function () {
+    var o = {}, T = vSum(l, function (x) { return +x.total || 0; }), left = P / 100 * T, rest = [];
+    l.forEach(function (x) { if (vActHasMeas(x, D)) { o[x.id] = Math.min(+x.total || 0, vActMeas(x, D)); left -= o[x.id]; } else rest.push(x); });
+    var Tr = vSum(rest, function (x) { return +x.total || 0; }); left = Math.max(0, left);
+    rest.forEach(function (x) { o[x.id] = Tr ? Math.min(+x.total || 0, left * (+x.total || 0) / Tr) : 0; });
+    return o;
+  })[a.id];
+}
+/** نسبة نشاط مربوط ببند (0–100) أو null. */
+function vActBoqPct(a, mode, D) { var d = vActBoqDone(a, mode, D); return d == null ? null : +a.total ? Math.min(100, d / a.total * 100) : vBqPct(a.project, a.boq, mode); }
+/** النشاط المربوط ببند ليه كمية منفذة: نصيبه من منفذ البند (vActBoqDone). غير كده الحساب القديم (الحصر المعتمد). */
+function vActDone(a) { return vC('done:' + vQMode() + a.id, function () { var d = vActBoqDone(a); return d != null ? d : vActMeas(a); }); }
+function vActPct(a) { var p = vActBoqPct(a); if (p != null) return p; return a.total ? Math.min(100, vActDone(a) / a.total * 100) : 0; }
 function vActPlan(a) { var t = today(); return t <= a.start ? 0 : t >= a.end ? 100 : vDays(a.start, t) / Math.max(1, vDays(a.start, a.end)) * 100; }
 function vActLate(a) { return a.status !== 'مكتمل' && (a.end < today() || vActPlan(a) - vActPct(a) > 15 && a.start < today()); }
 /** إنجاز المشروع = متوسط الأنشطة موزون بمدتها. */
