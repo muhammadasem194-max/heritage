@@ -120,6 +120,8 @@ function prSchedCalc() {
   return { l: l, m: m, D: D, plan: vSum(l, function (x) { return x.pl * w(x); }) / tw, act: vSum(l, function (x) { return x.pc * w(x); }) / tw,
     n: { done: l.filter(function (x) { return x.st === 'done'; }).length, run: l.filter(function (x) { return x.st === 'run'; }).length, late: l.filter(function (x) { return x.st === 'late'; }).length, wait: l.filter(function (x) { return x.st === 'wait'; }).length } };
 }
+/** عنوان المنفذ: منفذة البنود مالهاش تاريخ (آخر قيمة بس)، فلو التقرير لفترة فاتت لازم يتقال إن المنفذ لحد يوم الرفع. الكميات المعتمدة للأنشطة بتتحسب لحد تاريخ التقرير. */
+function prActLbl(c) { return c.D < today() ? 'المنفذ (لحد تاريخ الرفع ' + fmtD(today()) + ')' : 'المنفذ'; }
 function prSchedMode(m) { return m === 'a' ? 'حسب الكمية الفعلية (المنفذة ÷ الفعلية)' : 'حسب الكمية التعاقدية (المنفذة ÷ التعاقدية)'; }
 function prSDay(d) { if (!d) d = today(); PR.sd = d; prRR(); }
 function prSched() {
@@ -128,10 +130,10 @@ function prSched() {
   var c = prSchedCalc(), r = function (v) { return Math.round(v); }, diff = r(c.act) - r(c.plan);
   var top = '<div class="card no-print"><div class="vsw" style="margin-bottom:10px">' + [['c', 'حسب التعاقدي', 'المنفذة ÷ الكمية التعاقدية'], ['a', 'حسب الفعلي', 'المنفذة ÷ الكمية الفعلية']].map(function (t) { return '<button class="' + (c.m === t[0] ? 'on' : '') + '" onclick="PR.qm=\'' + t[0] + '\';prRR()"><span><b>' + t[1] + '</b><small>' + t[2] + '</small></span></button>'; }).join('') + '</div>' +
     '<label>تاريخ التقرير</label><input type="date" data-q value="' + c.D + '" onchange="prSDay(this.value)">' +
-    '<div class="muted" style="margin-top:6px">التاريخ بيحدد المخطط والتأخير. المنفذ هو آخر كمية متسجلة للبنود.</div>' +
+    '<div class="muted" style="margin-top:6px">التاريخ بيحدد المخطط والتأخير. منفذ البنود هو آخر كمية متسجلة (لحد تاريخ الرفع، مش لحد تاريخ التقرير)، والكميات المعتمدة للأنشطة بتتحسب لحد تاريخ التقرير.</div>' + (typeof vBqWarn === 'function' ? vBqWarn() : '') +
     (c.l.length ? '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="prSchedPdf()">🖨 طباعة PDF</button><button class="btn secondary grow" onclick="prSchedXlsx()">⬇ Excel</button></div>' : '') + '</div>';
   if (!c.l.length) { $('prBody').innerHTML = top + '<div class="empty">مفيش أنشطة في البرنامج الزمني للمشروع ده.</div>'; return; }
-  var kpi = vKpi([['المخطط لحد ' + fmtD(c.D), r(c.plan) + '%', 'calendar'], ['المنفذ', r(c.act) + '%', 'check'], ['الفرق', (diff > 0 ? '+' : '') + diff + '%', 'chart', '', diff < 0 ? 'bad' : ''], ['الأنشطة', c.l.length, 'layers', '', '', c.n.done + ' خلصت · ' + c.n.run + ' شغالة · ' + c.n.late + ' متأخرة · ' + c.n.wait + ' لسه']]);
+  var kpi = vKpi([['المخطط لحد ' + fmtD(c.D), r(c.plan) + '%', 'calendar'], [prActLbl(c), r(c.act) + '%', 'check'], ['الفرق', (diff > 0 ? '+' : '') + diff + '%', 'chart', '', diff < 0 ? 'bad' : ''], ['الأنشطة', c.l.length, 'layers', '', '', c.n.done + ' خلصت · ' + c.n.run + ' شغالة · ' + c.n.late + ' متأخرة · ' + c.n.wait + ' لسه']]);
   var rows = c.l.map(function (x) {
     var a = x.a, d = r(x.pc) - r(x.pl);
     return { go: 'act/' + a.id, c: ['<span class="code" dir="ltr">' + esc(vActCode(a.note)) + '</span>', '<b class="nt">' + esc(a.name) + '</b>', '<span class="nt">' + esc(a.area || '') + '</span>', '<span class="code" dir="ltr">' + esc(a.boq || '') + '</span>', a.start ? fmtD(a.start) : '', a.end ? fmtD(a.end) : '', r(x.pl) + '%', '<span class="vpw">' + vPct(x.pc, x.late ? 'bad' : '') + '<b class="nt">' + r(x.pc) + '%</b></span>', '<b style="color:' + (d < 0 ? 'var(--bad,#b3261e)' : 'inherit') + '">' + (d > 0 ? '+' : '') + d + '%</b>', vB(a.status) + (x.late ? ' ' + vB('متأخر') : '')] };
@@ -147,13 +149,13 @@ function prSchedPdf(blob) { // blob = يرجّع ملف PDF بدل الطباع�
   });
   var diff = r(c.act) - r(c.plan);
   return vLhTable({ blob: blob, title: 'البرنامج الزمني — المخطط والمنفذ', file: 'البرنامج الزمني ' + (p.name || '') + ' ' + c.D,
-    who: '<span>المشروع: <b>' + esc(p.name) + '</b></span><span>حتى: <b>' + fmtD(c.D) + '</b></span><span>المخطط: <b>' + r(c.plan) + '%</b></span><span>المنفذ: <b>' + r(c.act) + '%</b></span><span>الفرق: <b>' + (diff > 0 ? '+' : '') + diff + '%</b></span><span>متأخر: <b>' + c.n.late + '</b> من ' + c.l.length + '</span>',
+    who: '<span>المشروع: <b>' + esc(p.name) + '</b></span><span>حتى: <b>' + fmtD(c.D) + '</b></span><span>المخطط: <b>' + r(c.plan) + '%</b></span><span>' + prActLbl(c) + ': <b>' + r(c.act) + '%</b></span><span>الفرق: <b>' + (diff > 0 ? '+' : '') + diff + '%</b></span><span>متأخر: <b>' + c.n.late + '</b> من ' + c.l.length + '</span>',
     heads: ['الكود', 'النشاط', 'المكان', 'بند المقايسة', 'البداية', 'النهاية', 'الخط الزمني <small>(' + fmtD(a) + ' ← ' + fmtD(b) + ')</small>', 'المخطط', 'المنفذ', 'الفرق', 'الحالة'], rows: rows,
-    note: 'الإنجاز ' + prSchedMode(c.m) + '. المخطط محسوب لحد ' + fmtD(c.D) + ' بالتوزيع على مدة كل نشاط، والمنفذ هو آخر كمية متسجلة. الجزء الغامق في الخط الزمني هو المنفذ، والأحمر متأخر، والخط الرأسي هو تاريخ التقرير. ' + c.l.length + ' نشاط.' });
+    note: 'الإنجاز ' + prSchedMode(c.m) + '. المخطط محسوب لحد ' + fmtD(c.D) + ' بالتوزيع على مدة كل نشاط، والمنفذ للبنود هو آخر كمية متسجلة لحد تاريخ الرفع ' + fmtD(today()) + (c.D < today() ? ' (مش لحد ' + fmtD(c.D) + '، لأن الكميات المنفذة مالهاش تاريخ)' : '') + '، والكميات المعتمدة للأنشطة لحد تاريخ التقرير. الجزء الغامق في الخط الزمني هو المنفذ، والأحمر متأخر، والخط الرأسي هو تاريخ التقرير. ' + c.l.length + ' نشاط.' });
 }
 function prSchedXlsx() {
   var c = prSchedCalc(), p = prProject(), r = function (v) { return Math.round(v); };
-  vCsv('البرنامج الزمني ' + (p.name || '') + ' ' + c.D, ['الكود', 'النشاط', 'المكان', 'بند المقايسة', 'البداية', 'النهاية', 'المخطط %', 'المنفذ %', 'الفرق %', 'الحالة'], c.l.map(function (x) {
+  vCsv('البرنامج الزمني ' + (p.name || '') + ' ' + c.D, ['الكود', 'النشاط', 'المكان', 'بند المقايسة', 'البداية', 'النهاية', 'المخطط %', prActLbl(c) + ' %', 'الفرق %', 'الحالة'], c.l.map(function (x) {
     var t = x.a; return [vActCode(t.note), t.name, t.area || '', t.boq || '', t.start || '', t.end || '', r(x.pl), r(x.pc), r(x.pc) - r(x.pl), (t.status || '') + (x.late ? ' · متأخر' : '')];
   }).concat([[], ['الإجمالي (' + prSchedMode(c.m) + ')', '', '', '', '', fmtD(c.D), r(c.plan), r(c.act), r(c.act) - r(c.plan), c.n.late + ' متأخر من ' + c.l.length]]));
 }
@@ -195,7 +197,7 @@ function prDrive() {
     '<li><span>البرنامج الزمني A3 لحد</span> ' + fmtDate(per.to) + ' (<span>' + prSchedMode(PR.qm || (sch ? vQMode() : 'c')) + '</span>)</li>' +
     '<li>قوة العمل لكل يوم في الفترة</li></ul>' +
     '<div class="muted" style="margin-top:6px"><span>مكانهم في فولدر المشروع:</span> <span class="nt">التقارير / ' + (PR.dk === 'm' ? 'شهري' : 'أسبوعي') + ' / ' + per.from + ' إلى ' + per.to + '</span>. <span>لو رفعت نفس الفترة تاني، الملفات القديمة بتتبدّل.</span></div>' +
-    '<button class="btn block" style="margin-top:10px" onclick="prDriveGo()">⬆ رفع على الدرايف</button></div>' + prRemHtml();
+    (typeof vBqWarn === 'function' ? vBqWarn() : '') + '<button class="btn block" style="margin-top:10px" onclick="prDriveGo()"' + (typeof V !== 'undefined' && V.bqErr ? ' disabled' : '') + '>⬆ رفع على الدرايف</button></div>' + prRemHtml();
   var r = PR.dres;
   if (r) h += '<div class="card">' + (r.ok.length ? '<div class="alert ok">✔ <span>اترفعوا</span>: ' + r.ok.map(esc).join('، ') + '</div>' : '') +
     r.bad.map(function (e) { return '<div class="alert err">✕ ' + esc(e) + '</div>'; }).join('') +
@@ -287,6 +289,7 @@ function prForceRange(per) {
   });
 }
 function prDriveGo() {
+  if (typeof V !== 'undefined' && V.bqErr) return toast('الكميات الفعلية والمنفذة ما اتحمّلتش، فالتقارير هتطلع بأرقام غلط. دوس «جرّب تاني» الأول.', 5000);
   var pr = PR, p = prProject(), per = prDrvPeriod(PR.dk, PR.dd), files = [], res = { ok: [], bad: [], skip: [], url: '' }, tag = per.from + ' إلى ' + per.to;
   var nm = function (t) { return safeFile(t + ' ' + (p.name || '') + ' ' + tag).trim() + '.pdf'; };
   var add = function (name) { return function (b) { if (b) files.push({ name: name, blob: b }); }; };
