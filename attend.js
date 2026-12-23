@@ -704,7 +704,7 @@ function attBulkSave() {
   var i = 0, errs = [];
   (function next() {
     if (i >= items.length) {
-      done(); A.bulk = false; A.day = null;
+      done(); A.bulk = false; A.day = null; SH.data = null; A.rep = null;
       toast('✔ اتضاف ' + (items.length - errs.length) + ' موظف', 4000);
       if (errs.length) alert('ما اتضافوش:\n' + errs.join('\n'));
       return attRR();
