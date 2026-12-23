@@ -271,23 +271,25 @@ function prForceRange(per) {
       .then(function (r) { out[day] = { att: r[0] || {}, labor: r[1] || {} }; }).then(next);
   }
   return Promise.all([next(), next(), next()]).then(function () {
-    var tr = {}, rows = [], sumS = 0, sumW = 0, attErr = '', noSite = false;
+    var tr = {}, rows = [], sumS = 0, sumW = 0, nW = 0, attErr = '', noSite = false;
     days.forEach(function (day) {
       var a = out[day].att, lb = out[day].labor, ws = lb.workers || [], known = !a.err && (a.sites || []).length;
       if (a.err) attErr = a.err; else if (!(a.sites || []).length) noSite = true;
-      var st = known ? (a.people || []).length : null; sumS += st || 0; sumW += ws.length;
-      ws.forEach(function (w) { var t = w.j || 'من غير مهنة'; tr[t] = (tr[t] || 0) + (w.h ? 0.5 : 1); });
-      rows.push([fmtDate(day), st == null ? '—' : st, lb.err ? '—' : lb.saved ? ws.length : '—', st == null && !lb.saved ? '—' : (st || 0) + (lb.saved ? ws.length : 0), lb.err ? esc(lb.err) : !lb.saved ? 'العمالة ما اتسجّلتش' : esc(lb.note || '')]);
+      // يوميات العمال: يوم كامل 1 ونص يوم 0.5 (laborVal) في كل الأرقام، ومن الأيام اللي اتسجّلت بس
+      var st = known ? (a.people || []).length : null, wv = lb.saved ? prR1(ws.reduce(function (n, w) { return n + laborVal(w); }, 0)) : 0; sumS += st || 0; sumW += wv; if (lb.saved) nW++;
+      if (lb.saved) ws.forEach(function (w) { var t = w.j || 'من غير مهنة'; tr[t] = prR1((tr[t] || 0) + laborVal(w)); });
+      rows.push([fmtDate(day), st == null ? '—' : st, lb.err ? '—' : lb.saved ? wv : '—', st == null && !lb.saved ? '—' : prR1((st || 0) + wv), lb.err ? esc(lb.err) : !lb.saved ? 'العمالة ما اتسجّلتش' : esc(lb.note || '')]);
     });
     var trades = Object.keys(tr).map(function (t) { return [esc(t), tr[t]]; }).sort(function (x, y) { return y[1] - x[1]; }), n = days.length || 1;
     var title = 'تقرير قوة العمل — ' + (PR.dk === 'm' ? 'شهري' : 'أسبوعي');
     return '<div class="rep">' + prHead(title, fmtDate(per.from) + ' ← ' + fmtDate(per.to)) +
       (attErr ? '<div class="alert warn"><span>حضور الموظفين ما اتحمّلش</span>: ' + esc(attErr) + '</div>' : noSite ? '<div class="alert warn">المشروع ده مش مربوط بموقع حضور، فعدد الموظفين مش ظاهر.</div>' : '') +
-      rpStat([[days.length, 'يوم'], [Math.round(sumS / n * 10) / 10, 'متوسط الموظفين في اليوم'], [Math.round(sumW / n * 10) / 10, 'متوسط العمال في اليوم'], [sumS + sumW, 'إجمالي يوميات قوة العمل']]) +
-      '<h2>كل يوم</h2>' + rpTable(['اليوم', 'موظفين حاضرين', 'عمال', 'الإجمالي', 'ملاحظات'], rows) +
+      rpStat([[days.length, 'يوم'], [Math.round(sumS / n * 10) / 10, 'متوسط الموظفين في اليوم'], [prR1(sumW / (nW || 1)), 'متوسط يوميات العمال في اليوم' + (nW < days.length ? ' (' + nW + ' يوم اتسجّل)' : '')], [prR1(sumS + sumW), 'إجمالي يوميات قوة العمل']]) +
+      '<h2>كل يوم</h2>' + rpTable(['اليوم', 'موظفين حاضرين', 'يوميات العمال (نص اليوم = 0.5)', 'الإجمالي', 'ملاحظات'], rows) +
       '<h2>يوميات العمال بالمهنة</h2>' + (trades.length ? rpTable(['المهنة', 'يوميات (نص اليوم = 0.5)'], trades) : '<div class="muted">مفيش عمالة متسجلة في الفترة.</div>') + '</div>';
   });
 }
+function prR1(v) { return Math.round(v * 10) / 10; }
 function prDriveGo() {
   if (typeof V !== 'undefined' && V.bqErr) return toast('الكميات الفعلية والمنفذة ما اتحمّلتش، فالتقارير هتطلع بأرقام غلط. دوس «جرّب تاني» الأول.', 5000);
   var pr = PR, p = prProject(), per = prDrvPeriod(PR.dk, PR.dd), files = [], res = { ok: [], bad: [], skip: [], url: '' }, tag = per.from + ' إلى ' + per.to;
