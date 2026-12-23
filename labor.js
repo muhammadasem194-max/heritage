@@ -162,11 +162,14 @@ function laborWorkersLoad() {
 function laborPrefill() {
   var k = LB.pid + '|' + LB.day;
   if (!LB.workers || !LB.data || LB.data.saved || LB.list.length || LB.preFor === k) return false;
+  // نفس شرط «open» في laborDay: يوم يتسجّل فيه (آخر 7 أيام) ومن حد يقدر يحفظ
+  if (!(LB.data.can_save === undefined ? laborRuns(LB.pid) : LB.data.can_save) || LB.day > today() || LB.day < addDays(today(), -7)) return false;
   LB.preFor = k;
-  var l = LB.workers.filter(function (w) { return w.p && w.p === LB.pid; });
-  l.forEach(function (w) { laborPut(w.n, w.j, w.c); });
-  LB.pre = l.length; // مش dirty: مفيش حاجة اتغيّرت بإيده لسه، ومهمة «سجّل العمالة» بتفضل لحد ما يحفظ
-  return l.length > 0;
+  var dirty = LB.dirty;
+  LB.workers.forEach(function (w) { if (w.p && w.p === LB.pid && !laborHas(w)) laborPut(w.n, w.j, w.c); });
+  LB.dirty = dirty; // مش dirty: مفيش حاجة اتغيّرت بإيده لسه، ومهمة «سجّل العمالة» بتفضل لحد ما يحفظ
+  LB.pre = LB.list.length;
+  return LB.pre > 0;
 }
 function laborPickHtml() {
   return '<button class="lb-dd" aria-expanded="' + LB.pickOpen + '" onclick="LB.pickOpen=!LB.pickOpen;laborRR()"><span class="grow">اختار العمال</span><span aria-hidden="true">' + (LB.pickOpen ? '▴' : '▾') + '</span></button>' +
