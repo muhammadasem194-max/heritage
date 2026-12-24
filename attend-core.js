@@ -558,7 +558,7 @@ function attHandle(store, email, action, p, now, extra) {
     return { dept: a.dept || [], pm: a.pm || [], hr: a.hr || [], super: a.super || [] };
   }
   function has(csv, list) { var xs = String(csv || '').split(','); return list.some(function (x) { return x && xs.indexOf(x) >= 0; }); }
-  function leaveText(l) { return l.name + ' طلب ' + LEAVE_TYPES[l.type] + ' ' + l.days + ' يوم (من ' + l.from + ' لـ ' + l.to + ').'; }
+  function leaveText(l) { return l.name + ' طلب ' + LEAVE_TYPES[l.type] + (LEAVE_HALF[l.half] ? ' نص يوم (' + LEAVE_HALF[l.half] + ') يوم ' + l.from + '.' : ' ' + l.days + ' يوم (من ' + l.from + ' لـ ' + l.to + ').'); }
   function attHrList(ap) {
     var notMe = function (x) { return x.email !== email; }, hr = ap.hr.filter(notMe);
     return hr.length ? hr : ap.super.filter(notMe);
