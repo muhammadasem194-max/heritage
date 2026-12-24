@@ -12,7 +12,7 @@ function printPage(title) {
   pdfSave(el.outerHTML, title, false);
 }
 /** html = صفحات .lh جاهزة (sheets)، أو تقرير .rep بيتقسّم على صفحات. sheets = 'a3': صفحات .lh.a3 على ورقة A3 بالعرض. */
-function pdfSave(html, title, sheets, only) { // only = يرجّع الملف من غير ما ينزّله (للرفع على الدرايف)
+function pdfSave(html, title, sheets, only, split) { // only = يرجّع الملف من غير ما ينزّله (للرفع على الدرايف). split = أقصى حجم للملف بالبايت: يرجّع قايمة ملفات أجزاء
   var b = document.createElement('div'), name = safeFile(title).trim() + '.pdf', was = [PDF_W, PDF_H], back = function () { PDF_W = was[0]; PDF_H = was[1]; };
   if (sheets === 'a3') { PDF_W = 1587; PDF_H = 1123; }
   b.style.cssText = 'position:fixed;left:0;top:0;width:' + (sheets ? PDF_W : PDF_W - 2 * PDF_M) + 'px;visibility:hidden;pointer-events:none;z-index:-1;font-size:' + (sheets ? '' : '12px');
@@ -24,7 +24,9 @@ function pdfSave(html, title, sheets, only) { // only = يرجّع الملف م
     .then(function () { return new Promise(function (r) { setTimeout(r, 60); }); }) // الترجمة والتنسيق يخلصوا
     .then(function () { return pdfPages(b, sheets); })
     .then(function (l) {
-      b.remove(); done(); back(); var f = pdfFile(l, title);
+      b.remove(); done(); back();
+      if (only && split) return pdfSplit(l, title, split);
+      var f = pdfFile(l, title);
       if (only) return f;
       if (!navigator.standalone) { saveFile(f, name); toast('✔ ملف الـ PDF نزل في التنزيلات', 4000); return f; }
       // الآيفون بيفتح شاشة الحفظ من ضغطة جديدة بس
@@ -142,6 +144,16 @@ function pdfPages(b, sheets) {
 }
 
 // ---------- الملف ----------
+/** يقسّم الصفحات على كذا ملف، كل ملف حجم صوره ما يعدّيش max (وفيه صفحة واحدة على الأقل). */
+function pdfSplit(pages, title, max) {
+  var groups = [], cur = [], size = 0;
+  pages.forEach(function (p) {
+    if (cur.length && size + p.d.length > max) { groups.push(cur); cur = []; size = 0; }
+    cur.push(p); size += p.d.length;
+  });
+  if (cur.length) groups.push(cur);
+  return groups.map(function (g) { return pdfFile(g, title); });
+}
 function pdfFile(pages, title) {
   var enc = new TextEncoder(), parts = [], off = [], pos = 0, n = pages.length;
   function put(x) { if (typeof x === 'string') x = enc.encode(x); parts.push(x); pos += x.length; }
