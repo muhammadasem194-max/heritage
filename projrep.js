@@ -110,17 +110,26 @@ function prSchedCalc() {
     var d = (+a.base || 0) + vSum(vAll('mov').filter(function (x) { return x.act === a.id && x.status === 'معتمد' && (!x.date || x.date <= D); }), function (x) { return x.qty; });
     return Math.min(100, d / a.total * 100);
   };
-  var plan = function (a) { return !a.start || !a.end ? 0 : D <= a.start ? 0 : D >= a.end ? 100 : vDays(a.start, D) / Math.max(1, vDays(a.start, a.end)) * 100; };
+  // المخطط والتأخير بيحسبوا الزيادة في الكمية الفعلية عن التعاقدية على مدة إضافية (vActExt في v36-proj.js)
   var l = acts.map(function (a) {
-    var x = { a: a, pc: pct(a), pl: plan(a) };
-    x.late = a.status !== 'مكتمل' && x.pc < 100 && (a.end && a.end < D || x.pl - x.pc > 15 && a.start && a.start < D);
-    x.st = a.status === 'مكتمل' || x.pc >= 100 ? 'done' : x.late ? 'late' : x.pc > 0 || a.status === 'قيد التنفيذ' ? 'run' : 'wait';
+    var x = { a: a, pc: pct(a), pl: vActPlan(a, D, m), ext: vActExt(a) };
+    x.late = vActLate(a, D, m, x.pc);
+    x.st = a.status === 'مكتمل' || x.pc >= vActFull(a, m) - 1e-6 ? 'done' : x.late ? 'late' : x.pc > 0 || a.status === 'قيد التنفيذ' ? 'run' : 'wait';
     return x;
   });
   var w = function (x) { return Math.max(1, vDays(x.a.start || D, x.a.end || D)); }, tw = vSum(l, w) || 1;
-  return { l: l, m: m, D: D, plan: vSum(l, function (x) { return x.pl * w(x); }) / tw, act: vSum(l, function (x) { return Math.min(100, x.pc) * w(x); }) / tw, // البند اللي عدّى التعاقدي بيتحسب في المشروع 100% بس
+  return { l: l, m: m, D: D, plan: vSum(l, function (x) { return Math.min(100, x.pl) * w(x); }) / tw, act: vSum(l, function (x) { return Math.min(100, x.pc) * w(x); }) / tw, // البند اللي عدّى التعاقدي بيتحسب في المشروع 100% بس
     n: { done: l.filter(function (x) { return x.st === 'done'; }).length, run: l.filter(function (x) { return x.st === 'run'; }).length, late: l.filter(function (x) { return x.st === 'late'; }).length, wait: l.filter(function (x) { return x.st === 'wait'; }).length } };
 }
+/** البنود اللي كميتها الفعلية أكبر من التعاقدية، أو ليها مدة إضافية معتمدة: [[النشاط، البند، التعاقدي، الفعلي، الزيادة، المحسوبة، المعتمدة، النهاية الأصلية، المعدّلة]]. */
+function prExtRows(c) {
+  return c.l.filter(function (x) { return x.ext.more || x.ext.man != null && x.ext.man > 0; }).map(function (x) {
+    var e = x.ext, u = x.a.unit || '';
+    return [x.a.name, x.a.boq || '', vNum0(e.q) + ' ' + u, vNum0(e.t) + ' ' + u, e.more ? vNum0(e.more) + ' ' + u : '—', e.auto ? e.auto + ' يوم' : '—', e.man != null ? e.man + ' يوم' : '—', x.a.end ? fmtD(x.a.end) : '', e.end ? fmtD(e.end) : ''];
+  });
+}
+var PR_EXT_HEADS = ['النشاط', 'البند', 'التعاقدي', 'الفعلي', 'الزيادة', 'المدة المحسوبة', 'المدة المعتمدة', 'النهاية الأصلية', 'النهاية المعدّلة'];
+function prExtMax(c) { return c.l.reduce(function (n, x) { return Math.max(n, x.ext.days || 0); }, 0); }
 function prSchedMode(m) { return m === 'a' ? 'حسب الكمية الفعلية (المنفذة ÷ الفعلية)' : 'حسب الكمية التعاقدية (المنفذة ÷ التعاقدية)'; }
 function prSDay(d) { if (!d) d = today(); PR.sd = d; prRR(); }
 function prSched() {
@@ -137,7 +146,10 @@ function prSched() {
     var a = x.a, d = r(x.pc) - r(x.pl);
     return { go: 'act/' + a.id, c: ['<span class="code" dir="ltr">' + esc(vActCode(a.note)) + '</span>', '<b class="nt">' + esc(a.name) + '</b>', '<span class="nt">' + esc(a.area || '') + '</span>', '<span class="code" dir="ltr">' + esc(a.boq || '') + '</span>', a.start ? fmtD(a.start) : '', a.end ? fmtD(a.end) : '', r(x.pl) + '%', '<span class="vpw">' + vPct(x.pc, x.late ? 'bad' : '') + '<b class="nt">' + r(x.pc) + '%</b></span>', '<b style="color:' + (d < 0 ? 'var(--bad,#b3261e)' : 'inherit') + '">' + (d > 0 ? '+' : '') + d + '%</b>', vB(a.status) + (x.late ? ' ' + vB('متأخر') : '')] };
   });
-  $('prBody').innerHTML = top + '<div class="card"><div class="muted" style="margin-bottom:8px">' + prSchedMode(c.m) + '</div>' + kpi + vTable(['الكود', 'النشاط', 'المكان', 'البند', 'البداية', 'النهاية', 'المخطط', 'المنفذ', 'الفرق', 'الحالة'], rows) + '</div>';
+  var ex = prExtRows(c);
+  $('prBody').innerHTML = top + '<div class="card"><div class="muted" style="margin-bottom:8px">' + prSchedMode(c.m) + '</div>' + kpi + vTable(['الكود', 'النشاط', 'المكان', 'البند', 'البداية', 'النهاية', 'المخطط', 'المنفذ', 'الفرق', 'الحالة'], rows) + '</div>' +
+    (ex.length ? '<div class="card"><h2 style="margin-top:0">المدة الإضافية المستحقة (زيادة الكميات)</h2><div class="muted" style="margin-bottom:8px">الزيادة في الكمية الفعلية عن التعاقدية ليها مدة زيادة بنفس معدل الإنتاج المخطط، والتأخير بيتحسب على النهاية المعدّلة. لو الاستشاري اعتمد مدة تانية، اكتبها في النشاط («مدة إضافية معتمدة»). أكبر مدة: <b>' + prExtMax(c) + ' يوم</b>.</div>' +
+      vTable(PR_EXT_HEADS, ex.map(function (r) { return { c: r.map(function (v, i) { return '<span class="nt">' + esc(v) + '</span>'; }) }; })) + '</div>' : '');
 }
 function prSchedPdf(blob) { // blob = يرجّع ملف PDF بدل الطباعة
   var c = prSchedCalc(), p = prProject(), r = function (v) { return Math.round(v); }, T = function (v) { return esc(String(v == null ? '' : v)); };
@@ -150,13 +162,14 @@ function prSchedPdf(blob) { // blob = يرجّع ملف PDF بدل الطباع�
   return vLhTable({ blob: blob, title: 'البرنامج الزمني — المخطط والمنفذ', file: 'البرنامج الزمني ' + (p.name || '') + ' ' + c.D,
     who: '<span>المشروع: <b>' + esc(p.name) + '</b></span><span>حتى: <b>' + fmtD(c.D) + '</b></span><span>المخطط: <b>' + r(c.plan) + '%</b></span><span>المنفذ: <b>' + r(c.act) + '%</b></span><span>الفرق: <b>' + (diff > 0 ? '+' : '') + diff + '%</b></span><span>متأخر: <b>' + c.n.late + '</b> من ' + c.l.length + '</span>',
     heads: ['الكود', 'النشاط', 'المكان', 'بند المقايسة', 'البداية', 'النهاية', 'الخط الزمني <small>(' + fmtD(a) + ' ← ' + fmtD(b) + ')</small>', 'المخطط', 'المنفذ', 'الفرق', 'الحالة'], rows: rows,
-    note: 'الإنجاز ' + prSchedMode(c.m) + '. المخطط محسوب لحد ' + fmtD(c.D) + ' بالتوزيع على مدة كل نشاط، والمنفذ هو آخر كمية متسجلة. الجزء الغامق في الخط الزمني هو المنفذ، والأحمر متأخر، والخط الرأسي هو تاريخ التقرير. ' + c.l.length + ' نشاط.' });
+    note: 'الإنجاز ' + prSchedMode(c.m) + '. المخطط محسوب لحد ' + fmtD(c.D) + ' بالتوزيع على مدة كل نشاط' + (prExtRows(c).length ? ' (والزيادة في الكميات الفعلية عن التعاقدية على مدة إضافية: ' + prExtRows(c).map(function (r) { return r[0] + ' ' + (r[6] !== '—' ? r[6] + ' معتمدة' : r[5]) + ' لحد ' + r[8]; }).join('، ') + ')' : '') + '، والمنفذ هو آخر كمية متسجلة. الجزء الغامق في الخط الزمني هو المنفذ، والأحمر متأخر، والخط الرأسي هو تاريخ التقرير. ' + c.l.length + ' نشاط.' });
 }
 function prSchedXlsx() {
   var c = prSchedCalc(), p = prProject(), r = function (v) { return Math.round(v); };
   vCsv('البرنامج الزمني ' + (p.name || '') + ' ' + c.D, ['الكود', 'النشاط', 'المكان', 'بند المقايسة', 'البداية', 'النهاية', 'المخطط %', 'المنفذ %', 'الفرق %', 'الحالة'], c.l.map(function (x) {
     var t = x.a; return [vActCode(t.note), t.name, t.area || '', t.boq || '', t.start || '', t.end || '', r(x.pl), r(x.pc), r(x.pc) - r(x.pl), (t.status || '') + (x.late ? ' · متأخر' : '')];
-  }).concat([[], ['الإجمالي (' + prSchedMode(c.m) + ')', '', '', '', '', fmtD(c.D), r(c.plan), r(c.act), r(c.act) - r(c.plan), c.n.late + ' متأخر من ' + c.l.length]]));
+  }).concat([[], ['الإجمالي (' + prSchedMode(c.m) + ')', '', '', '', '', fmtD(c.D), r(c.plan), r(c.act), r(c.act) - r(c.plan), c.n.late + ' متأخر من ' + c.l.length]])
+    .concat(prExtRows(c).length ? [[], ['المدة الإضافية المستحقة (زيادة الكميات)'], PR_EXT_HEADS].concat(prExtRows(c)) : []));
 }
 
 // ---------- متابعة الأعمال (من التوثيق أثناء الأعمال) ----------
