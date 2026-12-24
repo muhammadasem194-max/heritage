@@ -109,19 +109,28 @@ function prSchedCalc() {
     if (!a.total) return 0;
     return Math.min(100, vActMeas(a, D) / a.total * 100);
   };
-  var plan = function (a) { return !a.start || !a.end ? 0 : D <= a.start ? 0 : D >= a.end ? 100 : vDays(a.start, D) / Math.max(1, vDays(a.start, a.end)) * 100; };
+  // المخطط والتأخير بيحسبوا الزيادة في الكمية الفعلية عن التعاقدية على مدة إضافية (vActExt في v36-proj.js)
   var l = acts.map(function (a) {
-    var x = { a: a, pc: pct(a), pl: plan(a) };
-    x.late = a.status !== 'مكتمل' && x.pc < 100 && (a.end && a.end < D || x.pl - x.pc > 15 && a.start && a.start < D);
-    x.st = a.status === 'مكتمل' || x.pc >= 100 ? 'done' : x.late ? 'late' : x.pc > 0 || a.status === 'قيد التنفيذ' ? 'run' : 'wait';
+    var x = { a: a, pc: pct(a), pl: vActPlan(a, D, m), ext: vActExt(a) };
+    x.late = vActLate(a, D, m, x.pc);
+    x.st = a.status === 'مكتمل' || x.pc >= vActFull(a, m) - 1e-6 ? 'done' : x.late ? 'late' : x.pc > 0 || a.status === 'قيد التنفيذ' ? 'run' : 'wait';
     return x;
   });
   var w = function (x) { return Math.max(1, vDays(x.a.start || D, x.a.end || D)); }, tw = vSum(l, w) || 1;
-  return { l: l, m: m, D: D, plan: vSum(l, function (x) { return x.pl * w(x); }) / tw, act: vSum(l, function (x) { return x.pc * w(x); }) / tw,
+  return { l: l, m: m, D: D, plan: vSum(l, function (x) { return Math.min(100, x.pl) * w(x); }) / tw, act: vSum(l, function (x) { return Math.min(100, x.pc) * w(x); }) / tw, // البند اللي عدّى التعاقدي بيتحسب في المشروع 100% بس
     n: { done: l.filter(function (x) { return x.st === 'done'; }).length, run: l.filter(function (x) { return x.st === 'run'; }).length, late: l.filter(function (x) { return x.st === 'late'; }).length, wait: l.filter(function (x) { return x.st === 'wait'; }).length } };
 }
 /** عنوان المنفذ: منفذة البنود مالهاش تاريخ (آخر قيمة بس)، فلو التقرير لفترة فاتت لازم يتقال إن المنفذ لحد يوم الرفع. الكميات المعتمدة للأنشطة بتتحسب لحد تاريخ التقرير. */
 function prActLbl(c) { return c.D < today() ? 'المنفذ (لحد تاريخ الرفع ' + fmtD(today()) + ')' : 'المنفذ'; }
+/** البنود اللي كميتها الفعلية أكبر من التعاقدية، أو ليها مدة إضافية معتمدة: [[النشاط، البند، التعاقدي، الفعلي، الزيادة، المحسوبة، المعتمدة، النهاية الأصلية، المعدّلة]]. */
+function prExtRows(c) {
+  return c.l.filter(function (x) { return x.ext.more || x.ext.man != null && x.ext.man > 0; }).map(function (x) {
+    var e = x.ext, u = x.a.unit || '';
+    return [x.a.name, x.a.boq || '', vNum0(e.q) + ' ' + u, vNum0(e.t) + ' ' + u, e.more ? vNum0(e.more) + ' ' + u : '—', e.auto ? e.auto + ' يوم' : '—', e.man != null ? e.man + ' يوم' : '—', x.a.end ? fmtD(x.a.end) : '', e.end ? fmtD(e.end) : ''];
+  });
+}
+var PR_EXT_HEADS = ['النشاط', 'البند', 'التعاقدي', 'الفعلي', 'الزيادة', 'المدة المحسوبة', 'المدة المعتمدة', 'النهاية الأصلية', 'النهاية المعدّلة'];
+function prExtMax(c) { return c.l.reduce(function (n, x) { return Math.max(n, x.ext.days || 0); }, 0); }
 function prSchedMode(m) { return m === 'a' ? 'حسب الكمية الفعلية (المنفذة ÷ الفعلية)' : 'حسب الكمية التعاقدية (المنفذة ÷ التعاقدية)'; }
 function prSDay(d) { if (!d) d = today(); PR.sd = d; prRR(); }
 function prSched() {
@@ -138,26 +147,30 @@ function prSched() {
     var a = x.a, d = r(x.pc) - r(x.pl);
     return { go: 'act/' + a.id, c: ['<span class="code" dir="ltr">' + esc(vActCode(a.note)) + '</span>', '<b class="nt">' + esc(a.name) + '</b>', '<span class="nt">' + esc(a.area || '') + '</span>', '<span class="code" dir="ltr">' + esc(a.boq || '') + '</span>', a.start ? fmtD(a.start) : '', a.end ? fmtD(a.end) : '', r(x.pl) + '%', '<span class="vpw">' + vPct(x.pc, x.late ? 'bad' : '') + '<b class="nt">' + r(x.pc) + '%</b></span>', '<b style="color:' + (d < 0 ? 'var(--bad,#b3261e)' : 'inherit') + '">' + (d > 0 ? '+' : '') + d + '%</b>', vB(a.status) + (x.late ? ' ' + vB('متأخر') : '')] };
   });
-  $('prBody').innerHTML = top + '<div class="card"><div class="muted" style="margin-bottom:8px">' + prSchedMode(c.m) + '</div>' + kpi + vTable(['الكود', 'النشاط', 'المكان', 'البند', 'البداية', 'النهاية', 'المخطط', 'المنفذ', 'الفرق', 'الحالة'], rows) + '</div>';
+  var ex = prExtRows(c);
+  $('prBody').innerHTML = top + '<div class="card"><div class="muted" style="margin-bottom:8px">' + prSchedMode(c.m) + '</div>' + kpi + vTable(['الكود', 'النشاط', 'المكان', 'البند', 'البداية', 'النهاية', 'المخطط', 'المنفذ', 'الفرق', 'الحالة'], rows) + '</div>' +
+    (ex.length ? '<div class="card"><h2 style="margin-top:0">المدة الإضافية المستحقة (زيادة الكميات)</h2><div class="muted" style="margin-bottom:8px">الزيادة في الكمية الفعلية عن التعاقدية ليها مدة زيادة بنفس معدل الإنتاج المخطط، والتأخير بيتحسب على النهاية المعدّلة. لو الاستشاري اعتمد مدة تانية، اكتبها في النشاط («مدة إضافية معتمدة»). أكبر مدة: <b>' + prExtMax(c) + ' يوم</b>.</div>' +
+      vTable(PR_EXT_HEADS, ex.map(function (r) { return { c: r.map(function (v, i) { return '<span class="nt">' + esc(v) + '</span>'; }) }; })) + '</div>' : '');
 }
 function prSchedPdf(blob) { // blob = يرجّع ملف PDF بدل الطباعة
   var c = prSchedCalc(), p = prProject(), r = function (v) { return Math.round(v); }, T = function (v) { return esc(String(v == null ? '' : v)); };
-  var a = c.l.reduce(function (m, x) { return x.a.start && x.a.start < m ? x.a.start : m; }, '9'), b = c.l.reduce(function (m, x) { return x.a.end > m ? x.a.end : m; }, ''), n = Math.max(1, vDays(a, b)), pos = function (d) { return Math.max(0, Math.min(100, vDays(a, d) / n * 100)); };
+  var a = c.l.reduce(function (m, x) { return x.a.start && x.a.start < m ? x.a.start : m; }, '9'), b = vActLast(c.l, function (x) { return x.a; }), n = Math.max(1, vDays(a, b)), pos = function (d) { return Math.max(0, Math.min(100, vDays(a, d) / n * 100)); };
   var rows = c.l.map(function (x) {
-    var t = x.a, d = r(x.pc) - r(x.pl), bar = t.start && t.end ? '<div class="lh-bar"><b class="' + (x.st === 'done' ? 'ok' : x.late ? 'late' : '') + '" style="inset-inline-start:' + pos(t.start) + '%;width:' + Math.max(1.5, pos(t.end) - pos(t.start)) + '%"><em style="width:' + Math.min(100, x.pc) + '%"></em></b>' + (c.D >= a && c.D <= b ? '<u style="inset-inline-start:' + pos(c.D) + '%"></u>' : '') + '</div>' : '';
+    var t = x.a, d = r(x.pc) - r(x.pl), cls = x.st === 'done' ? 'ok' : x.late ? 'late' : '', xb = vActBar(t, x.pc, c.m, pos, cls), bar = t.start && t.end ? '<div class="lh-bar"><b class="' + cls + '" style="inset-inline-start:' + pos(t.start) + '%;width:' + Math.max(1.5, pos(t.end) - pos(t.start)) + '%"><em style="width:' + xb.fill + '%"></em></b>' + xb.ext + (c.D >= a && c.D <= b ? '<u style="inset-inline-start:' + pos(c.D) + '%"></u>' : '') + '</div>' : '';
     return '<tr' + (x.late ? ' class="off"' : '') + '><td dir="ltr">' + T(vActCode(t.note)) + '</td><td class="t">' + T(t.name) + '</td><td>' + T(t.area) + '</td><td dir="ltr">' + T(t.boq) + '</td><td>' + (t.start ? fmtD(t.start) : '') + '</td><td>' + (t.end ? fmtD(t.end) : '') + '</td><td class="gb">' + bar + '</td><td>' + r(x.pl) + '%</td><td><b>' + r(x.pc) + '%</b></td><td><b>' + (d > 0 ? '+' : '') + d + '%</b></td><td>' + T(t.status) + (x.late ? ' · متأخر' : '') + '</td></tr>';
   });
   var diff = r(c.act) - r(c.plan);
   return vLhTable({ blob: blob, title: 'البرنامج الزمني — المخطط والمنفذ', file: 'البرنامج الزمني ' + (p.name || '') + ' ' + c.D,
     who: '<span>المشروع: <b>' + esc(p.name) + '</b></span><span>حتى: <b>' + fmtD(c.D) + '</b></span><span>المخطط: <b>' + r(c.plan) + '%</b></span><span>' + prActLbl(c) + ': <b>' + r(c.act) + '%</b></span><span>الفرق: <b>' + (diff > 0 ? '+' : '') + diff + '%</b></span><span>متأخر: <b>' + c.n.late + '</b> من ' + c.l.length + '</span>',
     heads: ['الكود', 'النشاط', 'المكان', 'بند المقايسة', 'البداية', 'النهاية', 'الخط الزمني <small>(' + fmtD(a) + ' ← ' + fmtD(b) + ')</small>', 'المخطط', 'المنفذ', 'الفرق', 'الحالة'], rows: rows,
-    note: 'الإنجاز ' + prSchedMode(c.m) + '. المخطط محسوب لحد ' + fmtD(c.D) + ' بالتوزيع على مدة كل نشاط، والمنفذ للبنود هو آخر كمية متسجلة لحد تاريخ الرفع ' + fmtD(today()) + (c.D < today() ? ' (مش لحد ' + fmtD(c.D) + '، لأن الكميات المنفذة مالهاش تاريخ)' : '') + '، والكميات المعتمدة للأنشطة لحد تاريخ التقرير. الجزء الغامق في الخط الزمني هو المنفذ، والأحمر متأخر، والخط الرأسي هو تاريخ التقرير. ' + c.l.length + ' نشاط.' });
+    note: 'الإنجاز ' + prSchedMode(c.m) + '. المخطط محسوب لحد ' + fmtD(c.D) + ' بالتوزيع على مدة كل نشاط' + (prExtRows(c).length ? ' (والزيادة في الكميات الفعلية عن التعاقدية على مدة إضافية: ' + prExtRows(c).map(function (r) { return r[0] + ' ' + (r[6] !== '—' ? r[6] + ' معتمدة' : r[5]) + ' لحد ' + r[8]; }).join('، ') + ')' : '') + '، والمنفذ للبنود هو آخر كمية متسجلة لحد تاريخ الرفع ' + fmtD(today()) + (c.D < today() ? ' (مش لحد ' + fmtD(c.D) + '، لأن الكميات المنفذة مالهاش تاريخ)' : '') + '، والكميات المعتمدة للأنشطة لحد تاريخ التقرير. الجزء الغامق في الخط الزمني هو المنفذ، والأحمر متأخر، والخط الرأسي هو تاريخ التقرير، والجزء المتقطع بعد الشريط هو المدة الإضافية لزيادة الكميات. ' + c.l.length + ' نشاط.' });
 }
 function prSchedXlsx() {
   var c = prSchedCalc(), p = prProject(), r = function (v) { return Math.round(v); };
   vCsv('البرنامج الزمني ' + (p.name || '') + ' ' + c.D, ['الكود', 'النشاط', 'المكان', 'بند المقايسة', 'البداية', 'النهاية', 'المخطط %', prActLbl(c) + ' %', 'الفرق %', 'الحالة'], c.l.map(function (x) {
     var t = x.a; return [vActCode(t.note), t.name, t.area || '', t.boq || '', t.start || '', t.end || '', r(x.pl), r(x.pc), r(x.pc) - r(x.pl), (t.status || '') + (x.late ? ' · متأخر' : '')];
-  }).concat([[], ['الإجمالي (' + prSchedMode(c.m) + ')', '', '', '', '', fmtD(c.D), r(c.plan), r(c.act), r(c.act) - r(c.plan), c.n.late + ' متأخر من ' + c.l.length]]));
+  }).concat([[], ['الإجمالي (' + prSchedMode(c.m) + ')', '', '', '', '', fmtD(c.D), r(c.plan), r(c.act), r(c.act) - r(c.plan), c.n.late + ' متأخر من ' + c.l.length]])
+    .concat(prExtRows(c).length ? [[], ['المدة الإضافية المستحقة (زيادة الكميات)'], PR_EXT_HEADS].concat(prExtRows(c)) : []));
 }
 
 // ---------- متابعة الأعمال (من التوثيق أثناء الأعمال) ----------
@@ -184,20 +197,26 @@ function prDrvPeriod(k, d) {
   var y = +d.slice(0, 4), m = +d.slice(5, 7) - 1, day = +d.slice(8, 10), last = new Date(y, m, 0).getDate();
   return { from: addDays(ymd(new Date(y, m - 1, Math.min(day, last))), 1), to: d };
 }
+/** التقارير اللي ينفع تترفع، واللي متعلّم عليها. */
+var PR_DRV = ['works', 'sched', 'force'];
+function prDrvPicked() { return PR_DRV.filter(function (k) { return PR.dsel && PR.dsel[k]; }); }
+function prDrvAll() { var on = prDrvPicked().length < PR_DRV.length; PR_DRV.forEach(function (k) { PR.dsel[k] = on; }); prRR(); }
 function prDDay(d) { if (!d || d > today()) d = today(); PR.dd = d; PR.dres = null; prRR(); }
 function prDrive() {
-  if (!PR.dk) PR.dk = 'w'; if (!PR.dd) PR.dd = today();
+  if (!PR.dk) PR.dk = 'w'; if (!PR.dd) PR.dd = today(); if (!PR.dsel) PR.dsel = { works: true, sched: true, force: true };
   var p = prProject(), per = prDrvPeriod(PR.dk, PR.dd), sch = typeof vAll === 'function' && vDb();
   var h = '<div class="card no-print"><h2 style="margin-top:0">⬆ رفع التقارير على الدرايف</h2><div class="row">' + [['w', 'أسبوعي'], ['m', 'شهري']].map(function (t) {
     return '<button class="btn small ' + (PR.dk === t[0] ? '' : 'ghost') + '" onclick="PR.dk=\'' + t[0] + '\';PR.dres=null;prRR()">' + t[1] + '</button>'; }).join('') + '</div>' +
     '<label>' + (PR.dk === 'm' ? 'آخر يوم في الشهر اللي عايزه' : 'آخر يوم في الأسبوع اللي عايزه') + '</label>' + prDayHtml(PR.dd, 'prDDay') +
     '<div class="alert" style="margin-top:10px"><span>الفترة</span>: <b>' + fmtDate(per.from) + ' ← ' + fmtDate(per.to) + '</b></div>' +
-    '<div class="muted">هيترفع 3 ملفات PDF:</div><ul class="muted" style="margin:4px 0 0">' +
-    '<li>متابعة الأعمال بالصور' + (p.during ? '' : ' <b>(التوثيق أثناء الأعمال لسه ما بدأش، فمش هيطلع)</b>') + '</li>' +
-    '<li><span>البرنامج الزمني A3 لحد</span> ' + fmtDate(per.to) + ' (<span>' + prSchedMode(PR.qm || (sch ? vQMode() : 'c')) + '</span>)</li>' +
-    '<li>قوة العمل لكل يوم في الفترة</li></ul>' +
+    '<div class="row"><div class="muted grow">اختار التقارير اللي عايز ترفعها (ملفات PDF):</div><button class="btn ghost small" onclick="prDrvAll()">' + (prDrvPicked().length === PR_DRV.length ? 'شيل الكل' : 'اختار الكل') + '</button></div>' +
+    [['works', 'متابعة الأعمال بالصور' + (p.during ? '' : ' <b>(التوثيق أثناء الأعمال لسه ما بدأش، فمش هيطلع)</b>')],
+      ['sched', '<span>البرنامج الزمني A3 لحد</span> ' + fmtDate(per.to) + ' (<span>' + prSchedMode(PR.qm || (sch ? vQMode() : 'c')) + '</span>)'],
+      ['force', 'قوة العمل لكل يوم في الفترة']].map(function (t) {
+      return '<label class="row" style="margin-top:6px"><input type="checkbox" style="width:auto"' + (PR.dsel[t[0]] ? ' checked' : '') + ' onchange="PR.dsel[\'' + t[0] + '\']=this.checked;prRR()"> <span class="muted">' + t[1] + '</span></label>';
+    }).join('') +
     '<div class="muted" style="margin-top:6px"><span>مكانهم في فولدر المشروع:</span> <span class="nt">التقارير / ' + (PR.dk === 'm' ? 'شهري' : 'أسبوعي') + ' / ' + per.from + ' إلى ' + per.to + '</span>. <span>لو رفعت نفس الفترة تاني، الملفات القديمة بتتبدّل.</span></div>' +
-    (typeof vBqWarn === 'function' ? vBqWarn() : '') + '<button class="btn block" style="margin-top:10px" onclick="prDriveGo()"' + (typeof V !== 'undefined' && V.bqErr ? ' disabled' : '') + '>⬆ رفع على الدرايف</button></div>' + prRemHtml();
+    (typeof vBqWarn === 'function' ? vBqWarn() : '') + '<button class="btn block" style="margin-top:10px" onclick="prDriveGo()"' + (typeof V !== 'undefined' && V.bqErr ? ' disabled' : '') + '>⬆ ' + (prDrvPicked().length === PR_DRV.length ? 'رفع الكل على الدرايف' : 'رفع المختار على الدرايف (' + prDrvPicked().length + ')') + '</button></div>' + prRemHtml();
   var r = PR.dres;
   if (r) h += '<div class="card">' + (r.ok.length ? '<div class="alert ok">✔ <span>اترفعوا</span>: ' + r.ok.map(esc).join('، ') + '</div>' : '') +
     r.bad.map(function (e) { return '<div class="alert err">✕ ' + esc(e) + '</div>'; }).join('') +
@@ -290,26 +309,32 @@ function prForceRange(per) {
   });
 }
 function prR1(v) { return Math.round(v * 10) / 10; }
+/** أقصى حجم لملف واحد بيترفع: رفع الدرايف المباشر لحد 5 ميجا، والسيرفر بيستلم الملف نص base64 (أكبر بالتلت). */
+var PR_DRV_MAX = 4 * 1024 * 1024;
 function prDriveGo() {
   if (typeof V !== 'undefined' && V.bqErr) return toast('الكميات الفعلية والمنفذة ما اتحمّلتش، فالتقارير هتطلع بأرقام غلط. دوس «جرّب تاني» الأول.', 5000);
   var pr = PR, p = prProject(), per = prDrvPeriod(PR.dk, PR.dd), files = [], res = { ok: [], bad: [], skip: [], url: '' }, tag = per.from + ' إلى ' + per.to;
   var nm = function (t) { return safeFile(t + ' ' + (p.name || '') + ' ' + tag).trim() + '.pdf'; };
   var add = function (name) { return function (b) { if (b) files.push({ name: name, blob: b }); }; };
   var oops = function (what) { return function (e) { if (/^AUTH:/.test(e.message)) throw e; res.bad.push(what + ': ' + e.message); }; };
+  var want = PR.dsel || { works: true, sched: true, force: true };
+  if (!want.works && !want.sched && !want.force) return toast('اختار تقرير واحد على الأقل', 2500);
   busy('بجهّز التقارير…');
   // 1) متابعة الأعمال
-  var step = !p.during ? (res.skip.push('متابعة الأعمال ما طلعتش: التوثيق أثناء الأعمال لسه ما بدأش في المشروع ده.'), Promise.resolve())
+  var step = !want.works ? Promise.resolve() : !p.during ? (res.skip.push('متابعة الأعمال ما طلعتش: التوثيق أثناء الأعمال لسه ما بدأش في المشروع ده.'), Promise.resolve())
     : (PR.proj ? Promise.resolve(PR.proj) : api('getProject', PR.pid).then(function (x) { PR.proj = x; return x; })).then(function (x) {
       S.project = x; var box = $('prDrvBox');
       box.innerHTML = worksHtml({ type: PR.dk === 'm' ? 'month' : 'week', from: per.from, to: per.to });
       return prImgWait(box).then(function (miss) {
         if (miss) res.skip.push('متابعة الأعمال: ' + miss + ' صورة ما اتحمّلتش وطلعت فاضية.');
         var html = box.innerHTML; box.innerHTML = '';
-        return pdfSave(html, 'متابعة الأعمال', false, true);
-      }).then(add(nm('متابعة الأعمال')));
+        return pdfSave(html, 'متابعة الأعمال', false, true, PR_DRV_MAX);
+      }).then(function (parts) { // الصور كتير: الملف بيتقسم أجزاء علشان الرفع ما يفشلش
+        parts.forEach(function (b, i) { add(nm('متابعة الأعمال' + (parts.length > 1 ? ' - جزء ' + (i + 1) + ' من ' + parts.length : '')))(b); });
+      });
     }).catch(oops('متابعة الأعمال'));
   // 2) البرنامج الزمني لحد آخر يوم في الفترة
-  step = step.then(function () {
+  if (want.sched) step = step.then(function () {
     if (!(typeof vAll === 'function' && vDb())) { res.skip.push('البرنامج الزمني ما طلعش: لسه بيتحمّل، جرّب تاني بعد ثواني.'); return; }
     var was = PR.sd; PR.sd = per.to;
     var c = prSchedCalc(); if (!c.l.length) { PR.sd = was; res.skip.push('البرنامج الزمني ما طلعش: مفيش أنشطة للمشروع ده.'); return; }
@@ -317,7 +342,7 @@ function prDriveGo() {
     return pr2.then(add(nm('البرنامج الزمني')));
   }).catch(oops('البرنامج الزمني'));
   // 3) قوة العمل
-  step = step.then(function () { return prForceRange(per); }).then(function (html) { return pdfSave(html, 'قوة العمل', false, true); }).then(add(nm('قوة العمل'))).catch(oops('قوة العمل'));
+  if (want.force) step = step.then(function () { return prForceRange(per); }).then(function (html) { return pdfSave(html, 'قوة العمل', false, true); }).then(add(nm('قوة العمل'))).catch(oops('قوة العمل'));
   step.then(function () {
     if (!files.length) return;
     busy('برفع ' + files.length + ' ملف على الدرايف…');

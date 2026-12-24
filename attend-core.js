@@ -6,7 +6,11 @@
 var ATT_DEFAULTS = { start: '08:00', end: '17:00', grace: 15, weekend: '5', maxAcc: 100, annualDays: 21, casualMax: 6 };
 var LEAVE_TYPES = { annual: 'اعتيادية', casual: 'عارضة', sick: 'مرضية', unpaid: 'بدون أجر', other: 'أخرى', excuse: 'عذر تأخير', mission: 'مأمورية' };
 /** اسم اليوم في التقارير: «مأمورية» لوحدها، والباقي «إجازة …». */
-function attLeaveName(k) { return k === 'mission' ? 'مأمورية' : 'إجازة ' + (LEAVE_TYPES[k] || k); }
+function attLeaveName(k, half) { return (half ? 'نص يوم ' : '') + (k === 'mission' ? 'مأمورية' : 'إجازة ' + (LEAVE_TYPES[k] || k)); }
+/** نص اليوم: am = النص الأول (بييجي متأخر)، pm = النص التاني (بيمشي بدري). */
+var LEAVE_HALF = { am: 'النص الأول من اليوم', pm: 'النص التاني من اليوم' };
+/** الإجازة بتتحسب على إيه لما تتاخد: الرصيد، أو الراتب، أو من غير خصم. */
+function attLeaveOff(k) { return k === 'annual' || k === 'casual' ? 'balance' : k === 'unpaid' ? 'salary' : 'free'; }
 /** إعلان إداري (1): فترة السماح 4 مرات في الشهر، وبعدها أي تأخير مخالفة بجزاء متدرج، والغياب من غير إذن بيومين. بيتطبق من التاريخ ده. */
 var ATT_RULES_FROM = '2026-12-01', ATT_GRACE_MAX = 4;
 /** يوم الغياب من غير إذن: يتخصم من الراتب ATT_ABS_SALARY يوم، ومن رصيد الإجازات ATT_ABS_BALANCE يوم (لو الرصيد خلص بيتخصم من الراتب). */
@@ -14,7 +18,7 @@ var ATT_ABS_SALARY = 1, ATT_ABS_BALANCE = 1;
 /** نصيب الرصيد من الغياب من غير إذن بيتسجّل من الشيت الشهري كإجازة اعتيادية ملاحظتها بتبدأ بالكلام ده: بتنقص الرصيد بس، واليوم بيفضل غياب. */
 var ATT_ABS_NOTE = 'خصم غياب من غير إذن';
 function attIsAbsPen(l) { return !!l && l.type === 'annual' && String(l.note || '').indexOf(ATT_ABS_NOTE) === 0; }
-function attDaysAr(n) { return n === 1 ? 'يوم' : n === 2 ? 'يومين' : n + ' أيام'; }
+function attDaysAr(n) { return n === 0.5 ? 'نص يوم' : n === 1 ? 'يوم' : n === 1.5 ? 'يوم ونص' : n === 2 ? 'يومين' : n + ' أيام'; }
 var LATE_STEPS = ['', 'تنبيه شفهي', 'تنبيه رسمي من الإدارة', 'إنذار كتابي', 'خصم يوم من الراتب'];
 var LEAVE_STATUS = { pending: 'مستنية الموافقة', approved: 'اتوافق عليها', rejected: 'اترفضت', cancelled: 'اتلغت' };
 var SECTOR_DEPTS = ['restoration', 'siteeng', 'techoffice']; // أقسام قطاع المشروعات (الإدارة الهندسية مستقلة)
@@ -152,10 +156,27 @@ function attLeaveMap(leaves, settings) {
   (leaves || []).forEach(function (l) {
     if (l.status !== 'approved') return;
     var ls = attStFor(settings, l.email), sal = attSalaryDates(l, ls); // الرصيد ما كفاش: آخر الأيام من الراتب
-    var pen = attIsAbsPen(l); // خصم الغياب من الرصيد: اليوم مش إجازة
-    attWorkDays(l.from, l.to, ls).forEach(function (d) { (m[l.email] = m[l.email] || {})[d] = pen ? 'abspen' : sal.indexOf(d) >= 0 ? 'unpaid' : l.type; });
+    var pen = attIsAbsPen(l), half = LEAVE_HALF[l.half] ? l.half : '';
+    attWorkDays(l.from, l.to, ls).forEach(function (d) {
+      var e = m[l.email] = m[l.email] || {}, un = sal.indexOf(d) >= 0, t = un ? 'unpaid' : l.type, hs = attLeaveSide(e, '$half');
+      if (pen) { attLeaveSide(e, '$pen')[d] = un ? 0 : half ? 0.5 : 1; return; } // خصم الغياب من الرصيد: اليوم مش إجازة، واللي اتخصم منه يوم أو نص
+      if (half && hs[d] && hs[d] !== half) { attLeaveSide(e, '$two')[d] = t; delete hs[d]; return; } // نصين إجازة في نفس اليوم = يوم إجازة كامل
+      e[d] = t;
+      if (half) hs[d] = half;
+    });
   });
   return m;
+}
+/**
+ * بيانات جنب خريطة الموظف (مش بتظهر لو لفّيت على الأيام): $half = {date: 'am'|'pm'} نص يوم، $two = {date: نوع النص التاني} لو النصين إجازة،
+ * $pen = {date: اللي اتخصم من الرصيد عن غياب من غير إذن (1 أو 0.5 أو 0)}.
+ */
+function attLeaveSide(e, k) { if (!e[k]) Object.defineProperty(e, k, { value: {}, enumerable: false }); return e[k]; }
+/** نص يوم إجازة على ملخص اليوم: المستهدف نص اليوم، والتأخير (أو الانصراف البدري) بيتحسب من نص اليوم. */
+function attHalfDay(s, half, st) {
+  var hm = Math.round(s.dayMins / 2); s.half = half; s.dayMins -= hm;
+  if (half === 'am' && s.present) { s.lateRaw = Math.max(0, s.lateRaw - hm); s.late = s.lateRaw > attSettings(st).grace ? s.lateRaw : 0; }
+  if (half === 'pm') s.early = Math.max(0, s.early - hm);
 }
 /** رصيد الموظف في سنة: الاعتيادي والعارضة بيتخصموا من نفس الرصيد. */
 function attLeaveBalance(emp, leaves, settings, year) {
@@ -226,12 +247,18 @@ function attCheckLeave(o) {
   if (l.to < l.from) throw new Error('تاريخ النهاية قبل البداية');
   if (attWorkDays(l.from, l.to, st).length > 90 || l.from < attDateAdd(l.to, -120)) throw new Error('الفترة طويلة جدًا — قسّمها على كذا طلب');
   if (!o.byAdmin && l.from < attDateAdd(o.now.date, -30)) throw new Error('ما ينفعش تطلب إجازة لتاريخ فات عليه أكتر من 30 يوم — كلّم الإدارة.');
-  var days = attWorkDays(l.from, l.to, st).length;
+  var days = attWorkDays(l.from, l.to, st).length, half = LEAVE_HALF[l.half] ? l.half : '';
   if (!days) throw new Error('الفترة دي كلها إجازات أسبوعية أو رسمية.');
+  if (half) {
+    if (l.type === 'excuse' || l.type === 'mission') throw new Error('نص اليوم للإجازات بس، مش لعذر التأخير أو المأمورية.');
+    if (l.from !== l.to) throw new Error('إجازة نص اليوم بتبقى ليوم واحد بس.');
+    days = 0.5;
+  }
   var rule = o.byAdmin ? '' : attLeaveRule(l, o.now.date, st, o.hasReport);
   if (rule) throw new Error(rule);
   var clash = (o.leaves || []).filter(function (x) {
-    return x.email === emp.email && (x.status === 'pending' || x.status === 'approved') && x.from <= l.to && x.to >= l.from;
+    return x.email === emp.email && (x.status === 'pending' || x.status === 'approved') && x.from <= l.to && x.to >= l.from &&
+      !(half && LEAVE_HALF[x.half] && x.half !== half); // نص الصبح ونص آخر اليوم في نفس اليوم: مش تعارض
   })[0];
   if (clash) throw new Error('فيه طلب إجازة تاني في نفس الفترة (' + LEAVE_TYPES[clash.type] + ' من ' + clash.from + ' لـ ' + clash.to + ').');
   var salaryDays = 0;
@@ -240,11 +267,12 @@ function attCheckLeave(o) {
     if (l.type === 'casual' && b.casualUsed + days > b.casualMax) throw new Error('العارضة ليها حد أقصى ' + b.casualMax + ' أيام في السنة، واتاخد منها ' + b.casualUsed + '.');
     // الرصيد مش كفاية: الطلب ما يترفضش، والأيام الزيادة بس بتتخصم من الراتب
     salaryDays = Math.max(0, days - Math.max(0, b.remaining));
+    if (!half) salaryDays = Math.ceil(salaryDays); // الأيام الكاملة بتتخصم من الراتب أيام كاملة، ونص اليوم اللي فاضل بيفضل في الرصيد
   }
   return {
     // الرقم بيتعمل هنا دايمًا، وأي رقم جاي مع الطلب بيتساب
     id: 'L' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 8).toUpperCase(),
-    email: emp.email, name: emp.name, type: l.type, from: l.from, to: l.to, days: days, salaryDays: salaryDays,
+    email: emp.email, name: emp.name, type: l.type, from: l.from, to: l.to, days: days, salaryDays: salaryDays, half: half,
     note: String(l.note || '').slice(0, 300), status: o.byAdmin ? 'approved' : 'pending',
     requested: o.now.date + ' ' + o.now.time, by: o.byAdmin ? o.byEmail : '', decided: o.byAdmin ? o.now.date + ' ' + o.now.time : '', reply: String(l.reply || '').slice(0, 300)
   };
@@ -385,17 +413,19 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
     var recs = byEmp[e.email] || [], byDay = {};
     recs.forEach(function (r) { (byDay[r.date] = byDay[r.date] || []).push(r); });
     var o = { email: e.email, name: e.name, active: e.active !== false, since: e.since || '', hours: e.hours || '', shift: e.shift || '', shiftFrom: e.shiftFrom || '', shiftPrev: e.shiftPrev || '', workDays: 0, present: 0, absent: 0, lateDays: 0, lateMins: 0, earlyMins: 0, mins: 0, missingOut: 0, extraDays: 0, leaveDays: 0, leaves: {}, days: [] };
-    var myLeave = lm[e.email] || {}, lad = {}, est = attStFor(st, e.email);
+    var myLeave = lm[e.email] || {}, myHalf = myLeave.$half || {}, myPen = myLeave.$pen || {}, myTwo = myLeave.$two || {}, lad = {}, est = attStFor(st, e.email);
     pre.concat(days).forEach(function (d) {
       var hol = attHoliday(est, d), weekend = wk.indexOf(attDow(d)) >= 0 || !!hol, before = e.since && d < e.since;
       var vd = attVoided(st, e.email, d), w = !!warm[d];
       var dn = attDayDone(e, d, today), s = attDaySummary(vd ? [] : byDay[d] || [], st, d, dn, attEmpOn(e, d));
       s.weekend = weekend; s.holiday = hol; s.dow = ATT_DOW[attDow(d)];
       if (vd) { s.voided = vd.reason || 'اتلغى'; s.voidBy = vd.by; s.voidRecs = (byDay[d] || []).length; if (!w) o.voided = (o.voided || 0) + 1; } // البصمات محفوظة، واليوم بيتحسب غياب
-      if (myLeave[d] === 'abspen') s.absPen = true; // نصيب الرصيد من الغياب اتسجّل خلاص
-      else if (myLeave[d] === 'excuse') { s.excuse = true; s.late = 0; } // عذر متوافق عليه: مش يوم تأخير ولا دقايق تأخير (lateRaw فاضل للعرض)
+      if (myPen[d] != null) s.absPen = myPen[d]; // نصيب الرصيد من الغياب اتسجّل خلاص (اللي نقص من الرصيد فعلًا)
+      var lv = function (k, n) { if (!w) { o.leaveDays += n; o.leaves[k] = (o.leaves[k] || 0) + n; } };
+      if (myLeave[d] === 'excuse') { s.excuse = true; s.late = 0; } // عذر متوافق عليه: مش يوم تأخير ولا دقايق تأخير (lateRaw فاضل للعرض)
       else if (myLeave[d] === 'mission') { s.leave = 'mission'; s.excuse = true; s.late = 0; if (!w) o.leaves.mission = (o.leaves.mission || 0) + 1; } // مأمورية: مش غياب، ولو حضر بعدها التأخير ما يتحسبش
-      else if (myLeave[d]) { s.leave = myLeave[d]; if (!w) { o.leaveDays++; o.leaves[myLeave[d]] = (o.leaves[myLeave[d]] || 0) + 1; } }
+      else if (myLeave[d] && myHalf[d]) { s.leave = myLeave[d]; attHalfDay(s, myHalf[d], st); lv(s.leave, 0.5); }
+      else if (myLeave[d]) { s.leave = myLeave[d]; if (myTwo[d]) { s.leave2 = myTwo[d]; lv(s.leave, 0.5); lv(s.leave2, 0.5); } else lv(s.leave, 1); }
       attLateMark(s, lad, st, weekend);
       if (w) return; // قبل الفترة: للعدّاد بس
       if (!weekend && !before) o.workDays++;
@@ -404,7 +434,7 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
         if (s.grace) o.graceUsed = s.grace; if (s.viol) { o.viol = s.viol; if (s.step >= 4) o.lateDeduct = (o.lateDeduct || 0) + 1; }
         if (s.late) { o.lateDays++; o.lateMins += s.late; }
         o.earlyMins += s.early; o.mins += s.mins; if (s.missingOut) o.missingOut++; if (s.faceReview) o.faceReview = (o.faceReview || 0) + s.faceReview;
-      } else if (!weekend && !before && dn && !s.leave) { o.absent++; s.absent = true; }
+      } else if (!weekend && !before && dn && (!s.leave || s.half)) { o.absent += s.half ? 0.5 : 1; s.absent = true; } // نص يوم إجازة وما حضرش النص التاني: نص يوم غياب
       if (!before) o.days.push(s);
     });
     return o;
@@ -422,6 +452,16 @@ function attSheet(emp, month, today, settings, o) {
   var st = attStFor(settings, emp.email), wk = attWeekend(st), day = attDayMins(emp, st), by = {}, plan = Array.isArray(o.sat) ? o.sat : null, sats = o.eng && !plan ? 2 : 0, left = Math.max(0, +o.balance || 0), all = attMonthDays(month);
   var r = { day: day, rows: [], target: 0, actual: 0, over: 0, short: 0, official: 0, balance: 0, salary: 0, free: 0, extra: 0, full: 0, upto: '' };
   emp.days.forEach(function (d) { by[d.date] = d; });
+  /**
+   * غياب من غير إذن (part = 1 يوم، 0.5 نص يوم): من الراتب ومن الرصيد كمان (مهما كان اختيار «من الرصيد»). لو الرصيد خلص، نصيبه من الراتب.
+   * balPen = اللي لسه ما اتسجّلش في الرصيد (زرار «سجّل الخصم» بيسجّله)، وd.absPen = اللي اتسجّل واتخصم خلاص.
+   */
+  function noLeave(x, d, part) {
+    var wb = ATT_ABS_BALANCE * part, reg = d.absPen != null, fb = Math.min(wb, reg ? d.absPen : left), fs = ATT_ABS_SALARY * part + wb - fb;
+    if (!reg) { left -= fb; x.balPen = fb; }
+    r.balance += fb; r.salary += fs; x.off = 'salary'; x.cost = fs + fb;
+    x.note.push((part < 1 ? 'وغاب النص التاني من غير إذن: ' : 'غياب من غير إذن: ') + attDaysAr(fs) + ' من الراتب' + (fb ? ' و' + attDaysAr(fb) + ' من الرصيد' + (reg ? ' (اتسجّل)' : '') : ' (الرصيد خلص)'));
+  }
   all.forEach(function (date) {
     var d = by[date], hol = attHoliday(st, date), dow = attDow(date), weekend = wk.indexOf(dow) >= 0, off = weekend || !!hol, before = !!emp.since && date < emp.since;
     var x = { date: date, dow: ATT_DOW[dow], in: '', out: '', mins: 0, target: 0, present: false, pairs: 0, weekend: weekend, holiday: hol, note: [], off: '', absent: false };
@@ -434,21 +474,24 @@ function attSheet(emp, month, today, settings, o) {
         if (off) { r.extra++; x.note.push('اشتغل: يوم زيادة'); }
         else if (plan && plan.indexOf(date) >= 0) { r.extra++; x.note.push('اشتغل يوم إجازته (خطة السبت): يوم زيادة'); }
         else if (d.leave === 'mission') { x.target = Math.min(d.mins, d.dayMins || attDayMins(attEmpOn(emp, date), st)); r.target += x.target; r.actual += d.mins; x.note.push('مأمورية وحضر بعدها'); } // ساعات المأمورية ما تتحسبش عجز
-        else { x.target = d.dayMins || attDayMins(attEmpOn(emp, date), st); r.target += x.target; r.actual += d.mins; if (d.viol) { x.note.push('تأخير ' + d.lateRaw + ' دقيقة — مخالفة ' + d.viol + ': ' + LATE_STEPS[d.step]); if (d.step >= 4) { r.salary++; r.penalty = (r.penalty || 0) + 1; } } else if (d.late) x.note.push('تأخير ' + d.late + ' دقيقة'); else if (d.grace) x.note.push('فترة سماح (' + d.grace + ' من ' + ATT_GRACE_MAX + ')'); if (d.excuse && d.lateRaw) x.note.push('عذر تأخير متوافق عليه'); if (d.leave) x.note.push('متسجّل إجازة ' + LEAVE_TYPES[d.leave] + ' وحضر'); }
+        else { x.target = d.dayMins || attDayMins(attEmpOn(emp, date), st); r.target += x.target; r.actual += d.mins; if (d.viol) { x.note.push('تأخير ' + d.lateRaw + ' دقيقة — مخالفة ' + d.viol + ': ' + LATE_STEPS[d.step]); if (d.step >= 4) { r.salary++; r.penalty = (r.penalty || 0) + 1; } } else if (d.late) x.note.push('تأخير ' + d.late + ' دقيقة'); else if (d.grace) x.note.push('فترة سماح (' + d.grace + ' من ' + ATT_GRACE_MAX + ')'); if (d.excuse && d.lateRaw) x.note.push('عذر تأخير متوافق عليه'); if (d.half) { x.off = attLeaveOff(d.leave); r[x.off] += 0.5; x.note.push(attLeaveName(d.leave, 1) + ' (' + LEAVE_HALF[d.half] + ')'); } else if (d.leave) x.note.push('متسجّل إجازة ' + LEAVE_TYPES[d.leave] + ' وحضر'); }
         if (d.missingOut) x.note.push('ما سجّلش انصراف');
       } else if (!off) {
-        if (d.leave) { x.off = d.leave === 'annual' || d.leave === 'casual' ? 'balance' : d.leave === 'unpaid' ? 'salary' : 'free'; x.note.push(attLeaveName(d.leave)); }
+        if (d.leave && d.half) { x.half = d.half; // نص يوم إجازة وما حضرش النص التاني: نص من الإجازة، ونص غياب (نص خصم الغياب)
+          var ho = attLeaveOff(d.leave); r[ho] += 0.5; x.absent = true; x.cost = 1; x.note.push(attLeaveName(d.leave, 1) + ' (' + LEAVE_HALF[d.half] + ')');
+          if (d.voided) { r.salary += 0.5; x.off = 'salary'; x.note.push('الحضور اتلغى بقرار مجلس الإدارة: خصم نص يوم' + (d.voided !== 'اتلغى' ? ' (' + d.voided + ')' : '')); } // نص اليوم اللي مش إجازة بس، زي اليوم الكامل الملغي
+          else if (date >= ATT_RULES_FROM) noLeave(x, d, 0.5);
+          else if (o.toBalance && left >= 0.5) { left -= 0.5; r.balance += 0.5; x.off = 'balance'; x.note.push('وغاب النص التاني: من الرصيد'); }
+          else { r.salary += 0.5; x.off = 'salary'; x.note.push('وغاب النص التاني: من الراتب'); }
+        }
+        else if (d.leave2) { x.off = attLeaveOff(d.leave); r[x.off] += 0.5; r[attLeaveOff(d.leave2)] += 0.5; x.cost = 1; x.note.push(d.leave2 === d.leave ? attLeaveName(d.leave) : attLeaveName(d.leave, 1) + ' و' + attLeaveName(d.leave2, 1)); } // النصين إجازة
+        else if (d.leave) { x.off = attLeaveOff(d.leave); x.note.push(attLeaveName(d.leave)); }
         else if (d.voided) { x.absent = true; x.off = 'salary'; x.note.push('الحضور اتلغى بقرار مجلس الإدارة: خصم يوم' + (d.voided !== 'اتلغى' ? ' (' + d.voided + ')' : '')); } // يوم واحد بس، مش يومين الغياب
         else {
           x.absent = true;
           if (plan && plan.indexOf(date) >= 0) { x.off = 'free'; x.note.push('إجازة حسب خطة السبت (الإدارة الهندسية)'); }
           else if (sats && dow === 6) { sats--; x.off = 'free'; x.note.push('سبت إجازة (الإدارة الهندسية)'); }
-          else if (date >= ATT_RULES_FROM) { // غياب من غير إذن: من الراتب ومن الرصيد كمان (مهما كان اختيار «من الرصيد»). لو الرصيد خلص، نصيبه من الراتب
-            var fb = d.absPen ? ATT_ABS_BALANCE : Math.min(ATT_ABS_BALANCE, left), fs = ATT_ABS_SALARY + ATT_ABS_BALANCE - fb;
-            if (!d.absPen) { left -= fb; x.balPen = fb; } // لسه ما اتسجّلش في الرصيد: زرار «سجّل الخصم» بيسجّله
-            r.balance += fb; r.salary += fs; x.off = 'salary'; x.cost = fs + fb;
-            x.note.push('غياب من غير إذن: ' + attDaysAr(fs) + ' من الراتب' + (fb ? ' و' + attDaysAr(fb) + ' من الرصيد' + (d.absPen ? ' (اتسجّل)' : '') : ' (الرصيد خلص)'));
-          }
+          else if (date >= ATT_RULES_FROM) noLeave(x, d, 1);
           else if (o.toBalance && left > 0) { left--; x.off = 'balance'; x.note.push('غياب: من الرصيد'); }
           else { x.off = 'salary'; x.note.push('غياب: من الراتب'); }
         }
@@ -589,7 +632,7 @@ function attHandle(store, email, action, p, now, extra) {
     return { dept: a.dept || [], pm: a.pm || [], hr: a.hr || [], super: a.super || [] };
   }
   function has(csv, list) { var xs = String(csv || '').split(','); return list.some(function (x) { return x && xs.indexOf(x) >= 0; }); }
-  function leaveText(l) { return l.name + ' طلب ' + LEAVE_TYPES[l.type] + ' ' + l.days + ' يوم (من ' + l.from + ' لـ ' + l.to + ').'; }
+  function leaveText(l) { return l.name + ' طلب ' + LEAVE_TYPES[l.type] + (LEAVE_HALF[l.half] ? ' نص يوم (' + LEAVE_HALF[l.half] + ') يوم ' + l.from + '.' : ' ' + l.days + ' يوم (من ' + l.from + ' لـ ' + l.to + ').'); }
   function attHrList(ap) {
     var notMe = function (x) { return x.email !== email; }, hr = ap.hr.filter(notMe);
     return hr.length ? hr : ap.super.filter(notMe);
@@ -1126,7 +1169,8 @@ function attDayBoard(records, employees, settings, date, leaves) {
       s.email = e.email; s.name = e.name;
       if (vd) { s.voided = vd.reason || 'اتلغى'; s.voidBy = vd.by; }
       var last = (byEmp[e.email] || []).slice(-1)[0];
-      s.leave = (lm[e.email] || {})[date] || ''; if (s.leave === 'abspen') s.leave = '';
+      var lme = lm[e.email] || {}; s.leave = lme[date] || '';
+      if (s.leave === 'excuse' || s.leave === 'mission') s.late = 0; else if (s.leave && lme.$half && lme.$half[date]) attHalfDay(s, lme.$half[date], st);
       if (!hol && attHoliday(attStFor(st, e.email), date)) s.leave = 'holiday'; // إجازة رسمية لإدارته بس
       s.status = s.open ? 'in' : s.present ? 'out' : s.leave ? 'leave' : 'absent';
       s.site = last ? last.siteName : '';

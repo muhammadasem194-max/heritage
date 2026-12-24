@@ -104,17 +104,17 @@ function shDraw() {
   el.innerHTML = h;
 }
 /**
- * أيام الغياب اللي الشيت خصمها من الرصيد ولسه ما اتسجّلتش: [{email, from, to, pen}]، والأيام اللي ورا بعض في سطر.
+ * أيام الغياب اللي الشيت خصمها من الرصيد ولسه ما اتسجّلتش: [{email, from, to, pen, half}]، والأيام اللي ورا بعض في سطر.
  * pen: نصيب الرصيد من الغياب من غير إذن (بيتسجّل دايمًا، واليوم بيفضل غياب بخصم من الراتب). غير كده: الغياب العادي لما «من الرصيد» شغال.
  */
 function shOwed(l) {
   var out = [];
   l.forEach(function (e) {
     shCalc(e).rows.forEach(function (r) {
-      var pen = !!r.balPen;
-      if (!pen && !(SH.toBal && r.off === 'balance' && r.absent)) return;
+      var pen = r.balPen > 0, half = pen && r.balPen < 1 ? (r.half === 'am' ? 'pm' : 'am') : ''; // نص يوم من الرصيد: بيتسجّل على النص اللي مش إجازة
+      if (!pen && !(SH.toBal && r.off === 'balance' && r.absent && !r.half)) return; // يوم فيه نص إجازة متسجّلة: ما يتسجّلش عليه يوم كامل
       var p = out[out.length - 1];
-      if (p && p.email === e.email && p.pen === pen && attDateAdd(p.to, 1) === r.date) p.to = r.date; else out.push({ email: e.email, from: r.date, to: r.date, pen: pen });
+      if (p && p.email === e.email && p.pen === pen && !p.half && !half && attDateAdd(p.to, 1) === r.date) p.to = r.date; else out.push({ email: e.email, from: r.date, to: r.date, pen: pen, half: half });
     });
   });
   return out;
@@ -125,7 +125,7 @@ function shCommit() {
   (function next() {
     if (n >= l.length) { done(); SH.data = null; LV.data = null; A.rep = null; if (bad.length) alert('ما اتسجّلوش:\n' + bad.join('\n')); else toast('✔ اتسجّل الخصم في الأرصدة', 3500); if (S.view === 'hrsheet') attRR(); return; }
     var x = l[n]; busy('بسجّل الخصم ' + (n + 1) + ' من ' + l.length + '…');
-    ATT.call('leaveAdd', { email: x.email, leave: { type: 'annual', from: x.from, to: x.to, note: x.pen ? ATT_ABS_NOTE + ' (من الشيت الشهري)' : 'خصم غياب من الشيت الشهري' } }).catch(function (e) { bad.push(x.email + ' ' + x.from + ': ' + e.message); }).then(function () { n++; next(); });
+    ATT.call('leaveAdd', { email: x.email, leave: { type: 'annual', from: x.from, to: x.to, half: x.half, note: x.pen ? ATT_ABS_NOTE + ' (من الشيت الشهري)' : 'خصم غياب من الشيت الشهري' } }).catch(function (e) { bad.push(x.email + ' ' + x.from + ': ' + e.message); }).then(function () { n++; next(); });
   })();
 }
 

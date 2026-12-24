@@ -164,11 +164,14 @@ function laborWorkersLoad() {
 function laborPrefill() {
   var k = LB.pid + '|' + LB.day;
   if (!LB.workers || !LB.data || LB.data.saved || LB.list.length || LB.preFor === k) return false;
+  // نفس شرط «open» في laborDay: يوم يتسجّل فيه (آخر 7 أيام) ومن حد يقدر يحفظ
+  if (!(LB.data.can_save === undefined ? laborRuns(LB.pid) : LB.data.can_save) || LB.day > today() || LB.day < addDays(today(), -7)) return false;
   LB.preFor = k;
-  var l = LB.workers.filter(function (w) { return w.p && w.p === LB.pid; });
-  l.forEach(function (w) { if (laborPut(w.n, w.j, w.c)) LB.list[LB.list.length - 1].u = true; }); // مش متأكد لحد ما يتعلّم عليه ✓
-  LB.pre = l.length; LB.dirty = l.length > 0; // السحب للتحديث والخروج بيحذّروا قبل ما القايمة دي تضيع
-  return l.length > 0;
+  var dirty = LB.dirty;
+  LB.workers.forEach(function (w) { if (w.p && w.p === LB.pid && !laborHas(w) && laborPut(w.n, w.j, w.c)) LB.list[LB.list.length - 1].u = true; }); // مش متأكد لحد ما حد يعلّم عليه ✓ حاضر
+  LB.dirty = dirty; // فتح اليوم لوحده مش تعديل. التأكيد (laborOk) هو اللي بيعلّم اليوم dirty، ومهمة «سجّل العمالة» بتفضل لحد ما يحفظ
+  LB.pre = LB.list.length;
+  return LB.pre > 0;
 }
 /** العمال اللي اتأكد حضورهم (المتجهزين «مش متأكد» مش منهم). */
 function laborSure() { return LB.list.filter(function (w) { return !w.u; }); }
@@ -182,7 +185,7 @@ function laborPickHtml() {
 function laborPickDraw() {
   var b = $('lbPickAdd'), el = $('lbPick'), n = laborPicked().length; if (!b) return;
   b.classList.toggle('hide', !n); b.innerHTML = '<span>إضافة المختارين</span> (' + n + ')';
-  $('lbSave').textContent = LB.list.length || n ? 'حفظ العمالة' : 'مفيش عمالة في اليوم ده';
+  $('lbSave').textContent = laborSure().length || n ? 'حفظ العمالة' : 'مفيش عمالة في اليوم ده';
   if (!el) return;
   if (!LB.workers) { el.innerHTML = '<div class="muted" style="padding:10px">' + (LB.wErr ? 'قايمة العمال ما اتحمّلتش. اكتب الاسم بالإيد.' : 'بحمّل القايمة…') + '</div>'; return; }
   var l = workersFind(LB.workers, LB.q).filter(function (w) { return !laborHas(w); }), top = el.scrollTop;
@@ -207,6 +210,7 @@ function laborShift(i, k) {
 function laborGo(n) { if (!laborLeave()) return; var d = addDays(LB.day, n); if (d > today()) return; LB.day = d; LB.data = null; renderLabor(); }
 function laborPut(n, j, c) {
   var w = { n: String(n || '').replace(/\s+/g, ' ').trim(), j: String(j || '').trim(), c: String(c || ''), d: true, h: false, s: false }; if (!w.n) return false;
+  var un = LB.list.filter(function (x) { return x.u && laborSame(x, w); })[0]; if (un) { delete un.u; LB.dirty = true; return true; } // متجهز ولسه مش متأكد: إضافته بالإيد تأكيد
   if (laborHas(w)) { toast('الاسم ده موجود في القايمة', 2500); return false; }
   LB.list.push(w); LB.dirty = true; return true;
 }
