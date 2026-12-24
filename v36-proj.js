@@ -23,12 +23,44 @@ function vBqPct(pid, no, mode) {
 }
 /** النشاط المربوط ببند ليه كمية منفذة: نسبته = نسبة البند. غير كده الحساب القديم (الحصر المعتمد). */
 function vActDone(a) { return vC('done:' + vQMode() + a.id, function () { var p = a.boq ? vBqPct(a.project, a.boq) : null; if (p != null) return p / 100 * (+a.total || 0); return (+a.base || 0) + vSum(vAll('mov').filter(function (m) { return m.act === a.id && m.status === 'معتمد'; }), function (m) { return m.qty; }); }); }
-function vActPct(a) { var p = a.boq ? vBqPct(a.project, a.boq) : null; if (p != null) return p; return a.total ? Math.min(100, vActDone(a) / a.total * 100) : 0; }
-function vActPlan(a) { var t = today(); return t <= a.start ? 0 : t >= a.end ? 100 : vDays(a.start, t) / Math.max(1, vDays(a.start, a.end)) * 100; }
-function vActLate(a) { return a.status !== 'مكتمل' && (a.end < today() || vActPlan(a) - vActPct(a) > 15 && a.start < today()); }
+function vActPct(a, m) { var p = a.boq ? vBqPct(a.project, a.boq, m) : null; if (p != null) return p; return a.total ? Math.min(100, vActDone(a) / a.total * 100) : 0; }
+/** رقم عادي من غير HTML (للنص والـ Excel). */
+function vNum0(n) { return (Math.round((+n || 0) * 100) / 100).toLocaleString('en-US'); }
+/**
+ * المدة الإضافية المستحقة: البرنامج الزمني اتعمل على الكمية التعاقدية، فالزيادة في الكمية الفعلية ليها مدة زيادة بنفس معدل الإنتاج المخطط.
+ * أيام = الزيادة ÷ التعاقدية × المدة الأصلية. ولو الاستشاري اعتمد رقم تاني بيتكتب في a.ext (حتى لو صفر) وبيتحسب عليه.
+ * {q: التعاقدية، t: الفعلية (أو التعاقدية)، more: الزيادة، auto: الأيام المحسوبة، man: المعتمدة أو null، days: اللي بيتحسب عليه، end: النهاية المعدّلة}
+ */
+function vActExt(a) {
+  var dur = a.start && a.end ? Math.max(1, vDays(a.start, a.end)) : 0, x = a.boq ? vBq(a.project, a.boq) : null, q = a.boq ? vBqQ(a.project, a.boq) : null, t = x ? vQn(x.a) : null;
+  if (!(q > 0)) q = null; if (!q || t == null) t = q;
+  var more = q && t > q ? t - q : 0, auto = dur && more ? Math.ceil(more / q * dur) : 0, man = vQn(a.ext), days = man != null && man >= 0 ? Math.round(man) : auto;
+  return { q: q, t: t, more: more, auto: auto, man: man != null && man >= 0 ? Math.round(man) : null, days: days, end: a.end && days ? addDays(a.end, days) : a.end };
+}
+/** أساس النسبة للنشاط المربوط ببند: الفعلية في وضع «حسب الفعلي» لو متسجلة، وإلا التعاقدية (زي vBqPct). */
+function vActBase(a, e, m) { var x = a.boq ? vBq(a.project, a.boq) : null; return (m || vQMode()) === 'a' && x && vQn(x.a) ? vQn(x.a) : e.q; }
+/**
+ * المفروض يتنفذ لحد يوم D، كنسبة من أساس الحساب. الكمية التعاقدية بتتوزع على المدة الأصلية، والزيادة على المدة الإضافية بعدها.
+ * لو الزيادة ما ليهاش مدة (الاستشاري كتب صفر)، الكمية كلها على المدة الأصلية. النشاط اللي مش مربوط بكمية: خط مستقيم لحد النهاية المعدّلة.
+ */
+function vActPlan(a, D, m) {
+  D = D || today(); if (!a.start || !a.end) return 0;
+  var e = vActExt(a), lin = function (from, to) { return D <= from ? 0 : D >= to ? 1 : vDays(from, D) / Math.max(1, vDays(from, to)); };
+  if (!e.q) return lin(a.start, e.end) * 100;
+  var qty = e.more && e.days ? (D <= a.end ? e.q * lin(a.start, a.end) : e.q + e.more * lin(a.end, e.end)) : e.t * lin(a.start, e.end);
+  return qty / vActBase(a, e, m) * 100;
+}
+/** نسبة النشاط لما يخلص كله (الفعلية من أساس الحساب): 140% مثلًا لو حسب التعاقدي والفعلية أكبر. */
+function vActFull(a, m) { var e = vActExt(a); return e.q ? e.t / vActBase(a, e, m) * 100 : 100; }
+/** متأخر = المنفذ أقل من المفروض بأكتر من 15 نقطة، أو النهاية المعدّلة فاتت وما خلصش الكمية الفعلية. pc = المنفذ لو محسوب برّه (تقرير بتاريخ قديم). */
+function vActLate(a, D, m, pc) {
+  D = D || today(); if (pc == null) pc = vActPct(a, m);
+  var e = vActExt(a); if (a.status === 'مكتمل' || pc >= vActFull(a, m) - 1e-6) return false;
+  return !!(e.end && e.end < D || vActPlan(a, D, m) - pc > 15 && a.start < D);
+}
 /** إنجاز المشروع = متوسط الأنشطة موزون بمدتها. */
 function vProg(pid) {
-  return vC('prog:' + pid, function () { var l = vAll('act').filter(function (a) { return a.project === pid; }), w = vSum(l, function (a) { return Math.max(1, vDays(a.start, a.end)); }) || 1; return { n: l.length, act: vSum(l, function (a) { return Math.min(100, vActPct(a)) * Math.max(1, vDays(a.start, a.end)); }) / w, /* البند ما يعدّيش 100% في نسبة المشروع */ plan: vSum(l, function (a) { return vActPlan(a) * Math.max(1, vDays(a.start, a.end)); }) / w, late: l.filter(vActLate).length }; });
+  return vC('prog:' + pid, function () { var l = vAll('act').filter(function (a) { return a.project === pid; }), w = vSum(l, function (a) { return Math.max(1, vDays(a.start, a.end)); }) || 1; return { n: l.length, act: vSum(l, function (a) { return Math.min(100, vActPct(a)) * Math.max(1, vDays(a.start, a.end)); }) / w, /* البند ما يعدّيش 100% في نسبة المشروع */ plan: vSum(l, function (a) { return Math.min(100, vActPlan(a)) * Math.max(1, vDays(a.start, a.end)); }) / w, late: l.filter(vActLate).length }; });
 }
 function vLaborOn(pid, day) { var l = vLab(day.slice(0, 7)).filter(function (x) { return x.project === pid && x.day === day; })[0]; return l ? l.workers : []; }
 function vForce(pid) { var t = vMembers(pid), st = t.filter(function (p) { return p.k === 'emp'; }); return { staff: st, here: st.length, labor: vLaborOn(pid, today()).length }; }
@@ -56,8 +88,8 @@ V.T.pinfo = { one: 'بيانات المشروع', many: 'المشروعات', pr
 V.T.act = { one: 'نشاط', many: 'البرنامج الزمني', pre: 'ACT', ic: 'projects', home: VHOME_PR, nameL: 'النشاط', name: function (r) { return r.name; }, about: 'كل نشاط مربوط ببند من المقايسة. نسبة الإنجاز بتتحسب من الكميات المعتمدة.', page: vTPg('plan'), see: vR.site('plan'), sort: function (a, b) { return vActCmp(a, b); },
   add: vTAdd('plan'), edit: function (r) { return vR.tab(r.project, 'plan') >= 2; }, del: function (r) { return vR.tab(r.project, 'plan') >= 2; }, used: function (r) { return vAll('mov').some(function (m) { return m.act === r.id; }) ? 'النشاط ده عليه كميات متسجلة، فما ينفعش يتحذف.' : ''; }, cols: ['project', 'dept', 'start', 'end', 'pct', 'status'], filters: ['project', 'dept', 'status'], first: function () { return 'لم يبدأ'; },
   badge: function (r) { return vActLate(r) ? vB('متأخر') : ''; }, xls: vActXls, pdf: vActPdf,
-  fields: [vPF(vTW('plan')), { k: 'name', l: 'النشاط', t: 'text', req: true }, { k: 'dept', l: 'الإدارة المسؤولة', t: 'dept', req: true, opt: VDEPS }, { k: 'boq', l: 'بند المقايسة', t: 'boq', re: true, on: function (o) { var b = vBoqItem(o.project, o.boq); if (b) { o.unit = b.unit || o.unit; if (!o.total) o.total = b.qty; if (!o.name) o.name = boqShort(b.title); } } }, { k: 'area', l: 'المكان', t: 'text' }, { k: 'unit', l: 'الوحدة', t: 'text', req: true }, { k: 'total', l: 'الكمية المخططة', t: 'num', req: true, pos: true, show: vQtyOk }, { k: 'base', l: 'منفذ قبل التسجيل', t: 'num', show: vQtyOk, def: function () { return 0; } }, { k: 'start', l: 'البداية', t: 'date', req: true }, { k: 'end', l: 'النهاية', t: 'date', req: true }, { k: 'owner', l: 'المسؤول', t: 'person', list: function (r) { return vMembers(r.project).filter(function (p) { return p.k === 'emp'; }); } }, { k: 'status', l: 'الحالة', t: 'sel', badge: true, req: true, opt: ['لم يبدأ', 'قيد التنفيذ', 'متوقف', 'مكتمل'], def: function () { return 'لم يبدأ'; } },
-    { k: 'done', l: 'المنفذ', t: 'num', show: vQtyOk, calc: vActDone, unit: function (r) { return r.unit; } }, { k: 'pct', l: 'الإنجاز', t: 'pct', calc: vActPct }, { k: 'planned', l: 'المفروض النهارده', t: 'pct', calc: vActPlan }, { k: 'note', l: 'وصف العمل', t: 'area' }],
+  fields: [vPF(vTW('plan')), { k: 'name', l: 'النشاط', t: 'text', req: true }, { k: 'dept', l: 'الإدارة المسؤولة', t: 'dept', req: true, opt: VDEPS }, { k: 'boq', l: 'بند المقايسة', t: 'boq', re: true, on: function (o) { var b = vBoqItem(o.project, o.boq); if (b) { o.unit = b.unit || o.unit; if (!o.total) o.total = b.qty; if (!o.name) o.name = boqShort(b.title); } } }, { k: 'area', l: 'المكان', t: 'text' }, { k: 'unit', l: 'الوحدة', t: 'text', req: true }, { k: 'total', l: 'الكمية المخططة', t: 'num', req: true, pos: true, show: vQtyOk }, { k: 'base', l: 'منفذ قبل التسجيل', t: 'num', show: vQtyOk, def: function () { return 0; } }, { k: 'start', l: 'البداية', t: 'date', req: true }, { k: 'end', l: 'النهاية', t: 'date', req: true }, { k: 'ext', l: 'مدة إضافية معتمدة (أيام)', t: 'num', show: function (r) { return !!r.boq; }, hint: function (r) { var e = vActExt(Object.assign({}, r, { ext: '' })); return (e.more ? 'المحسوبة تلقائي: ' + e.auto + ' يوم لزيادة ' + vNum0(e.more) + ' عن التعاقدي. ' : 'مفيش زيادة في الكمية الفعلية عن التعاقدي. ') + 'سيبها فاضية علشان تتحسب تلقائي، أو اكتب اللي الاستشاري اعتمده.'; } }, { k: 'owner', l: 'المسؤول', t: 'person', list: function (r) { return vMembers(r.project).filter(function (p) { return p.k === 'emp'; }); } }, { k: 'status', l: 'الحالة', t: 'sel', badge: true, req: true, opt: ['لم يبدأ', 'قيد التنفيذ', 'متوقف', 'مكتمل'], def: function () { return 'لم يبدأ'; } },
+    { k: 'done', l: 'المنفذ', t: 'num', show: vQtyOk, calc: vActDone, unit: function (r) { return r.unit; } }, { k: 'pct', l: 'الإنجاز', t: 'pct', calc: vActPct }, { k: 'planned', l: 'المفروض النهارده', t: 'pct', calc: function (r) { return vActPlan(r); } }, { k: 'xext', l: 'المدة الإضافية', t: 'text', calc: function (r) { var e = vActExt(r); return e.days ? e.days + ' يوم ' + (e.man != null ? '(معتمدة)' : '(محسوبة تلقائي)') + (e.more ? ' لزيادة ' + vNum0(e.more) + ' ' + (r.unit || '') : '') + ' · النهاية المعدّلة ' + e.end : e.more ? 'الزيادة ' + vNum0(e.more) + ' من غير مدة إضافية (معتمدة صفر)' : ''; } }, { k: 'note', l: 'وصف العمل', t: 'area' }],
   check: function (r) { return r.end < r.start ? 'تاريخ النهاية لازم يبقى بعد البداية.' : +r.base > +r.total ? 'المنفذ أكبر من الكمية المخططة.' : ''; },
   extra: function (r) { var e = r.boq ? vEntries(r.project).filter(function (x) { return x.boq === r.boq; }) : []; return (!vQtyOk(r) ? '' : vSec('الكميات المنفذة', vTable(['الكود', 'التاريخ', 'الكمية', 'سجّلها', 'الحالة'], vRows('mov').filter(function (m) { return m.act === r.id; }).map(function (m) { return { go: 'mov/' + m.id, c: ['<span class="code">' + m.id + '</span>', vDate(m.date), vN(m.qty) + ' ' + esc(r.unit), '<span class="nt">' + esc(vPName(m.by)) + '</span>', vB(m.status)] }; })), vR.tab(r.project, 'boq') >= 2 && vActDone(r) < r.total ? vBtn('تسجيل كمية', 'vForm(\'mov\',\'\',{project:\'' + r.project + '\',act:\'' + r.id + '\'})', 'plus', '') : '')) + (r.boq && vR.tab(r.project, 'photos') ? vSec('صور البند أثناء الأعمال', vShots(r.project, e), vBtn('فتح التوثيق', 'vOpenDoc(\'' + r.project + '\',\'during\',\'' + jsArgP(r.boq) + '\')', 'camera', 'secondary')) : '') + (!vR.buys(r.project) && !vR.mayReq(r.project) ? '' : vSec('طلبات الاحتياج', vTable(['الطلب', 'البيان', 'الحالة'], vRows('req').filter(function (q) { return q.act === r.id; }).map(function (q) { return { go: 'req/' + q.id, c: ['<span class="code">' + q.id + '</span>', '<span class="nt">' + esc(q.name) + '</span>', vB(q.status)] }; })))); } };
 
