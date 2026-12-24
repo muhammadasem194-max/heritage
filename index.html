@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
 <script>try { if (localStorage.getItem('hc_night')) document.documentElement.classList.add('night'); } catch (e) { }</script>
-<script src="i18n.js?v=36"></script>
-<script src="icons.js?v=36"></script>
+<script src="i18n.js?v=37"></script>
+<script src="icons.js?v=37"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -506,30 +506,30 @@ html.night{--side-bg:#261e19;--side-ink:#dccdbd;--side-on:#4a382d;--side-line:#4
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=36"></script>
-<script src="coding.js?v=36"></script>
-<script src="drive.js?v=36"></script>
-<script src="attend-core.js?v=36"></script>
-<script src="attend.js?v=36"></script>
-<script src="sb.js?v=36"></script>
-<script src="accounts.js?v=36"></script>
-<script src="sector.js?v=36"></script>
-<script src="push.js?v=36"></script>
-<script src="chat.js?v=36"></script>
-<script src="refresh.js?v=36"></script>
-<script src="upload.js?v=36"></script>
-<script src="xlsx.js?v=36"></script>
-<script src="pdf.js?v=36"></script>
-<script src="plan.js?v=36"></script>
-<script src="boq.js?v=36"></script>
-<script src="photos.js?v=36"></script>
-<script src="labor.js?v=36"></script>
-<script src="safety.js?v=36"></script>
-<script src="posts.js?v=36"></script>
-<script src="sheets.js?v=36"></script>
-<script src="payroll.js?v=36"></script>
-<script src="projrep.js?v=36"></script>
-<script src="ui.js?v=36"></script>
+<script src="config.js?v=37"></script>
+<script src="coding.js?v=37"></script>
+<script src="drive.js?v=37"></script>
+<script src="attend-core.js?v=37"></script>
+<script src="attend.js?v=37"></script>
+<script src="sb.js?v=37"></script>
+<script src="accounts.js?v=37"></script>
+<script src="sector.js?v=37"></script>
+<script src="push.js?v=37"></script>
+<script src="chat.js?v=37"></script>
+<script src="refresh.js?v=37"></script>
+<script src="upload.js?v=37"></script>
+<script src="xlsx.js?v=37"></script>
+<script src="pdf.js?v=37"></script>
+<script src="plan.js?v=37"></script>
+<script src="boq.js?v=37"></script>
+<script src="photos.js?v=37"></script>
+<script src="labor.js?v=37"></script>
+<script src="safety.js?v=37"></script>
+<script src="posts.js?v=37"></script>
+<script src="sheets.js?v=37"></script>
+<script src="payroll.js?v=37"></script>
+<script src="projrep.js?v=37"></script>
+<script src="ui.js?v=37"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 // تسجيل التوثيق قبل الأعمال: للي يقدر يسجّل فيه بس (canBefore).
@@ -538,8 +538,14 @@ var API_BEFORE = ['addPhotos', 'inboxFolder', 'replaceRowPhoto', 'saveElement', 
 function api(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
   if (API_CODE.indexOf(fn) >= 0 && !canCode()) return Promise.reject(new Error('التكويد والمساقط لموظفين الإدارة الهندسية بس.'));
-  if (API_BEFORE.indexOf(fn) >= 0 && !canBefore(args[0])) return Promise.reject(new Error('التوثيق قبل الأعمال بيسجّل فيه المسؤولين اللي اختارهم رئيس الإدارة الهندسية للمشروع بس.'));
-  return Promise.resolve().then(function () { return SERVER[fn].apply(null, args); });
+  var run = function () { return SERVER[fn].apply(null, args); };
+  if (API_BEFORE.indexOf(fn) >= 0 && !canBefore(args[0])) {
+    // المسؤولين عن «قبل الأعمال» بيتعرفوا من بيانات v36. لو لسه ما اتحمّلتش (أول ما التطبيق يفتح وطابور الرفع شغال) نستناها الأول
+    var wait = SB.signedIn() && typeof vLoad === 'function' && typeof V !== 'undefined' && !V.ready ? vLoad().catch(function () { }) : null;
+    var deny = function () { return Promise.reject(new Error('التوثيق قبل الأعمال بيسجّل فيه المسؤولين اللي اختارهم رئيس الإدارة الهندسية للمشروع بس.')); };
+    return wait ? wait.then(function () { return canBefore(args[0]) ? run() : deny(); }) : deny();
+  }
+  return Promise.resolve().then(run);
 }
 
 // mode: before (توثيق قبل الأعمال = التكويد) أو during (توثيق أثناء الأعمال)
@@ -1730,9 +1736,24 @@ function parseDelim(text, delim) {
   row.push(cell); rows.push(row);
   return rows;
 }
+/**
+ * سطر العناوين في المقايسة: {no, title, full, unit, qty, aq, dq} = رقم العمود، أو null لو السطر مش عناوين.
+ * الأعمدة اللي مش معروفة (الفئة، السعر، الإجمالي، النسب) بتتساب، فالأسعار عمرها ما بتتقري كميات.
+ */
+function boqHeadMap(c) {
+  var m = {}, n = function (x) { return String(x || '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().toLowerCase(); };
+  c.forEach(function (x, i) {
+    var t = n(x); if (!t) return;
+    var k = /فعلي|actual/.test(t) ? 'aq' : /منفذ|executed|done/.test(t) ? 'dq' : /نسبه|انجاز|%|فئه|سعر|اجمالي|قيمه|price|rate|total|amount/.test(t) ? ''
+      : /منطوق.*كامل|البيان الكامل|full/.test(t) ? 'full' : /^(رقم|م$|no\.?$|item no|البند$)/.test(t) ? 'no'
+      : /بيان|وصف|منطوق|description|الاعمال/.test(t) ? 'title' : /وحده|unit/.test(t) ? 'unit' : /كميه|qty|quantity/.test(t) ? 'qty' : '';
+    if (k && m[k] == null) m[k] = i;
+  });
+  return m.no != null && (m.title != null || m.full != null) ? m : null;
+}
 function parseBoq(text) {
   text = String(text || '').replace(/^﻿/, '').trim();
-  var items = [], errors = [];
+  var items = [], errors = [], hdr = false;
   if (!text) return { items: items, errors: ['الصق المقايسة الأول'] };
   if (/^[\[{]/.test(text)) {
     try {
@@ -1747,14 +1768,20 @@ function parseBoq(text) {
   } else {
     var first = text.split('\n')[0];
     var delim = text.indexOf('\t') >= 0 ? '\t' : (first.split(';').length > first.split(',').length ? ';' : ',');
+    var map = null; // أرقام الأعمدة من سطر العناوين لو موجود
     parseDelim(text, delim).forEach(function (c) {
       c = c.map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); });
       while (c.length && !c[c.length - 1]) c.pop();
       if (!c.length) return;
-      // ملف المهارة: 9 أعمدة (… الفعلية، المنفذة، النسبتين، منطوق البند كامل). الكامل هو البيان، والفعلية والمنفذة بيتحفظوا في كميات البند.
-      var no = c[0] || '', title = c[8] || c[1] || '', unit = c[2] || '', qty = c[3] || '', aq = c.length > 4 ? c[4] || '' : '', dq = c.length > 5 ? c[5] || '' : '';
-      if (c.length === 1) { title = c[0]; no = ''; }
-      if (/رقم|^م$|^no\.?$|item|^البند$/i.test(no) && /بيان|وصف|description|البند|الأعمال/i.test(title)) return; // سطر العناوين
+      var hm = boqHeadMap(c);
+      if (hm) { map = hm; hdr = true; return; } // سطر العناوين: الأعمدة بتتقري باسمها من هنا ورايح
+      var no, title, unit, qty, aq, dq, g = function (k) { return map[k] == null ? '' : c[map[k]] || ''; };
+      if (map) { no = g('no'); title = g('full') || g('title'); unit = g('unit'); qty = g('qty'); aq = g('aq'); dq = g('dq'); }
+      else {
+        // من غير عناوين: ترتيب ملف المهارة (9 أعمدة: … الفعلية، المنفذة، النسبتين، منطوق البند كامل)
+        no = c[0] || ''; title = c[8] || c[1] || ''; unit = c[2] || ''; qty = c[3] || ''; aq = c.length > 4 ? c[4] || '' : ''; dq = c.length > 5 ? c[5] || '' : '';
+        if (c.length === 1) { title = c[0]; no = ''; }
+      }
       if (!title) return;
       if (!no) items.push({ section: true, title: title });
       else items.push(aq || dq ? { no: no, title: title, unit: unit, qty: qty, aq: aq, dq: dq } : { no: no, title: title, unit: unit, qty: qty });
@@ -1763,7 +1790,7 @@ function parseBoq(text) {
   var seen = {};
   items.forEach(function (it) { if (it.section) return; if (seen[it.no]) errors.push('رقم البند متكرر: ' + it.no); seen[it.no] = 1; });
   if (!items.some(function (x) { return !x.section; })) errors.push('مالقيتش بنود — اتأكد إن أول عمود رقم البند والتاني البيان');
-  return { items: items, errors: errors };
+  return { items: items, errors: errors, hdr: hdr };
 }
 function boqStats() {
   var st = {};
@@ -1794,7 +1821,8 @@ function loadBoqFile(input) {
 function saveBoq(mode, force) {
   if (!force && mode === 'replace' && boqItems().length && !confirm('استبدال المقايسة الحالية كلها بالجديدة؟')) return;
   busy('بحفظ المقايسة…');
-  api('saveBoq', S.project.id, BI.parsed.items, mode, !!force).then(function (p) {
+  var its = BI.parsed.items.map(function (x) { if (x.aq == null && x.dq == null) return x; var y = Object.assign({}, x); delete y.aq; delete y.dq; return y; }); // الكميات الفعلية والمنفذة بتتحفظ من «المقايسة والكميات» بس
+  api('saveBoq', S.project.id, its, mode, !!force).then(function (p) {
     S.project = p; BQ.open = {}; BI = { text: '', parsed: null, open: false }; done(); toast('✔ اتحفظت المقايسة: ' + boqItems().length + ' بند', 4000); rr();
   }).catch(function (e) {
     var m = /^BOQ_PENDING:(.*)/.exec(e && e.message || '');
@@ -1995,14 +2023,14 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   });
 }
 </script>
-<script src="v36-core.js?v=36"></script>
-<script src="v36-ui.js?v=36"></script>
-<script src="v36-hr.js?v=36"></script>
-<script src="v36-proj.js?v=36"></script>
-<script src="v36-proc.js?v=36"></script>
-<script src="v36-perm.js?v=36"></script>
-<script src="v36-ext.js?v=36"></script>
-<script src="v36-org.js?v=36"></script>
+<script src="v36-core.js?v=37"></script>
+<script src="v36-ui.js?v=37"></script>
+<script src="v36-hr.js?v=37"></script>
+<script src="v36-proj.js?v=37"></script>
+<script src="v36-proc.js?v=37"></script>
+<script src="v36-perm.js?v=37"></script>
+<script src="v36-ext.js?v=37"></script>
+<script src="v36-org.js?v=37"></script>
 <script>vBoot();</script>
 </body>
 </html>

@@ -23,13 +23,13 @@ function canEng() {
 }
 /** يسجّل في التوثيق قبل الأعمال للمشروع ده: عضو مجلس الإدارة، ورئيس الإدارة الهندسية، واللي رئيس الإدارة الهندسية اختارهم للمشروع (قسم التراث أو المكتب الفني بالموقع). الباقي يشوف بس. */
 function canBefore(pid) {
-  if (!SB.signedIn()) return true;
+  if (!SB.signedIn()) return false; // دخول جوجل من غير إيميل الشركة: قراءة بس
   if (isSuper() || adminDepts().indexOf('engineering') >= 0) return true;
   return !!pid && typeof vDb === 'function' && ((vDb().bwrm || {})[pid] || []).indexOf(PROF && PROF.id) >= 0;
 }
 /** خانة «التكويد والمساقط»: موظفين الإدارة الهندسية كلهم (التراث والمعماري ورئيس الإدارة) ومجلس الإدارة بس. الباقي ما تظهرلهمش. */
 function canCode() {
-  if (!SB.signedIn()) return true;
+  if (!SB.signedIn()) return false; // دخول جوجل من غير إيميل الشركة: قراءة بس
   return ['engineering', 'eng_heritage', 'eng_arch'].some(memberOf);
 }
 /** الشاشة دي تبع أنهي إدارة؟ (الحضور والإجازات والإشعارات لكل الموظفين، فمالهمش إدارة) */

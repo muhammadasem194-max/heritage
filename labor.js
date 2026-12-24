@@ -109,13 +109,14 @@ function laborDay() {
     var known = laborKnownLeft();
     if (known.length) h += '<div class="muted" style="margin-top:12px">اشتغلوا في المشروع قبل كده. دوس على اللي حضر:</div><div style="margin:4px 0 8px">' + known.map(function (w, i) { return '<button class="chip tog nt" onclick="laborAddKnown(' + i + ')">+ ' + esc(w.n) + (w.j ? ' <small class="muted">' + esc(w.j) + '</small>' : '') + '</button>'; }).join('') + '</div>' +
       '<button class="btn ghost small" onclick="laborAddAll()">ضيف الكل</button>';
-    h += '</div><div class="card"><h2>الموجودين في الموقع (' + LB.list.length + ')</h2>' + (LB.pre && LB.preFor === LB.pid + '|' + LB.day && !d.saved ? '<div class="alert warn"><span>جهّزنا عمال المشروع المتعيّنين عليه (' + LB.pre + '). شيل الغايب بعلامة ✕، وبعدين دوس حفظ علشان تأكد الحضور.</span></div>' : '') + laborTotals() +
+    h += '</div><div class="card"><h2>الموجودين في الموقع (' + LB.list.length + ')</h2>' + (LB.pre && LB.preFor === LB.pid + '|' + LB.day && !d.saved ? '<div class="alert warn"><span>جهّزنا عمال المشروع المتعيّنين عليه (' + LB.pre + ') على إنهم «مش متأكد». علّم ✓ حاضر قدام اللي حضر بس، واللي يفضل «مش متأكد» مش هيتسجّل حاضر ولا هياخد يومية.</span>' + (LB.list.some(function (w) { return w.u; }) ? ' <button class="btn small" onclick="laborOkAll()">✓ كلهم حضروا</button>' : '') + '</div>' : '') + laborTotals() +
       (LB.list.map(function (w, i) {
-        return '<div class="lb-w"><span class="muted">' + (i + 1) + '</span><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + workerSub(w) + '</div><button class="lb-x" aria-label="حذف" onclick="LB.list.splice(' + i + ',1);LB.dirty=true;laborRR()">✕</button>' +
-          '<div class="lb-sh">' + [['d', 'يوم كامل'], ['h', 'نص يوم'], ['s', 'سهرة']].map(function (k) { return '<button class="' + (w[k[0]] ? 'on' : '') + '" aria-pressed="' + w[k[0]] + '" onclick="laborShift(' + i + ',\'' + k[0] + '\')">' + (w[k[0]] ? '✓ ' : '') + '<span>' + k[1] + '</span></button>'; }).join('') + '</div></div>';
+        return '<div class="lb-w"><span class="muted">' + (i + 1) + '</span><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + workerSub(w) + (w.u ? ' <span class="chip warn">مش متأكد</span>' : '') + '</div><button class="lb-x" aria-label="حذف" onclick="LB.list.splice(' + i + ',1);LB.dirty=true;laborRR()">✕</button>' +
+          (w.u ? '<div class="lb-sh"><button onclick="laborOk(' + i + ')">✓ <span>حاضر</span></button></div></div>' :
+          '<div class="lb-sh">' + [['d', 'يوم كامل'], ['h', 'نص يوم'], ['s', 'سهرة']].map(function (k) { return '<button class="' + (w[k[0]] ? 'on' : '') + '" aria-pressed="' + w[k[0]] + '" onclick="laborShift(' + i + ',\'' + k[0] + '\')">' + (w[k[0]] ? '✓ ' : '') + '<span>' + k[1] + '</span></button>'; }).join('') + '</div></div>');
       }).join('') || '<div class="muted">لسه مفيش أسماء.</div>') +
       '<label>ملاحظات (اختياري)</label><textarea data-q maxlength="500" oninput="LB.note=this.value;LB.dirty=true">' + esc(LB.note) + '</textarea>' +
-      '<button class="btn block" style="margin-top:10px" onclick="laborSave()">✔ <span id="lbSave">' + (LB.list.length ? 'حفظ العمالة' : 'مفيش عمالة في اليوم ده') + '</span></button></div>';
+      '<button class="btn block" style="margin-top:10px" onclick="laborSave()">✔ <span id="lbSave">' + (laborSure().length ? 'حفظ العمالة' : 'مفيش عمالة في اليوم ده') + '</span></button></div>';
   } else {
     h += '<div class="card"><h2>الموجودين في الموقع (' + LB.list.length + ')</h2>' + laborTotals() + (LB.list.map(function (w, i) { return '<div class="lb-w"><span class="muted">' + (i + 1) + '</span><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + workerSub(w) + '</div><div>' + (w.d ? '<span class="chip">يوم كامل</span>' : '') + (w.h ? '<span class="chip">نص يوم</span>' : '') + (w.s ? '<span class="chip sel">سهرة</span>' : '') + '</div></div>'; }).join('') || '<div class="muted">' + (d.saved ? 'اتسجّل إن مفيش عمالة.' : 'مفيش أسماء متسجلة.') + '</div>') +
       (LB.note ? '<div class="muted" style="margin-top:8px">' + esc(LB.note) + '</div>' : '') + (run ? '<div class="muted" style="margin-top:8px">التسجيل والتعديل لآخر 7 أيام بس.</div>' : '') + '</div>';
@@ -127,7 +128,8 @@ function craftsList(id) { return '<datalist id="' + id + '">' + CRAFTS.map(funct
 function workerSub(w) { var t = [w.j, w.c].filter(Boolean).join(' · '); return t ? '<small class="nt">' + esc(t) + '</small>' : ''; }
 function laborTotals() {
   if (!LB.list.length) return '';
-  return '<div class="muted" style="margin-bottom:6px"><span>يوم كامل</span>: <b>' + LB.list.filter(function (w) { return w.d; }).length + '</b> · <span>نص يوم</span>: <b>' + LB.list.filter(function (w) { return w.h; }).length + '</b> · <span>سهرة</span>: <b>' + LB.list.filter(function (w) { return w.s; }).length + '</b></div>';
+  var l = laborSure(), un = LB.list.length - l.length;
+  return '<div class="muted" style="margin-bottom:6px"><span>يوم كامل</span>: <b>' + l.filter(function (w) { return w.d; }).length + '</b> · <span>نص يوم</span>: <b>' + l.filter(function (w) { return w.h; }).length + '</b> · <span>سهرة</span>: <b>' + l.filter(function (w) { return w.s; }).length + '</b>' + (un ? ' · <span>مش متأكد</span>: <b>' + un + '</b>' : '') + '</div>';
 }
 
 // ---------- مسؤول التسجيل: مدير المشروع بيكلّفه مرة واحدة، وبيفضل لحد ما يغيّره ----------
@@ -166,11 +168,15 @@ function laborPrefill() {
   if (!(LB.data.can_save === undefined ? laborRuns(LB.pid) : LB.data.can_save) || LB.day > today() || LB.day < addDays(today(), -7)) return false;
   LB.preFor = k;
   var dirty = LB.dirty;
-  LB.workers.forEach(function (w) { if (w.p && w.p === LB.pid && !laborHas(w)) laborPut(w.n, w.j, w.c); });
-  LB.dirty = dirty; // مش dirty: مفيش حاجة اتغيّرت بإيده لسه، ومهمة «سجّل العمالة» بتفضل لحد ما يحفظ
+  LB.workers.forEach(function (w) { if (w.p && w.p === LB.pid && !laborHas(w) && laborPut(w.n, w.j, w.c)) LB.list[LB.list.length - 1].u = true; }); // مش متأكد لحد ما حد يعلّم عليه ✓ حاضر
+  LB.dirty = dirty; // فتح اليوم لوحده مش تعديل. التأكيد (laborOk) هو اللي بيعلّم اليوم dirty، ومهمة «سجّل العمالة» بتفضل لحد ما يحفظ
   LB.pre = LB.list.length;
   return LB.pre > 0;
 }
+/** العمال اللي اتأكد حضورهم (المتجهزين «مش متأكد» مش منهم). */
+function laborSure() { return LB.list.filter(function (w) { return !w.u; }); }
+function laborOk(i) { var w = LB.list[i]; if (w) { delete w.u; LB.dirty = true; laborRR(); } }
+function laborOkAll() { LB.list.forEach(function (w) { delete w.u; }); LB.dirty = true; laborRR(); }
 function laborPickHtml() {
   return '<button class="lb-dd" aria-expanded="' + LB.pickOpen + '" onclick="LB.pickOpen=!LB.pickOpen;laborRR()"><span class="grow">اختار العمال</span><span aria-hidden="true">' + (LB.pickOpen ? '▴' : '▾') + '</span></button>' +
     (LB.pickOpen ? '<div class="lb-pick"><input data-q type="search" aria-label="ابحث بالاسم أو المهنة" placeholder="🔍 ابحث بالاسم أو المهنة" value="' + esc(LB.q) + '" oninput="LB.q=this.value;laborPickDraw()"><div id="lbPick"></div></div>' : '') +
@@ -179,7 +185,7 @@ function laborPickHtml() {
 function laborPickDraw() {
   var b = $('lbPickAdd'), el = $('lbPick'), n = laborPicked().length; if (!b) return;
   b.classList.toggle('hide', !n); b.innerHTML = '<span>إضافة المختارين</span> (' + n + ')';
-  $('lbSave').textContent = LB.list.length || n ? 'حفظ العمالة' : 'مفيش عمالة في اليوم ده';
+  $('lbSave').textContent = laborSure().length || n ? 'حفظ العمالة' : 'مفيش عمالة في اليوم ده';
   if (!el) return;
   if (!LB.workers) { el.innerHTML = '<div class="muted" style="padding:10px">' + (LB.wErr ? 'قايمة العمال ما اتحمّلتش. اكتب الاسم بالإيد.' : 'بحمّل القايمة…') + '</div>'; return; }
   var l = workersFind(LB.workers, LB.q).filter(function (w) { return !laborHas(w); }), top = el.scrollTop;
@@ -197,13 +203,14 @@ function laborAddPicked() { var n = laborTakePicked(); LB.q = ''; LB.pickOpen = 
 function laborSame(a, b) { return boqNorm(a.n) === boqNorm(b.n) && (!a.c || !b.c || a.c === b.c); }
 function laborHas(w) { return LB.list.some(function (x) { return laborSame(x, w); }); }
 function laborShift(i, k) {
-  var w = LB.list[i]; if (w[k] && (k === 's' ? !w.d && !w.h : !w.s)) return toast('لازم يوم كامل أو نص يوم أو سهرة. لو العامل ما حضرش، احذفه بـ ✕', 3000);
+  var w = LB.list[i]; delete w.u; if (w[k] && (k === 's' ? !w.d && !w.h : !w.s)) return toast('لازم يوم كامل أو نص يوم أو سهرة. لو العامل ما حضرش، احذفه بـ ✕', 3000);
   w[k] = !w[k]; if (w[k] && k !== 's') w[k === 'd' ? 'h' : 'd'] = false; // يوم كامل أو نص يوم، مش الاتنين
   LB.dirty = true; laborRR();
 }
 function laborGo(n) { if (!laborLeave()) return; var d = addDays(LB.day, n); if (d > today()) return; LB.day = d; LB.data = null; renderLabor(); }
 function laborPut(n, j, c) {
   var w = { n: String(n || '').replace(/\s+/g, ' ').trim(), j: String(j || '').trim(), c: String(c || ''), d: true, h: false, s: false }; if (!w.n) return false;
+  var un = LB.list.filter(function (x) { return x.u && laborSame(x, w); })[0]; if (un) { delete un.u; LB.dirty = true; return true; } // متجهز ولسه مش متأكد: إضافته بالإيد تأكيد
   if (laborHas(w)) { toast('الاسم ده موجود في القايمة', 2500); return false; }
   LB.list.push(w); LB.dirty = true; return true;
 }
@@ -215,9 +222,11 @@ function laborAddAll() { laborKnownLeft().forEach(function (w) { laborPut(w.n, w
 function laborSave() {
   if ($('lb_n') && $('lb_n').value.trim() && !laborPut($('lb_n').value, $('lb_j').value)) return;
   laborTakePicked(); // اتعلّم عليهم ولسه ما اتضافوش
-  if (!LB.list.length && !confirm('تسجّل إن مفيش عمالة في الموقع اليوم ده؟')) return renderLabor();
+  var sure = laborSure(), un = LB.list.length - sure.length;
+  if (un && !confirm(un + ' عامل لسه «مش متأكد» (ما اتعلّمش عليهم ✓ حاضر). مش هيتسجّلوا حاضرين ولا هياخدوا يومية. تكمّل الحفظ؟')) return renderLabor();
+  if (!sure.length && !confirm('تسجّل إن مفيش عمالة في الموقع اليوم ده؟')) return renderLabor();
   busy('بحفظ العمالة…');
-  SB.rpc('save_labor', { p_project: LB.pid, p_day: LB.day, p_workers: LB.list, p_note: LB.note }).then(function () {
+  SB.rpc('save_labor', { p_project: LB.pid, p_day: LB.day, p_workers: sure.map(function (w) { var o = Object.assign({}, w); delete o.u; return o; }), p_note: LB.note }).then(function () {
     LB.dirty = false; LB.data = null; LB.rep = null; LB.pickOpen = false; return loadProfile();
   }).then(function () { done(); toast('✔ اتحفظت العمالة', 3000); if (S.view === 'labor') render(); }).catch(function (e) { if (S.view === 'labor' && LB.data) laborRR(); fail(e); });
 }

@@ -10,7 +10,10 @@ function vDays(a, b) { return Math.round((new Date(b) - new Date(a)) / 864e5); }
 // الكمية الفعلية والمنفذة لكل بند (phase24، بتتدخل باليد). النسبة على التعاقدية أو الفعلية حسب اختيار كل واحد (hc_qmode على جهازه).
 function vQMode() { try { return localStorage.getItem('hc_qmode') === 'a' ? 'a' : 'c'; } catch (e) { return 'c'; } }
 function vQModeSet(m) { try { localStorage.setItem('hc_qmode', m); } catch (e) { } V.c = null; vRR(); }
-function vQModeBtns() { var m = vQMode(); return '<div class="vsw no-print" style="margin-bottom:10px"><button class="' + (m === 'c' ? 'on' : '') + '" onclick="vQModeSet(\'c\')"><span><b>الإنجاز حسب التعاقدية</b><small>المنفذة ÷ الكمية التعاقدية</small></span></button><button class="' + (m === 'a' ? 'on' : '') + '" onclick="vQModeSet(\'a\')"><span><b>الإنجاز حسب الفعلية</b><small>المنفذة ÷ الكمية الفعلية</small></span></button></div>'; }
+/** تحذير لو الكميات الفعلية والمنفذة ما اتحمّلتش (نسب الإنجاز ساعتها مش صح). */
+function vBqWarn() { return V.bqErr ? '<div class="alert err no-print">⚠ <span>الكميات الفعلية والمنفذة ما اتحمّلتش، فنسب الإنجاز والكميات اللي ظاهرة مش كاملة. رفع التقارير متوقف لحد ما تتحمّل.</span> <small class="nt" dir="auto">(' + esc(V.bqErr) + ')</small> <button class="btn small" onclick="vBqRetry()">جرّب تاني</button></div>' : ''; }
+function vBqRetry() { busy('بحمّل الكميات…'); vLoad(1).then(function () { done(); if (V.bqErr) toast('لسه ما اتحمّلتش: ' + V.bqErr, 4000); vRR(); if (S.view === 'prep' && typeof prRR === 'function') prRR(); }, fail); }
+function vQModeBtns() { var m = vQMode(); return vBqWarn() + '<div class="vsw no-print" style="margin-bottom:10px"><button class="' + (m === 'c' ? 'on' : '') + '" onclick="vQModeSet(\'c\')"><span><b>الإنجاز حسب التعاقدية</b><small>المنفذة ÷ الكمية التعاقدية</small></span></button><button class="' + (m === 'a' ? 'on' : '') + '" onclick="vQModeSet(\'a\')"><span><b>الإنجاز حسب الفعلية</b><small>المنفذة ÷ الكمية الفعلية</small></span></button></div>'; }
 function vBq(pid, no) { return ((vDb().bqm || {})[pid] || {})[no] || null; }
 function vQn(v) { return v == null || v === '' || isNaN(+v) ? null : +v; }
 /** الكمية التعاقدية: من المقايسة لو اتحمّلت، وإلا اللي اتحفظ مع آخر تحديث. */
@@ -21,9 +24,32 @@ function vBqPct(pid, no, mode) {
   var q = vBqQ(pid, no), a = vQn(x.a), base = (mode || vQMode()) === 'a' && a ? a : q;
   return base ? d / base * 100 : null;
 }
-/** النشاط المربوط ببند ليه كمية منفذة: نسبته = نسبة البند. غير كده الحساب القديم (الحصر المعتمد). */
-function vActDone(a) { return vC('done:' + vQMode() + a.id, function () { var p = a.boq ? vBqPct(a.project, a.boq) : null; if (p != null) return p / 100 * (+a.total || 0); return (+a.base || 0) + vSum(vAll('mov').filter(function (m) { return m.act === a.id && m.status === 'معتمد'; }), function (m) { return m.qty; }); }); }
-function vActPct(a, m) { var p = a.boq ? vBqPct(a.project, a.boq, m) : null; if (p != null) return p; return a.total ? Math.min(100, vActDone(a) / a.total * 100) : 0; }
+/** الحصر المعتمد للنشاط (منفذ قبل التسجيل + الكميات المعتمدة لحد يوم D لو متحدد). */
+function vActMeas(a, D) { return (+a.base || 0) + vSum(vAll('mov').filter(function (m) { return m.act === a.id && m.status === 'معتمد' && (!D || !m.date || m.date <= D); }), function (m) { return m.qty; }); }
+function vActHasMeas(a, D) { return vAll('mov').some(function (m) { return m.act === a.id && m.status === 'معتمد' && (!D || !m.date || m.date <= D); }); }
+/**
+ * نسبة نشاط مربوط ببند ليه كمية منفذة (من غير سقف، زي vBqPct)، أو null لو مش مربوط أو المنفذة ما اتدخلتش.
+ * نشاط لوحده على البند: نسبة البند. أكتر من نشاط على نفس البند (دور أرضي/أول مثلًا): اللي ليه حصر معتمد بياخد حصره،
+ * والباقي من منفذ البند بيتوزّع على الباقيين حسب نصيب كل واحد من الكمية المخططة (total). كده مجموع الأنشطة = إنجاز البند.
+ * في وضع «حسب الفعلية» كمية كل نشاط بتكبر بنفس نسبة الفعلية للتعاقدية (F)، فالحصر المعتمد بيتقسم على نفس الأساس.
+ */
+function vActBoqPct(a, mode, D) {
+  mode = mode || vQMode();
+  var P = a.boq ? vBqPct(a.project, a.boq, mode) : null; if (P == null) return null;
+  var l = vAll('act').filter(function (x) { return x.project === a.project && x.boq === a.boq; });
+  if (l.length < 2 || !(+a.total > 0)) return P;
+  return vC('bqs:' + mode + ':' + (D || '') + ':' + a.project + '|' + a.boq, function () {
+    var o = {}, x0 = vBq(a.project, a.boq), q = vBqQ(a.project, a.boq), F = mode === 'a' && q > 0 && vQn(x0.a) ? vQn(x0.a) / q : 1;
+    var tot = function (x) { return (+x.total || 0) * F; }, left = P / 100 * vSum(l, tot), rest = [];
+    l.forEach(function (x) { if (vActHasMeas(x, D)) { var m = vActMeas(x, D); left -= m; o[x.id] = tot(x) ? m / tot(x) * 100 : P; } else rest.push(x); });
+    var Tr = vSum(rest, tot), pr = Tr ? Math.max(0, left) / Tr * 100 : 0;
+    rest.forEach(function (x) { o[x.id] = pr; });
+    return o;
+  })[a.id];
+}
+/** النشاط المربوط ببند ليه كمية منفذة: نصيبه من منفذ البند (vActBoqPct). غير كده الحساب القديم (الحصر المعتمد). */
+function vActDone(a) { return vC('done:' + vQMode() + a.id, function () { var p = vActBoqPct(a); return p != null ? p / 100 * (+a.total || 0) : vActMeas(a); }); }
+function vActPct(a, m) { var p = vActBoqPct(a, m); if (p != null) return p; return a.total ? Math.min(100, vActDone(a) / a.total * 100) : 0; }
 /** رقم عادي من غير HTML (للنص والـ Excel). */
 function vNum0(n) { return (Math.round((+n || 0) * 100) / 100).toLocaleString('en-US'); }
 /**
@@ -73,7 +99,7 @@ function vActLate(a, D, m, pc) {
 }
 /** إنجاز المشروع = متوسط الأنشطة موزون بمدتها. */
 function vProg(pid) {
-  return vC('prog:' + pid, function () { var l = vAll('act').filter(function (a) { return a.project === pid; }), w = vSum(l, function (a) { return Math.max(1, vDays(a.start, a.end)); }) || 1; return { n: l.length, act: vSum(l, function (a) { return Math.min(100, vActPct(a)) * Math.max(1, vDays(a.start, a.end)); }) / w, /* البند ما يعدّيش 100% في نسبة المشروع */ plan: vSum(l, function (a) { return Math.min(100, vActPlan(a)) * Math.max(1, vDays(a.start, a.end)); }) / w, late: l.filter(vActLate).length }; });
+  return vC('prog:' + pid, function () { var l = vAll('act').filter(function (a) { return a.project === pid; }), w = vSum(l, function (a) { return Math.max(1, vDays(a.start, a.end)); }) || 1; return { n: l.length, act: vSum(l, function (a) { return Math.min(100, vActPct(a)) * Math.max(1, vDays(a.start, a.end)); }) / w, /* البند ما يعدّيش 100% في نسبة المشروع */ plan: vSum(l, function (a) { return Math.min(100, vActPlan(a)) * Math.max(1, vDays(a.start, a.end)); }) / w, late: l.filter(function (a) { return vActLate(a); }).length }; });
 }
 function vLaborOn(pid, day) { var l = vLab(day.slice(0, 7)).filter(function (x) { return x.project === pid && x.day === day; })[0]; return l ? l.workers : []; }
 function vForce(pid) { var t = vMembers(pid), st = t.filter(function (p) { return p.k === 'emp'; }); return { staff: st, here: st.length, labor: vLaborOn(pid, today()).length }; }
@@ -430,7 +456,7 @@ function vTabBoq(p) {
     });
   V.x1 = function () { vBoqXls(p, full); };
   V.p1 = function () { vBoqPdf(p, full); };
-  return (vBoqUpOk(p.id) && (VBI[p.id] || {}).open ? vBoqUpHtml(p.id) : '') + (ed && VBQ[p.id] ? vBqUpHtml(p.id) : '') + vSec('بنود المقايسة', l.length ? (ed ? '<div class="muted" style="margin-bottom:8px">الكمية الفعلية والكمية المنفذة بتتدخل باليد من زرار ✏ جنب البند، أو كلها مرة واحدة من «رفع ملف الكميات»: نزّل ملف Excel، وعدّل العمودين «الكمية الفعلية» و«الكمية المنفذة»، وارفعه. والمنفذة بتظهر في نسبة إنجاز أنشطة البند في البرنامج الزمني.</div>' : '') + vBoqFindHtml(p.id) + '<div id="vbs_t">' + vTable(H, rows) + '</div>' : vEmpty('المقايسة لسه ما اترفعتش.'),
+  return vBqWarn() + (vBoqUpOk(p.id) && (VBI[p.id] || {}).open ? vBoqUpHtml(p.id) : '') + (ed && VBQ[p.id] ? vBqUpHtml(p.id) : '') + vSec('بنود المقايسة', l.length ? (ed ? '<div class="muted" style="margin-bottom:8px">الكمية الفعلية والكمية المنفذة بتتدخل باليد من زرار ✏ جنب البند، أو كلها مرة واحدة من «رفع ملف الكميات»: نزّل ملف Excel، وعدّل العمودين «الكمية الفعلية» و«الكمية المنفذة»، وارفعه. والمنفذة بتظهر في نسبة إنجاز أنشطة البند في البرنامج الزمني.</div>' : '') + vBoqFindHtml(p.id) + '<div id="vbs_t">' + vTable(H, rows) + '</div>' : vEmpty('المقايسة لسه ما اترفعتش.'),
     (l.length ? vBtn('Excel', 'V.x1()', 'download', 'ghost') + vBtn('طباعة PDF', 'V.p1()', 'print', 'ghost') : '') + (ed && l.length && full ? '<label class="btn small secondary" style="margin:0">' + ic('upload') + '<span>رفع ملف الكميات</span><input type="file" accept=".xlsx" class="hide" onchange="vBqFile(\'' + P + '\',this)"></label>' : '') + (vBoqUpOk(p.id) && !(VBI[p.id] || {}).open ? vBtn(l.length ? 'تحديث المقايسة' : 'رفع المقايسة', 'VBI[\'' + P + '\']={open:1};vRR()', 'upload', 'secondary') : '')) + (full ? vListBox('mov', { project: p.id }, 'mov_p') : '');
 }
 /** Excel المقايسة بنفس ترتيب شيت «المقايسة» بتاع المهارة (9 أعمدة)، علشان يتعدّل ويترفع تاني. اللي مش بيشوف المنفذ أعمدته 6-8 فاضية. */
@@ -536,15 +562,24 @@ function vBoqUpHtml(pid) {
   var cancel = '<button class="btn ghost small" onclick="VBI[\'' + P + '\']={};vRR()">إلغاء</button>';
   if (x === undefined || x === null) return vSec('رفع المقايسة المعتمدة', '<div class="muted">بحمّل ملف المشروع…</div>');
   if (!f) return vSec('رفع المقايسة المعتمدة', '<div class="muted">ملف التوثيق بتاع المشروع مش متاح دلوقتي. جرّب تاني بعد شوية.</div><div class="row" style="margin-top:8px">' + cancel + '</div>');
-  var h = '<div class="muted">من Excel: حدد الأعمدة بالترتيب <b><span>رقم البند</span> · <span>البيان</span> · <span>الوحدة</span> · <span>الكمية</span></b> وانسخها والصقها هنا. ولو معاها <b><span>الكمية الفعلية</span> · <span>الكمية المنفذة</span></b> في العمودين 5 و6 بيتحفظوا، ولو فيه عمود تاسع «منطوق البند كامل» بيبقى هو البيان. السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف Excel أو CSV.</div>' +
+  var h = '<div class="muted">من Excel: حدد الأعمدة بالترتيب <b><span>رقم البند</span> · <span>البيان</span> · <span>الوحدة</span> · <span>الكمية</span></b> وانسخها والصقها هنا. ولو معاها <b><span>الكمية الفعلية</span> · <span>الكمية المنفذة</span></b> بيتحفظوا: بأسامي الأعمدة لو نسخت سطر العناوين (والفئة والسعر والإجمالي بيتسابوا)، أو العمودين 5 و6 لو من غير عناوين. الخانة الفاضية ما بتمسحش الكمية المتسجلة، وهتشوف القديم والجديد قبل الحفظ. ولو فيه «منطوق البند كامل» بيبقى هو البيان. السطر اللي مالوش رقم بيبقى مجموعة. أو ارفع ملف Excel أو CSV.</div>' +
     '<textarea id="vbi_t" style="min-height:130px;margin-top:10px;font-size:13px" dir="auto" placeholder="1-1	إزالة البياض المتهالك للحوائط حتى طبقة الحجر	م2	350" oninput="VBI[\'' + P + '\'].text=this.value;VBI[\'' + P + '\'].pv=null">' + esc(s.text || '') + '</textarea>' +
     '<div class="row" style="margin-top:8px"><label class="btn ghost small" style="margin:0">ملف Excel أو CSV<input type="file" accept=".csv,.txt,.json,.xlsx,.xls" class="hide" onchange="vBoqUpFile(\'' + P + '\',this)"></label><button class="btn ghost small" onclick="VBI[\'' + P + '\']={};vRR()">إلغاء</button><div class="grow"></div><button class="btn secondary" onclick="vBoqUpPv(\'' + P + '\')">معاينة</button></div>';
   var pv = s.pv;
   if (pv) {
     var items = pv.items.filter(function (x) { return !x.section; }), grp = pv.items.length - items.length;
     pv.errors.forEach(function (e) { h += '<div class="alert err">✕ ' + esc(e) + '</div>'; });
-    var nq = items.filter(function (x) { return x.aq != null || x.dq != null; }).length;
-    h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '"><span class="nt">' + items.length + '</span> <span>بند</span> · <span class="nt">' + grp + '</span> <span>مجموعة</span>' + (nq ? ' · <span class="nt">' + nq + '</span> <span>بند فيه كمية فعلية أو منفذة</span>' : '') + '</div>';
+    var qd = pv.qd || [], ovr = qd.filter(function (x) { return x.over; });
+    h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '"><span class="nt">' + items.length + '</span> <span>بند</span> · <span class="nt">' + grp + '</span> <span>مجموعة</span>' + (qd.length ? ' · <span class="nt">' + qd.length + '</span> <span>بند الكمية الفعلية أو المنفذة فيه هتتغيّر</span>' : '') + '</div>';
+    h += '<div class="muted">' + (pv.hdr ? 'الأعمدة اتقرت بأساميها من سطر العناوين (الفئة والسعر والإجمالي والنسب بيتسابوا).' : 'مفيش سطر عناوين: العمود 5 = الكمية الفعلية والعمود 6 = الكمية المنفذة (ترتيب ملف المقايسة بتاع التطبيق).') + ' الخانة الفاضية بتسيب الكمية المتسجلة زي ما هي.</div>';
+    if (qd.length) {
+      var q = function (o, n) { return o === n ? (n == null ? '—' : vN(n)) : '<s class="muted">' + (o == null ? '—' : vN(o)) + '</s> ← <b>' + (n == null ? '—' : vN(n)) + '</b>'; };
+      h += '<div class="vch"><h3>الكميات: القديم ← الجديد</h3></div><div style="max-height:40vh;overflow:auto">' + vTable(['رقم البند', 'البيان', 'الكمية الفعلية', 'الكمية المنفذة'], qd.map(function (x) {
+        return { c: ['<span class="code">' + esc(x.no) + '</span>', '<span class="nt">' + esc(x.t) + '</span>', q(x.oa, x.na), q(x.od, x.nd) + (x.over ? ' <span class="chip warn">متسجلة قبل كده</span>' : '')] };
+      })) + '</div>';
+      if (ovr.length) h += '<div class="alert warn">⚠ <span class="nt">' + ovr.length + '</span> <span>بند ليه كمية منفذة متسجلة قبل كده (اتدخلت بإيد المهندسين أو من رفع قبل كده) والملف فيه رقم تاني.</span>' +
+        '<label class="row" style="margin-top:8px"><input type="checkbox" style="width:auto" ' + (s.ovr ? 'checked' : '') + ' onchange="VBI[\'' + P + '\'].ovr=this.checked"> <span>اكتب الكميات المنفذة الجديدة فوق المتسجلة في البنود دي</span></label><small>لو سبتها من غير علامة، الكميات المنفذة المتسجلة بتفضل زي ما هي، والجديد بيتحفظ بس في البنود اللي ما كانش فيها منفذة.</small></div>';
+    }
     if (pv.items.length) h += '<div style="max-height:50vh;overflow:auto">' + vTable(['رقم البند', 'البيان', 'الوحدة', 'الكمية'], pv.items.slice(0, 400).map(function (x) {
       return x.section ? { c: ['', '<b class="nt">' + esc(x.title) + '</b>', '', ''] } : { c: ['<span class="code">' + esc(x.no) + '</span>', '<span class="nt">' + esc(x.title) + '</span>', '<span class="nt">' + esc(x.unit || '') + '</span>', esc(x.qty || '')] };
     })) + (pv.items.length > 400 ? '<div class="muted">… و' + (pv.items.length - 400) + ' سطر كمان</div>' : '') + '</div>';
@@ -554,7 +589,24 @@ function vBoqUpHtml(pid) {
   }
   return vSec(has ? 'تحديث المقايسة' : 'رفع المقايسة المعتمدة', h);
 }
-function vBoqUpPv(pid) { var s = VBI[pid]; if ($('vbi_t')) s.text = $('vbi_t').value; s.pv = parseBoq(s.text); vRR(); }
+function vBoqUpPv(pid) { var s = VBI[pid]; if ($('vbi_t')) s.text = $('vbi_t').value; s.pv = vBoqUpDiff(pid, parseBoq(s.text)); s.ovr = false; vRR(); }
+/**
+ * الكميات الفعلية والمنفذة في الملف مقارنة باللي متسجل: pv.qd = [{no, t, oa, od, na, nd, over}].
+ * الخانة الفاضية = الكمية زي ما هي (ما بتمسحش). over = البند ليه منفذة متسجلة والملف فيه رقم تاني.
+ */
+function vBoqUpDiff(pid, pv) {
+  var qd = [], bad = [];
+  pv.items.forEach(function (x) {
+    if (x.section || x.aq == null && x.dq == null) return;
+    var a = vQ4(x.aq), d = vQ4(x.dq), num = function (v) { return v === '' || /^\d{1,12}(\.\d{1,4})?$/.test(v); };
+    if (!num(a) || !num(d)) return bad.push(x.no);
+    var o = vBq(pid, x.no) || {}, oa = vQn(o.a), od = vQn(o.d), na = a === '' ? oa : +a, nd = d === '' ? od : +d;
+    if (na === oa && nd === od) return;
+    qd.push({ no: x.no, t: boqShort(x.title), q: vQ4(x.qty), oa: oa, od: od, na: na, nd: nd, over: od != null && nd !== od });
+  });
+  if (bad.length) pv.errors.push('الكمية الفعلية أو المنفذة مش رقم في البنود دي: ' + bad.slice(0, 15).join('، ') + (bad.length > 15 ? ' …' : ''));
+  pv.qd = qd; return pv;
+}
 function vBoqUpFile(pid, input) {
   var f = input.files[0]; if (!f) return;
   if (/\.xls$/i.test(f.name)) { input.value = ''; return alert('الملف ده Excel قديم (.xls).\nافتحه في Excel واحفظه بصيغة xlsx وارفعه تاني.'); }
@@ -564,12 +616,12 @@ function vBoqUpFile(pid, input) {
     r.onload = function () {
       xlsxRead(r.result).then(function (l) {
         var g = l.filter(function (x) { return String(x.name).trim() === 'المقايسة'; })[0] || l[0]; if (!g) throw new Error('الملف فاضي.');
-        var s = VBI[pid]; s.text = g.map(function (c) { return c.map(function (x) { return String(x == null ? '' : x).replace(/[\t\r\n]+/g, ' ').trim(); }).join('\t'); }).filter(function (t) { return t.replace(/\t/g, '').trim(); }).join('\n'); s.pv = parseBoq(s.text); vRR();
+        var s = VBI[pid]; s.text = g.map(function (c) { return c.map(function (x) { return String(x == null ? '' : x).replace(/[\t\r\n]+/g, ' ').trim(); }).join('\t'); }).filter(function (t) { return t.replace(/\t/g, '').trim(); }).join('\n'); s.pv = vBoqUpDiff(pid, parseBoq(s.text)); s.ovr = false; vRR();
       }).catch(function (e) { toast(e.message, 5000); });
     };
     return r.readAsArrayBuffer(f);
   }
-  r.onload = function () { var s = VBI[pid]; s.text = String(r.result); s.pv = parseBoq(s.text); vRR(); };
+  r.onload = function () { var s = VBI[pid]; s.text = String(r.result); s.pv = vBoqUpDiff(pid, parseBoq(s.text)); s.ovr = false; vRR(); };
   r.readAsText(f, 'utf-8');
 }
 /** رقم من Excel زي 69.78400000000001 بيتقرّب لـ 4 أرقام بعد العلامة. اللي مش رقم بيرجع زي ما هو علشان يتقال عليه غلط. */
@@ -577,10 +629,14 @@ function vQ4(v) { v = normNum(v); return v !== '' && /^\d+(\.\d+)?(e-?\d+)?$/i.t
 function vBoqUpSave(pid, mode, force) {
   var s = VBI[pid]; if (!s || !s.pv || s.pv.errors.length) return;
   if (!force && mode === 'replace' && vBoq(pid).length && !confirm('استبدال المقايسة الحالية كلها بالجديدة؟')) return;
-  var qs = [], items = s.pv.items.map(function (x) { if (x.section || x.aq == null && x.dq == null) return x; var y = Object.assign({}, x), a = vQ4(x.aq), d = vQ4(x.dq); delete y.aq; delete y.dq; if (a !== '' || d !== '') qs.push({ no: x.no, q: vQ4(x.qty), a: a, d: d }); return y; });
-  var bad = qs.filter(function (x) { return [x.a, x.d].some(function (v) { return v !== '' && !/^\d{1,12}(\.\d{1,4})?$/.test(v); }); });
-  if (bad.length) return alert('الكمية الفعلية أو المنفذة مش رقم في البنود دي:\n' + bad.slice(0, 15).map(function (x) { return x.no; }).join('، '));
-  qs.forEach(function (x) { if (!/^\d{1,12}(\.\d{1,6})?$/.test(x.q)) x.q = ''; });
+  // الكميات: بنبعت الفعلية والمنفذة الاتنين دايمًا (القديم مكان الفاضي)، فالخانة الفاضية عمرها ما بتمسح. المنفذة المتسجلة ما بتتغيّرش إلا بالعلامة في المعاينة
+  var items = s.pv.items.map(function (x) { if (x.section || x.aq == null && x.dq == null) return x; var y = Object.assign({}, x); delete y.aq; delete y.dq; return y; });
+  var str = function (v) { return v == null ? '' : String(v); }, qs = [];
+  (s.pv.qd || []).forEach(function (x) {
+    var d = x.over && !s.ovr ? x.od : x.nd;
+    if (x.na === x.oa && d === x.od) return;
+    qs.push({ no: x.no, q: /^\d{1,12}(\.\d{1,6})?$/.test(x.q) ? x.q : '', a: str(x.na), d: str(d) });
+  });
   busy('بحفظ المقايسة…');
   api('saveBoq', pid, items, mode, !!force).then(function (p) {
     V.files[pid] = p; V.c = null; if (S.project && S.project.id === pid) S.project = p; if (typeof BQ !== 'undefined') BQ.open = {};
@@ -630,7 +686,7 @@ V.P.dep = function (d, tab) {
   if (!canDept('projects') || VDEPS.indexOf(d) < 0) return vDeny(); tab = tab || 'work'; V.title = DEPT_AR[d]; V.crumb = [['الرئيسية', 'home'], VHOME_PR, [DEPT_AR[d]]];
   var a = vRows('act', { dept: d }), t = vPeople().filter(function (p) { return p.k === 'emp' && p.on && p.deps.some(function (x) { return x.id === d; }); });
   var ds = { restoration: 'أعمال الترميم والمعالجات والصيانة', siteeng: 'التنفيذ الهندسي والإشراف والفحص والاستلام', techoffice: 'الرسومات والحصر والاستفسارات والتوثيق' }[d];
-  return vHero(DEPT_AR[d], ds, vBtn('التوثيق أثناء الأعمال', 'go(\'techoffice\')', 'camera', 'light')) + vKpi([['أنشطة شغالة', a.filter(function (x) { return x.status === 'قيد التنفيذ'; }).length, 'projects'], ['متأخر', a.filter(vActLate).length, 'warn', '', a.some(vActLate) ? 'warn' : ''], ['مستندات مفتوحة', vRows('doc', { dept: d }).filter(function (x) { return x.status !== 'معتمد'; }).length, 'folder'], ['موظفين', t.length, 'users']]) + vTabs([['work', 'الأعمال', 'projects'], ['docs', 'المستندات', 'folder'], ['team', 'الفريق', 'users']], tab, 'dep/' + d) +
+  return vHero(DEPT_AR[d], ds, vBtn('التوثيق أثناء الأعمال', 'go(\'techoffice\')', 'camera', 'light')) + vKpi([['أنشطة شغالة', a.filter(function (x) { return x.status === 'قيد التنفيذ'; }).length, 'projects'], ['متأخر', a.filter(function (x) { return vActLate(x); }).length, 'warn', '', a.some(vActLate) ? 'warn' : ''], ['مستندات مفتوحة', vRows('doc', { dept: d }).filter(function (x) { return x.status !== 'معتمد'; }).length, 'folder'], ['موظفين', t.length, 'users']]) + vTabs([['work', 'الأعمال', 'projects'], ['docs', 'المستندات', 'folder'], ['team', 'الفريق', 'users']], tab, 'dep/' + d) +
     (tab === 'docs' ? vListBox('doc', { dept: d }, 'doc_d') : tab === 'team' ? vSec('الفريق', seesNames() || vR.hr() ? vTable(['الاسم', 'الوظيفة', 'المشروعات', 'النهارده'], t.map(function (p) { return { go: vR.hr() || p.projs.some(function (x) { return vR.runs(x.id); }) ? 'emp/' + p.id : '', c: ['<b class="nt">' + esc(p.n) + '</b>', '<span class="nt">' + esc(p.job) + '</span>', vProjsOf(p) || 'مش متعيّن', vTodayOf(p)] }; })) : '<div class="muted">أسماء الفريق بتظهر للمديرين بس.</div>') : vListBox('act', { dept: d }, 'act_d'));
 };
 V.P.prreports = function (tab) {
