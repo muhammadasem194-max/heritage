@@ -183,20 +183,26 @@ function prDrvPeriod(k, d) {
   var y = +d.slice(0, 4), m = +d.slice(5, 7) - 1, day = +d.slice(8, 10), last = new Date(y, m, 0).getDate();
   return { from: addDays(ymd(new Date(y, m - 1, Math.min(day, last))), 1), to: d };
 }
+/** التقارير اللي ينفع تترفع، واللي متعلّم عليها. */
+var PR_DRV = ['works', 'sched', 'force'];
+function prDrvPicked() { return PR_DRV.filter(function (k) { return PR.dsel && PR.dsel[k]; }); }
+function prDrvAll() { var on = prDrvPicked().length < PR_DRV.length; PR_DRV.forEach(function (k) { PR.dsel[k] = on; }); prRR(); }
 function prDDay(d) { if (!d || d > today()) d = today(); PR.dd = d; PR.dres = null; prRR(); }
 function prDrive() {
-  if (!PR.dk) PR.dk = 'w'; if (!PR.dd) PR.dd = today();
+  if (!PR.dk) PR.dk = 'w'; if (!PR.dd) PR.dd = today(); if (!PR.dsel) PR.dsel = { works: true, sched: true, force: true };
   var p = prProject(), per = prDrvPeriod(PR.dk, PR.dd), sch = typeof vAll === 'function' && vDb();
   var h = '<div class="card no-print"><h2 style="margin-top:0">⬆ رفع التقارير على الدرايف</h2><div class="row">' + [['w', 'أسبوعي'], ['m', 'شهري']].map(function (t) {
     return '<button class="btn small ' + (PR.dk === t[0] ? '' : 'ghost') + '" onclick="PR.dk=\'' + t[0] + '\';PR.dres=null;prRR()">' + t[1] + '</button>'; }).join('') + '</div>' +
     '<label>' + (PR.dk === 'm' ? 'آخر يوم في الشهر اللي عايزه' : 'آخر يوم في الأسبوع اللي عايزه') + '</label>' + prDayHtml(PR.dd, 'prDDay') +
     '<div class="alert" style="margin-top:10px"><span>الفترة</span>: <b>' + fmtDate(per.from) + ' ← ' + fmtDate(per.to) + '</b></div>' +
-    '<div class="muted">هيترفع 3 ملفات PDF:</div><ul class="muted" style="margin:4px 0 0">' +
-    '<li>متابعة الأعمال بالصور' + (p.during ? '' : ' <b>(التوثيق أثناء الأعمال لسه ما بدأش، فمش هيطلع)</b>') + '</li>' +
-    '<li><span>البرنامج الزمني A3 لحد</span> ' + fmtDate(per.to) + ' (<span>' + prSchedMode(PR.qm || (sch ? vQMode() : 'c')) + '</span>)</li>' +
-    '<li>قوة العمل لكل يوم في الفترة</li></ul>' +
+    '<div class="row"><div class="muted grow">اختار التقارير اللي عايز ترفعها (ملفات PDF):</div><button class="btn ghost small" onclick="prDrvAll()">' + (prDrvPicked().length === PR_DRV.length ? 'شيل الكل' : 'اختار الكل') + '</button></div>' +
+    [['works', 'متابعة الأعمال بالصور' + (p.during ? '' : ' <b>(التوثيق أثناء الأعمال لسه ما بدأش، فمش هيطلع)</b>')],
+      ['sched', '<span>البرنامج الزمني A3 لحد</span> ' + fmtDate(per.to) + ' (<span>' + prSchedMode(PR.qm || (sch ? vQMode() : 'c')) + '</span>)'],
+      ['force', 'قوة العمل لكل يوم في الفترة']].map(function (t) {
+      return '<label class="row" style="margin-top:6px"><input type="checkbox" style="width:auto"' + (PR.dsel[t[0]] ? ' checked' : '') + ' onchange="PR.dsel[\'' + t[0] + '\']=this.checked;prRR()"> <span class="muted">' + t[1] + '</span></label>';
+    }).join('') +
     '<div class="muted" style="margin-top:6px"><span>مكانهم في فولدر المشروع:</span> <span class="nt">التقارير / ' + (PR.dk === 'm' ? 'شهري' : 'أسبوعي') + ' / ' + per.from + ' إلى ' + per.to + '</span>. <span>لو رفعت نفس الفترة تاني، الملفات القديمة بتتبدّل.</span></div>' +
-    '<button class="btn block" style="margin-top:10px" onclick="prDriveGo()">⬆ رفع على الدرايف</button></div>' + prRemHtml();
+    '<button class="btn block" style="margin-top:10px" onclick="prDriveGo()">⬆ ' + (prDrvPicked().length === PR_DRV.length ? 'رفع الكل على الدرايف' : 'رفع المختار على الدرايف (' + prDrvPicked().length + ')') + '</button></div>' + prRemHtml();
   var r = PR.dres;
   if (r) h += '<div class="card">' + (r.ok.length ? '<div class="alert ok">✔ <span>اترفعوا</span>: ' + r.ok.map(esc).join('، ') + '</div>' : '') +
     r.bad.map(function (e) { return '<div class="alert err">✕ ' + esc(e) + '</div>'; }).join('') +
@@ -294,9 +300,11 @@ function prDriveGo() {
   var nm = function (t) { return safeFile(t + ' ' + (p.name || '') + ' ' + tag).trim() + '.pdf'; };
   var add = function (name) { return function (b) { if (b) files.push({ name: name, blob: b }); }; };
   var oops = function (what) { return function (e) { if (/^AUTH:/.test(e.message)) throw e; res.bad.push(what + ': ' + e.message); }; };
+  var want = PR.dsel || { works: true, sched: true, force: true };
+  if (!want.works && !want.sched && !want.force) return toast('اختار تقرير واحد على الأقل', 2500);
   busy('بجهّز التقارير…');
   // 1) متابعة الأعمال
-  var step = !p.during ? (res.skip.push('متابعة الأعمال ما طلعتش: التوثيق أثناء الأعمال لسه ما بدأش في المشروع ده.'), Promise.resolve())
+  var step = !want.works ? Promise.resolve() : !p.during ? (res.skip.push('متابعة الأعمال ما طلعتش: التوثيق أثناء الأعمال لسه ما بدأش في المشروع ده.'), Promise.resolve())
     : (PR.proj ? Promise.resolve(PR.proj) : api('getProject', PR.pid).then(function (x) { PR.proj = x; return x; })).then(function (x) {
       S.project = x; var box = $('prDrvBox');
       box.innerHTML = worksHtml({ type: PR.dk === 'm' ? 'month' : 'week', from: per.from, to: per.to });
@@ -309,7 +317,7 @@ function prDriveGo() {
       });
     }).catch(oops('متابعة الأعمال'));
   // 2) البرنامج الزمني لحد آخر يوم في الفترة
-  step = step.then(function () {
+  if (want.sched) step = step.then(function () {
     if (!(typeof vAll === 'function' && vDb())) { res.skip.push('البرنامج الزمني ما طلعش: لسه بيتحمّل، جرّب تاني بعد ثواني.'); return; }
     var was = PR.sd; PR.sd = per.to;
     var c = prSchedCalc(); if (!c.l.length) { PR.sd = was; res.skip.push('البرنامج الزمني ما طلعش: مفيش أنشطة للمشروع ده.'); return; }
@@ -317,7 +325,7 @@ function prDriveGo() {
     return pr2.then(add(nm('البرنامج الزمني')));
   }).catch(oops('البرنامج الزمني'));
   // 3) قوة العمل
-  step = step.then(function () { return prForceRange(per); }).then(function (html) { return pdfSave(html, 'قوة العمل', false, true); }).then(add(nm('قوة العمل'))).catch(oops('قوة العمل'));
+  if (want.force) step = step.then(function () { return prForceRange(per); }).then(function (html) { return pdfSave(html, 'قوة العمل', false, true); }).then(add(nm('قوة العمل'))).catch(oops('قوة العمل'));
   step.then(function () {
     if (!files.length) return;
     busy('برفع ' + files.length + ' ملف على الدرايف…');
