@@ -28,7 +28,7 @@ function vActPlan(a) { var t = today(); return t <= a.start ? 0 : t >= a.end ? 1
 function vActLate(a) { return a.status !== 'مكتمل' && (a.end < today() || vActPlan(a) - vActPct(a) > 15 && a.start < today()); }
 /** إنجاز المشروع = متوسط الأنشطة موزون بمدتها. */
 function vProg(pid) {
-  return vC('prog:' + pid, function () { var l = vAll('act').filter(function (a) { return a.project === pid; }), w = vSum(l, function (a) { return Math.max(1, vDays(a.start, a.end)); }) || 1; return { n: l.length, act: vSum(l, function (a) { return vActPct(a) * Math.max(1, vDays(a.start, a.end)); }) / w, plan: vSum(l, function (a) { return vActPlan(a) * Math.max(1, vDays(a.start, a.end)); }) / w, late: l.filter(vActLate).length }; });
+  return vC('prog:' + pid, function () { var l = vAll('act').filter(function (a) { return a.project === pid; }), w = vSum(l, function (a) { return Math.max(1, vDays(a.start, a.end)); }) || 1; return { n: l.length, act: vSum(l, function (a) { return Math.min(100, vActPct(a)) * Math.max(1, vDays(a.start, a.end)); }) / w, /* البند ما يعدّيش 100% في نسبة المشروع */ plan: vSum(l, function (a) { return vActPlan(a) * Math.max(1, vDays(a.start, a.end)); }) / w, late: l.filter(vActLate).length }; });
 }
 function vLaborOn(pid, day) { var l = vLab(day.slice(0, 7)).filter(function (x) { return x.project === pid && x.day === day; })[0]; return l ? l.workers : []; }
 function vForce(pid) { var t = vMembers(pid), st = t.filter(function (p) { return p.k === 'emp'; }); return { staff: st, here: st.length, labor: vLaborOn(pid, today()).length }; }

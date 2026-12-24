@@ -118,7 +118,7 @@ function prSchedCalc() {
     return x;
   });
   var w = function (x) { return Math.max(1, vDays(x.a.start || D, x.a.end || D)); }, tw = vSum(l, w) || 1;
-  return { l: l, m: m, D: D, plan: vSum(l, function (x) { return x.pl * w(x); }) / tw, act: vSum(l, function (x) { return x.pc * w(x); }) / tw,
+  return { l: l, m: m, D: D, plan: vSum(l, function (x) { return x.pl * w(x); }) / tw, act: vSum(l, function (x) { return Math.min(100, x.pc) * w(x); }) / tw, // البند اللي عدّى التعاقدي بيتحسب في المشروع 100% بس
     n: { done: l.filter(function (x) { return x.st === 'done'; }).length, run: l.filter(function (x) { return x.st === 'run'; }).length, late: l.filter(function (x) { return x.st === 'late'; }).length, wait: l.filter(function (x) { return x.st === 'wait'; }).length } };
 }
 function prSchedMode(m) { return m === 'a' ? 'حسب الكمية الفعلية (المنفذة ÷ الفعلية)' : 'حسب الكمية التعاقدية (المنفذة ÷ التعاقدية)'; }
