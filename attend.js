@@ -215,7 +215,7 @@ function attMe() {
       '<div class="table-wrap"><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th></th></tr>' +
       m.days.slice().reverse().map(function (d) {
         return '<tr><td>' + fmtDayAr(d.date) + '</td><td>' + (d.firstIn || '—') + '</td><td>' + (d.lastOut || (d.open ? '…' : '—')) + '</td><td>' + minsAr(d.mins) + '</td><td>' +
-          (d.leave ? '<span class="chip stage-before">' + attLeaveName(d.leave) + '</span>' : d.holiday && !d.present ? '<span class="chip stage-before">إجازة رسمية</span>' : d.weekend && !d.present ? '<span class="muted">إجازة</span>' : d.absent ? '<span class="chip stage-during">غياب</span>' : '') + (d.late ?'<span class="chip stage-during">تأخير ' + minsAr(d.late) + '</span>' : '') +
+          (d.leave ? '<span class="chip stage-before">' + attLeaveName(d.leave, d.half) + '</span>' : d.holiday && !d.present ? '<span class="chip stage-before">إجازة رسمية</span>' : d.weekend && !d.present ? '<span class="muted">إجازة</span>' : d.absent ? '<span class="chip stage-during">غياب</span>' : '') + (d.late ?'<span class="chip stage-during">تأخير ' + minsAr(d.late) + '</span>' : '') +
           (d.missingOut ? '<span class="chip stage-during">ما سجّلش انصراف</span>' : '') + '</td></tr>';
       }).join('') + '</table></div></div>';
   }
@@ -439,7 +439,7 @@ function attReportHtml(r) {
       return '<h3>' + esc(e.name) + ' — حضر ' + e.present + ' من ' + e.workDays + '</h3><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>الساعات</th><th>الموقع</th><th>ملاحظة</th></tr>' +
         e.days.map(function (d) {
           var note = [];
-          if (d.leave) note.push(attLeaveName(d.leave));
+          if (d.leave) note.push(attLeaveName(d.leave, d.half));
           else if (d.holiday) note.push(d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية');
           else if (d.weekend) note.push(d.present ? 'اشتغل في إجازة' : 'إجازة');
           if (d.absent) note.push('غياب');
@@ -468,7 +468,7 @@ function attXlsx(r) {
     sum.push([e.name, e.email, u.departments.map(deptName).join('، '), u.projects.map(function (p) { return p.name; }).join('، '), e.workDays, e.present, e.absent, e.lateDays, e.lateMins, e.earlyMins, hrs(e.mins), e.missingOut || 0, e.extraDays || 0, e.leaveDays || 0, attLeaveSum(e).replace('—', '')]);
     e.days.forEach(function (d) {
       det.push([e.name, d.date, d.dow, d.firstIn || '', d.lastOut || '', hrs(d.mins || 0), d.late || 0, d.early || 0, d.sites.join(' / '),
-        [d.leave ? attLeaveName(d.leave) : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : ''].filter(Boolean).join(' · ')]);
+        [d.leave ? attLeaveName(d.leave, d.half) : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : ''].filter(Boolean).join(' · ')]);
     });
   });
   return xlsxBlob([{ name: 'الملخص', rows: sum, heads: [0, 3], widths: [26, 30, 24, 28, 11, 9, 9, 11, 15, 18, 10, 16, 15, 11, 26] }, { name: 'التفاصيل', rows: det, heads: [0], widths: [26, 12, 11, 9, 9, 10, 14, 18, 30, 24] }]);
@@ -753,7 +753,7 @@ function lvDays(from, to) {
   if (!attValidDate(from) || !attValidDate(to) || to < from) return 0;
   return attWorkDays(from, to, A.me.settings).length;
 }
-function fmtRange(l) { return l.from === l.to ? fmtDayAr(l.from) : fmtDayAr(l.from) + ' ← ' + fmtDayAr(l.to); }
+function fmtRange(l) { return (l.from === l.to ? fmtDayAr(l.from) : fmtDayAr(l.from) + ' ← ' + fmtDayAr(l.to)) + (LEAVE_HALF[l.half] ? ' · نص يوم (' + LEAVE_HALF[l.half] + ')' : ''); }
 function renderLeaves() {
   if (!A.me) { $('app').innerHTML = ''; busy('بحمّل بياناتك…'); return ATT.call('me').then(function (me) { A.me = me; done(); renderLeaves(); }).catch(fail); }
   var me = A.me, admin = me.role === 'admin' || !!me.leaveApprover, hr = admin && S.from === 'hr', h = '';
@@ -805,7 +805,8 @@ function lvFormHtml(forAdmin) {
   return '<div class="card"><h3>' + (forAdmin ? 'تسجيل إجازة لموظف' : 'طلب إجازة') + '</h3>' +
     (forAdmin ? '<label>الموظف</label><select id="lv_emp">' + LV.data.balances.map(function (b) { return '<option value="' + esc(b.email) + '">' + esc(b.name) + '</option>'; }).join('') + '</select>' : '') +
     '<label>نوع الإجازة</label><select id="lv_type"' + (forAdmin ? '' : ' onchange="lvType()"') + '>' + lvTypeOptions('annual') + '</select><div id="lv_rule" class="muted" style="margin-top:4px"></div>' +
-    '<div class="row"><div class="grow"><label>من</label><input id="lv_from" type="date" value="' + day + '" onchange="LV.auto=false;if($(\'lv_to\').value<this.value||$(\'lv_type\').value===\'excuse\')$(\'lv_to\').value=this.value;lvCount()"></div>' +
+    '<div id="lv_halfBox"><label>المدة</label><select id="lv_half" onchange="lvHalf()"><option value="">يوم كامل أو أكتر</option><option value="am">نص يوم: ' + LEAVE_HALF.am + '</option><option value="pm">نص يوم: ' + LEAVE_HALF.pm + '</option></select></div>' +
+    '<div class="row"><div class="grow"><label>من</label><input id="lv_from" type="date" value="' + day + '" onchange="LV.auto=false;if($(\'lv_to\').value<this.value||$(\'lv_type\').value===\'excuse\'||$(\'lv_half\').value)$(\'lv_to\').value=this.value;lvCount()"></div>' +
     '<div class="grow"><label>لحد</label><input id="lv_to" type="date" value="' + day + '" onchange="lvCount()"></div></div>' +
     '<div id="lv_count" class="muted" style="margin-top:4px"></div>' +
     (forAdmin ? '' : '<div id="lv_rep" class="hide"><label>التقرير الطبي (مطلوب)</label><label class="btn ghost block" style="margin:0">⬆ <span>اختار صورة أو PDF</span><input type="file" accept="image/*,application/pdf" class="hide" onchange="lvPick(this)"></label>' +
@@ -817,7 +818,15 @@ function lvFormHtml(forAdmin) {
 }
 function lvCount() {
   var n = lvDays($('lv_from').value, $('lv_to').value), el = $('lv_count');
+  if (el && n && $('lv_half') && $('lv_half').value) { el.innerHTML = '<b>نص يوم</b> (بيتحسب 0.5 يوم)'; return; }
   if (el) el.innerHTML = n ? '<b>' + n + '</b> يوم عمل (من غير أيام الإجازة الأسبوعية)' : '<span style="color:var(--err)">الفترة دي ما فيهاش أيام عمل، أو التاريخ غلط.</span>';
+}
+/** نص يوم: يوم واحد بس، فـ «لحد» بيبقى نفس «من». */
+function lvHalf() {
+  var h = $('lv_half').value, to = $('lv_to');
+  if (h) to.value = $('lv_from').value;
+  to.disabled = !!h || $('lv_type').value === 'excuse';
+  lvCount();
 }
 /** نوع الإجازة اتغيّر: الشرط بتاعه، ومكان التقرير للمرضية بس، وتاريخ مناسب لو الموظف لسه ما اختارش. */
 function lvType() {
@@ -827,7 +836,10 @@ function lvType() {
   if (t === 'excuse') { to.value = f.value > today ? (f.value = today) : f.value; }
   f.min = t === 'annual' ? attDateAdd(today, ANNUAL_AHEAD) : attDateAdd(today, t === 'mission' ? -7 : -30);
   f.max = to.max = t === 'excuse' ? today : '';
-  to.disabled = t === 'excuse';
+  var noHalf = t === 'excuse' || t === 'mission'; if (noHalf) $('lv_half').value = '';
+  $('lv_halfBox').classList.toggle('hide', noHalf);
+  if ($('lv_half').value) to.value = f.value;
+  to.disabled = t === 'excuse' || !!$('lv_half').value;
   $('lv_rep').classList.toggle('hide', t !== 'sick');
   $('lv_rule').textContent = t === 'annual' ? 'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح: ' + fmtDayAr(first)
     : t === 'sick' ? 'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.'
@@ -869,7 +881,8 @@ function lvReport(id, from) {
   }).catch(fail);
 }
 function lvSubmit(forAdmin) {
-  var l = { type: $('lv_type').value, from: $('lv_from').value, to: $('lv_to').value, note: $('lv_note').value };
+  var l = { type: $('lv_type').value, from: $('lv_from').value, to: $('lv_to').value, note: $('lv_note').value, half: $('lv_half').value };
+  if (l.half) l.to = l.from;
   if (!lvDays(l.from, l.to)) return alert('اختار فترة فيها أيام عمل.');
   var rule = forAdmin ? '' : attLeaveRule(l, A.me.now.date, A.me.settings, !!LV.report);
   if (rule) return alert(rule);
