@@ -181,9 +181,11 @@ V.P.hrhome = function () {
 };
 
 // ================= قايمة الأفراد =================
+/** القسم id هو top نفسه أو قسم جواه (الإدارة الهندسية فيها قسم التراث والمعماري، والقطاع فيه إداراته) من DEPT_TREE. */
+function vDeptUnder(id, top) { return id === top || (typeof DEPT_TREE !== 'undefined' ? DEPT_TREE : []).some(function (t) { return t[0] === top && t[1].indexOf(id) >= 0; }); }
 function vPplRows() {
   var f = V.flt.ppl = V.flt.ppl || { q: '' }, q = vNorm(f.q);
-  return vPeople().filter(function (p) { return (!q || vNorm([p.n, p.code, p.job, p.email].join(' ')).indexOf(q) >= 0) && (!f.k || p.k === f.k) && (!f.d || p.k === 'emp' && p.deps.some(function (d) { return d.id === f.d; })) && (!f.p || (f.p === 'none' ? !p.projs.length : p.projs.some(function (x) { return x.id === f.p; }))) && (!f.s || (f.s === 'on') === !!p.on); });
+  return vPeople().filter(function (p) { return (!q || vNorm([p.n, p.code, p.job, p.email].join(' ')).indexOf(q) >= 0) && (!f.k || p.k === f.k) && (!f.d || p.k === 'emp' && p.deps.some(function (d) { return vDeptUnder(d.id, f.d); })) && (!f.p || (f.p === 'none' ? !p.projs.length : p.projs.some(function (x) { return x.id === f.p; }))) && (!f.s || (f.s === 'on') === !!p.on); });
 }
 var VPPL_H = ['الاسم', 'الكود', 'الوظيفة', 'الإدارة', 'المشروع', 'النهارده', 'العقد', 'المستندات'];
 function vPplRow(p) { return ['<span class="vwho"><span class="vav">' + vIni(p.n) + '</span><b class="nt">' + esc(p.n) + '</b></span>', '<span class="code">' + esc(p.code) + '</span>', '<span class="nt">' + esc(p.job) + '</span>', p.k === 'wrk' ? 'عمالة' : vDeps(p), vProjsOf(p), esc(p.on ? vTodayOf(p) : 'موقوف'), vB(vCState(p)), vDocsOk(p) + ' / ' + VDOCS.length]; }
