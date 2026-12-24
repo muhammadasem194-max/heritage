@@ -108,7 +108,7 @@ function shOwed(l) {
   var out = [];
   if (SH.toBal) l.forEach(function (e) {
     shCalc(e).rows.forEach(function (r) {
-      if (r.off !== 'balance' || !r.absent) return;
+      if (r.off !== 'balance' || !r.absent || r.half) return; // يوم فيه نص إجازة متسجّلة: ما يتسجّلش عليه يوم كامل
       var p = out[out.length - 1];
       if (p && p.email === e.email && attDateAdd(p.to, 1) === r.date) p.to = r.date; else out.push({ email: e.email, from: r.date, to: r.date });
     });
