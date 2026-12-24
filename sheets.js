@@ -75,7 +75,8 @@ function shCtl(title, draw) {
   if (!SH.month) SH.month = now;
   var h = hrTabs() + '<div class="card no-print"><h3 style="margin-top:0">' + title + '</h3><input type="month" aria-label="الشهر" data-q max="' + now + '" value="' + SH.month + '" onchange="shPick(this.value)">' +
     '<div style="margin-top:6px">' + [[now, 'الشهر ده'], [last, 'الشهر اللي فات']].map(function (x) { return '<button class="chip tog' + (SH.month === x[0] ? ' sel' : '') + '" onclick="shPick(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>' +
-    '<label class="post-ck"><input type="checkbox" data-q ' + (SH.toBal ? 'checked ' : '') + 'onchange="SH.toBal=this.checked;attRR()"><span><b>اخصم الغياب من رصيد الإجازات</b><br><small class="muted">' + (SH.toBal ? 'الغياب من غير إجازة معتمدة بيتخصم من الرصيد، ولو الرصيد خلص بيتخصم من الراتب.' : 'القاعدة العامة: الغياب من غير إجازة معتمدة بيتخصم من الراتب.') + '</small></span></label>' +
+    (SH.month + '-01' >= ATT_RULES_FROM ? '<div class="muted" style="margin:8px 0">الغياب من غير إذن: كل يوم بيوم من الراتب ويوم من رصيد الإجازات. لو الرصيد خلص، يومين من الراتب.</div>' :
+    '<label class="post-ck"><input type="checkbox" data-q ' + (SH.toBal ? 'checked ' : '') + 'onchange="SH.toBal=this.checked;attRR()"><span><b>اخصم الغياب من رصيد الإجازات</b><br><small class="muted">' + (SH.toBal ? 'الغياب من غير إجازة معتمدة بيتخصم من الرصيد، ولو الرصيد خلص بيتخصم من الراتب.' : 'القاعدة العامة: الغياب من غير إجازة معتمدة بيتخصم من الراتب.') + '</small></span></label>') +
     (SH.data ? fltHtml(SH, 'SH', draw) : '') + '</div><div id="shBody"></div>';
   $('attBody').innerHTML = h;
 }
