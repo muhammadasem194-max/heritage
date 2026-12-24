@@ -287,6 +287,8 @@ function prForceRange(per) {
       '<h2>يوميات العمال بالمهنة</h2>' + (trades.length ? rpTable(['المهنة', 'يوميات (نص اليوم = 0.5)'], trades) : '<div class="muted">مفيش عمالة متسجلة في الفترة.</div>') + '</div>';
   });
 }
+/** أقصى حجم لملف واحد بيترفع: رفع الدرايف المباشر لحد 5 ميجا، والسيرفر بيستلم الملف نص base64 (أكبر بالتلت). */
+var PR_DRV_MAX = 4 * 1024 * 1024;
 function prDriveGo() {
   var pr = PR, p = prProject(), per = prDrvPeriod(PR.dk, PR.dd), files = [], res = { ok: [], bad: [], skip: [], url: '' }, tag = per.from + ' إلى ' + per.to;
   var nm = function (t) { return safeFile(t + ' ' + (p.name || '') + ' ' + tag).trim() + '.pdf'; };
@@ -301,8 +303,10 @@ function prDriveGo() {
       return prImgWait(box).then(function (miss) {
         if (miss) res.skip.push('متابعة الأعمال: ' + miss + ' صورة ما اتحمّلتش وطلعت فاضية.');
         var html = box.innerHTML; box.innerHTML = '';
-        return pdfSave(html, 'متابعة الأعمال', false, true);
-      }).then(add(nm('متابعة الأعمال')));
+        return pdfSave(html, 'متابعة الأعمال', false, true, PR_DRV_MAX);
+      }).then(function (parts) { // الصور كتير: الملف بيتقسم أجزاء علشان الرفع ما يفشلش
+        parts.forEach(function (b, i) { add(nm('متابعة الأعمال' + (parts.length > 1 ? ' - جزء ' + (i + 1) + ' من ' + parts.length : '')))(b); });
+      });
     }).catch(oops('متابعة الأعمال'));
   // 2) البرنامج الزمني لحد آخر يوم في الفترة
   step = step.then(function () {
