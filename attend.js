@@ -245,11 +245,11 @@ function attFaceDetector() {
   ATT_FD.catch(function () { ATT_FD = null; });
   return ATT_FD;
 }
-/** 'yes' فيه وش، 'no' مفيش وش، '' الفحص ما اشتغلش على الموبايل ده (البصمة بتتقبل وبتتعلّم «ما اتفحصش»). */
+/** dataUrl: صورة كاملة أو base64 بس (compressImage بترجّع data من غير المقدمة). 'yes' فيه وش، 'no' مفيش وش، '' الفحص ما اشتغلش على الموبايل ده (البصمة بتتقبل وبتتعلّم «ما اتفحصش»). */
 function attFaceCheck(dataUrl) {
   var late = new Promise(function (res) { setTimeout(function () { res(''); }, 25000); });
   var run = attFaceDetector().then(function (fd) {
-    return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = dataUrl; }).then(function (im) {
+    return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = /^data:/.test(dataUrl) ? dataUrl : 'data:image/jpeg;base64,' + dataUrl; }).then(function (im) {
       var r = fd.detect(im); return r && r.detections && r.detections.length ? 'yes' : 'no';
     });
   }).catch(function () { return ''; });
