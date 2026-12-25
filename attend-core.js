@@ -354,7 +354,7 @@ function attDaySummary(recs, settings, date, isPast, emp) {
   return {
     date: date, present: !!firstIn, firstIn: firstIn ? firstIn.time : '', lastOut: lastOut ? lastOut.time : '', dayMins: attDayMins(emp, st),
     mins: mins, late: late, lateRaw: lateRaw, early: early, missingOut: missingOut, open: !!(lastPair && !lastPair.out),
-    faceReview: recs.filter(function (r) { return r.face === 'none'; }).length, // بصمات الوش فيها ما اتفحصش: محتاجة مراجعة الموارد البشرية
+    faceReview: 0, // متوقف: فحص الوش على الموبايل ما بيرجّعش نتيجة، فكل البصمات كانت بتبان محتاجة مراجعة
     sites: Object.keys(sites), pairs: pairs.map(function (p) {
       return { in: p.in.time, out: p.out ? p.out.time : '', inSite: p.in.siteName, outSite: p.out ? p.out.siteName : '', inSelfie: p.in.selfieId || '', outSelfie: p.out ? p.out.selfieId || '' : '' };
     })
@@ -988,8 +988,6 @@ function attHandle(store, email, action, p, now, extra) {
     }); } catch (e) { if (store.dropSelfie) try { store.dropSelfie(selfieId); } catch (x) { } throw e; }
     finally {
       if (okIn && p.type === 'in' && chk.lateRaw > 0) try { attLateNotify(); } catch (x) { }
-      // الوش ما اتفحصش (موبايل قديم أو نسخة قديمة أو طلب متعدّل): البصمة اتقبلت علشان الحضور ما يضيعش، بس الموارد البشرية لازم تراجعها
-      if (okIn && face === '' && !emp.noFace) try { attNotify(attHrList(attApprovers([], [], false)), 'بصمة محتاجة مراجعة: الوش ما اتفحصش — ' + (emp.name || email), (emp.name || email) + ' سجّل ' + (p.type === 'in' ? 'حضور' : 'انصراف') + ' ' + now.date + ' ' + now.time + ' من غير فحص الوش على الموبايل.\nراجع صورة السيلفي من الحضور ← النهارده (اليوم ده).', 'push'); } catch (x) { }
     }
   }
 
