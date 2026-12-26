@@ -232,42 +232,18 @@ function attCoarseMsg(acc) {
     'أندرويد: الإعدادات ← التطبيقات ← Chrome ← الأذونات ← الموقع ← «السماح أثناء الاستخدام» وشغّل «استخدام الموقع الدقيق».\n' +
     'آيفون: الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← Safari (أو مواقع Safari) ← شغّل «الموقع الدقيق».\n\nواتأكد إن الـ GPS شغال، وجرّب «أنا فين؟» الأول.';
 }
-// ---------- فحص الوش في السيلفي ----------
-// أداة كشف الوشوش من جوجل (MediaPipe)، بتشتغل على الموبايل نفسه. بتنزل أول مرة وبعدها من الكاش.
-var ATT_FV = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14', ATT_FD = null;
-function attFaceDetector() {
-  if (ATT_FD) return ATT_FD;
-  ATT_FD = new Function('u', 'return import(u)')(ATT_FV + '/vision_bundle.mjs').then(function (m) {
-    return m.FilesetResolver.forVisionTasks(ATT_FV + '/wasm').then(function (fs) {
-      return m.FaceDetector.createFromOptions(fs, { baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite', delegate: 'CPU' }, runningMode: 'IMAGE', minDetectionConfidence: 0.5 });
-    });
-  });
-  ATT_FD.catch(function () { ATT_FD = null; });
-  return ATT_FD;
-}
-/** dataUrl: صورة كاملة أو base64 بس (compressImage بترجّع data من غير المقدمة). 'yes' فيه وش، 'no' مفيش وش، '' الفحص ما اشتغلش على الموبايل ده (البصمة بتتقبل وبتتعلّم «ما اتفحصش»). */
-function attFaceCheck(dataUrl) {
-  var late = new Promise(function (res) { setTimeout(function () { res(''); }, 25000); });
-  var run = attFaceDetector().then(function (fd) {
-    return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = /^data:/.test(dataUrl) ? dataUrl : 'data:image/jpeg;base64,' + dataUrl; }).then(function (im) {
-      var r = fd.detect(im); return r && r.detections && r.detections.length ? 'yes' : 'no';
-    });
-  }).catch(function () { return ''; });
-  return Promise.race([run, late]);
-}
+// ---------- مقارنة الوش ----------
+// السيرفر بيقارن السيلفي بالصورة المرجعية للموظف (Amazon Rekognition). مفيش أي فحص تقيل على الموبايل.
 function attPunch(type, input) {
   var file = input.files && input.files[0];
   input.value = '';
   if (!file) return;
-  var selfie, face = '';
-  // المكان بيبدأ يتحدد على طول، مع تجهيز الصورة وفحص الوش (مش بعدهم)، علشان الـ GPS ياخد وقته.
+  var selfie;
+  // المكان بيبدأ يتحدد على طول، مع تجهيز الصورة (مش بعدها)، علشان الـ GPS ياخد وقته.
   var posP = attGetPos(); posP.catch(function () { });
   busy('بجهّز الصورة…');
   compressImage(file, 640, 0.7).then(function (img) {
     selfie = img.data;
-    if (A.me && A.me.noFace) return;
-    busy('بتأكد إن الصورة فيها وش…');
-    return attFaceCheck(selfie).then(function (f) { face = f; if (f === 'no') throw new Error('الصورة لازم يبان فيها وشك. صوّر تاني بالكاميرا الأمامية، ووشك قدام الكاميرا.'); });
   }).then(function () {
     busy('بحدد مكانك… (ممكن ياخد لحد 30 ثانية)');
     return posP;
@@ -275,7 +251,7 @@ function attPunch(type, input) {
     if (pos.acc >= ATT_COARSE) throw new Error(attCoarseMsg(pos.acc));
     A.pos = pos;
     busy(type === 'in' ? 'بسجّل الحضور…' : 'بسجّل الانصراف…');
-    return ATT.call('punch', { type: type, pos: pos, selfie: selfie, face: face, device: navigator.userAgent });
+    return ATT.call('punch', { type: type, pos: pos, selfie: selfie, device: navigator.userAgent });
   }).then(function (r) {
     done();
     toast('✔ اتسجّل ' + (type === 'in' ? 'الحضور' : 'الانصراف') + ' ' + r.time + ' — ' + r.siteName + (r.late ? ' (تأخير ' + minsAr(r.late) + ')' : ''), 5000);
@@ -306,7 +282,7 @@ function attToday() {
   if (!es.length) h += '<div class="empty">مفيش موظفين لسه — ضيفهم من «إدارة ملفات الموظفين والعمالة».</div>';
   // بصمات الوش فيها ما اتفحصش على الموبايل (نسخة قديمة أو موبايل مش بيدعم الفحص): اتقبلت، بس محتاجة مراجعة الصورة
   var fr = es.filter(function (e) { return e.faceReview; });
-  if (fr.length) h += '<div class="card"><div class="alert warn" style="margin-top:0"><b>بصمات محتاجة مراجعة الموارد البشرية</b> (الوش ما اتفحصش على الموبايل): <span class="nt">' + fr.map(function (e) { return esc(e.name) + ' (' + e.faceReview + ')'; }).join('، ') + '</span>. افتح اسم الموظف وراجع صورة السيلفي.</div></div>';
+  if (fr.length) h += '<div class="card"><div class="alert warn" style="margin-top:0"><b>بصمات محتاجة مراجعة الموارد البشرية</b> (مقارنة الوش مش متأكدة إنه صاحب الحساب): <span class="nt">' + fr.map(function (e) { return esc(e.name) + ' (' + e.faceReview + ')'; }).join('، ') + '</span>. افتح اسم الموظف وراجع صورة السيلفي.</div></div>';
   // كل موقع ومين فيه، وبعدهم اللي ما حضرش واللي في إجازة
   var names = A.admin.sites.filter(function (s) { return s.active !== false; }).map(function (s) { return s.name; });
   es.forEach(function (e) { if ((e.status === 'in' || e.status === 'out') && names.indexOf(e.site) < 0) names.push(e.site); });
@@ -354,7 +330,11 @@ function attVoid(email, undo) {
 }
 var ATT_PHOTOS = {};
 /** نتيجة فحص الوش لكل صورة (من سجلات اليوم). */
-function attFaceTag(id) { var r = (A.day && A.day.records || []).filter(function (x) { return x.selfieId === id; })[0], f = r && r.face; return f === 'none' ? '<div class="chip warn" style="font-size:11px">الوش ما اتفحصش</div>' : f === 'free' ? '<div class="chip" style="font-size:11px">معفي من فحص الوش</div>' : ''; }
+function attFaceTag(id) {
+  var r = (A.day && A.day.records || []).filter(function (x) { return x.selfieId === id; })[0], f = r && r.face, sim = r && r.faceSim ? ' ' + r.faceSim + '%' : '';
+  return f === 'yes' && sim ? '<div class="chip" style="font-size:11px">✓ الوش مطابق' + sim + '</div>' : f === 'review' ? '<div class="chip warn" style="font-size:11px">راجع الوش' + (sim || ' (المقارنة ما اشتغلتش)') + '</div>' :
+    f === 'none' ? '<div class="chip warn" style="font-size:11px">الوش ما اتقارنش</div>' : f === 'free' ? '<div class="chip" style="font-size:11px">معفي من فحص الوش</div>' : '';
+}
 function attPhotoBox(id, cap) {
   return '<div style="text-align:center;font-size:12px"><img class="att-selfie" data-sid="' + esc(id) + '" alt="">' + '<div>' + cap + '</div>' + attFaceTag(id) + '</div>';
 }
@@ -563,7 +543,11 @@ function attEmps() {
       (!attIsGuard(e.email) ? '<div class="alert warn" style="margin-top:8px">مسماه مش «فرد أمن»، بس عليه شيفت. الشيفت بيفضل زي ما هو لحد ما تختار «عادي» وتأكد.</div>' : '') +
       (A.edit.existing ? '<label style="margin-top:8px;display:block">لو غيّرت الشيفت: يبدأ من يوم</label><input id="ae_sfrom" type="date" min="' + esc(A.me.now.date) + '" value="' + esc(e.shiftFrom && e.shiftFrom > A.me.now.date ? e.shiftFrom : '') + '">' +
         '<div class="muted">التغيير بيبدأ من النهارده أو بعده بس، والأيام اللي فاتت بتفضل محسوبة على الشيفت اللي كان وقتها. لو سبته فاضي، التغيير بيبدأ من النهارده.' + (e.shiftFrom ? ' آخر تغيير: من ' + esc(e.shiftFrom) + '، وقبله كان ' + attShiftName(attShiftOn(e, attDateAdd(e.shiftFrom, -1))) + '.' : '') + '</div>' : '')) +
-      '<label class="row" style="margin-top:8px"><input id="ae_noface" type="checkbox" style="width:auto" ' + (e.noFace ? 'checked' : '') + '> من غير فحص الوش (البصمة تتقبل حتى لو الصورة مفيهاش وش)</label>' +
+      (A.edit.existing ? '<div class="acc-box" style="margin-top:8px"><b>الصورة المرجعية لمقارنة الوش</b>' +
+        (e.faceRef ? '<div style="text-align:center;margin-top:6px"><img class="att-selfie" data-sid="' + esc(e.faceRef) + '" alt=""></div>' : '<div class="muted">لسه ما اتسجّلتش. من غيرها بصماته بتتسجّل «الوش ما اتقارنش».</div>') +
+        '<label class="btn ghost block" style="margin:6px 0 0">📷 <span>' + (e.faceRef ? 'غيّر الصورة' : 'صوّر الموظف أو اختار صورته') + '</span><input type="file" accept="image/*" class="hide" onchange="attFaceRefPick(this)"></label>' +
+        '<div class="muted">وش الموظف من قدام وواضح، في إضاءة كويسة، من غير نضارة شمس. كل سيلفي بعد كده بيتقارن بالصورة دي عن طريق خدمة Amazon، فلازم موافقة الموظف.</div></div>' : '') +
+      '<label class="row" style="margin-top:8px"><input id="ae_noface" type="checkbox" style="width:auto" ' + (e.noFace ? 'checked' : '') + '> من غير فحص الوش (البصمة تتقبل من غير مقارنة)</label>' +
       '<label class="row" style="margin-top:8px"><input id="ae_act" type="checkbox" style="width:auto" ' + (e.active !== false ? 'checked' : '') + '> شغال (لو اتشال، ما يقدرش يسجّل)</label>' +
       '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveEmp()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
   } else if (A.bulk) {
@@ -577,6 +561,7 @@ function attEmps() {
   $('attBody').innerHTML = h;
   attEmpList();
   attPnl();
+  if (A.edit && A.edit.v && A.edit.v.faceRef) attLoadPhotos();
   if (!STAFF.list) staffLoad().then(function () { if ($('empList')) { var typing = $('empFlt').contains(document.activeElement); $('empFlt').innerHTML = fltHtml(A.empF, 'A.empF', 'attEmpList()'); if (typing) { var q = $('empFlt').querySelector('input'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } attEmpList(); if (!canPanel()) attPnl(); } });
 }
 function attPnl() {
@@ -685,6 +670,20 @@ function attClearShifts() {
     if (!y) return; busy();
     ATT.call('clearShifts').then(function (r) { A.admin.employees = r.employees; A.day = null; SH.data = null; A.rep = null; done(); toast('✔ اتشال الشيفت من ' + r.cleared.length + ' موظف', 3500); attRR(); }).catch(fail);
   });
+}
+/** الإدارة بتسجّل الصورة المرجعية للموظف. السيرفر بيتأكد إن فيها وش واضح قبل ما يحفظها. */
+function attFaceRefPick(input) {
+  var file = input.files && input.files[0], em = A.edit && A.edit.v && A.edit.v.email;
+  input.value = '';
+  if (!file || !em) return;
+  busy('بتأكد من الصورة وبحفظها…');
+  compressImage(file, 640, 0.8).then(function (img) { return ATT.call('faceRef', { email: em, photo: img.data }); }).then(function (r) {
+    done();
+    (A.admin && A.admin.employees || []).forEach(function (x) { if (x.email === r.email) x.faceRef = r.faceRef; });
+    if (A.edit && A.edit.v && A.edit.v.email === r.email) A.edit.v.faceRef = r.faceRef;
+    toast('✔ اتسجّلت الصورة المرجعية', 4000);
+    attRR();
+  }).catch(function (e) { done(); toast(e && e.message || String(e), 6000); });
 }
 function attEditEmp(email) {
   var e = A.admin.employees.filter(function (x) { return x.email === email; })[0];

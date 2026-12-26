@@ -354,7 +354,7 @@ function attDaySummary(recs, settings, date, isPast, emp) {
   return {
     date: date, present: !!firstIn, firstIn: firstIn ? firstIn.time : '', lastOut: lastOut ? lastOut.time : '', dayMins: attDayMins(emp, st),
     mins: mins, late: late, lateRaw: lateRaw, early: early, missingOut: missingOut, open: !!(lastPair && !lastPair.out),
-    faceReview: 0, // متوقف: فحص الوش على الموبايل ما بيرجّعش نتيجة، فكل البصمات كانت بتبان محتاجة مراجعة
+    faceReview: recs.filter(function (r) { return r.face === 'review'; }).length, // مقارنة الوش ما اتأكدتش (نسبة متوسطة أو الخدمة ما ردّتش)
     sites: Object.keys(sites), pairs: pairs.map(function (p) {
       return { in: p.in.time, out: p.out ? p.out.time : '', inSite: p.in.siteName, outSite: p.out ? p.out.siteName : '', inSelfie: p.in.selfieId || '', outSelfie: p.out ? p.out.selfieId || '' : '' };
     })
@@ -598,6 +598,20 @@ function attDevList(l) { return (l || []).map(function (d) { return { email: d.e
   hasPc: !!d.pc, pcName: d.pcName || '', pcSince: d.pcSince || '', pcPend: !!d.pcPend, pcPendName: d.pcPendName || '', pcPendAt: d.pcPendAt || '' }; }); }
 /** كمبيوتر مربوط من غير تسجيل حضور: للإدارة الهندسية وأقسامها والمكتب الفني، بموافقة مجلس الإدارة. */
 var PC_DEPTS = ['engineering', 'eng_heritage', 'eng_arch', 'techoffice'];
+/** مقارنة السيلفي بالصورة المرجعية للموظف (على السيرفر).
+ *  yes مطابق، review مش متأكد أو الخدمة ما ردّتش (البصمة بتتقبل وبتتعلّم للمراجعة)، none مالوش صورة مرجعية، free معفي.
+ *  مفيش وش في السيلفي، أو الوش مش مطابق خالص: البصمة بتترفض. */
+var FACE_OK = 90, FACE_MIN = 60;
+function attFaceMatch(store, emp, selfie) {
+  if (emp.noFace) return { face: 'free', sim: '' };
+  if (!emp.faceRef || !store.compareFace) return { face: 'none', sim: '' };
+  var sim;
+  try { sim = store.compareFace(emp.faceRef, selfie, true); } catch (e) { return { face: 'review', sim: '' }; }
+  if (sim === null) throw new Error('الصورة لازم يبان فيها وشك. صوّر تاني بالكاميرا الأمامية، ووشك قدام الكاميرا.');
+  sim = Math.round(sim);
+  if (sim < FACE_MIN) throw new Error('الوش مش مطابق للصورة المسجّلة لصاحب الحساب. صوّر تاني في إضاءة كويسة، ولو المشكلة فضلت كلّم الموارد البشرية.');
+  return { face: sim >= FACE_OK ? 'yes' : 'review', sim: sim };
+}
 function attHandle(store, email, action, p, now, extra) {
   email = String(email || '').toLowerCase();
   extra = extra || {};
@@ -970,9 +984,7 @@ function attHandle(store, email, action, p, now, extra) {
     var pSites = store.sites(), check = function () { return attCheckPunch({ emp: emp, sites: pSites, settings: settings, today: shiftToday(), type: p.type, pos: p.pos, now: now }); };
     var chk = check();
     if (!p.selfie) throw new Error('لازم صورة سيلفي مع التسجيل.');
-    // فحص الوش بيحصل على الموبايل: yes فيه وش، no مفيش، فاضي ما اتفحصش (موبايل قديم أو نسخة قديمة)
-    var face = p.face === 'yes' || p.face === 'no' ? p.face : '';
-    if (face === 'no' && !emp.noFace) throw new Error('الصورة لازم يبان فيها وشك. صوّر تاني بالكاميرا الأمامية.');
+    var fc = attFaceMatch(store, emp, p.selfie); // قبل رفع الصورة: لو اترفضت ما يتحفظش حاجة
     var okIn = false, selfieId = store.saveSelfie(p.selfie, now.date + '_' + now.time.replace(':', '') + '_' + (emp.name || email).replace(/[\\\/:*?"<>|]/g, '') + '_' + (p.type === 'in' ? 'حضور' : 'انصراف') + '.jpg');
     // الصورة اترفعت خلاص. القفل للكتابة بس، وبنراجع تاني جواه علشان دوستين ورا بعض ما يتسجّلوش مرتين
     try { return attLocked(store, function () {
@@ -981,7 +993,7 @@ function attHandle(store, email, action, p, now, extra) {
       date: now.date, time: now.time, mins: now.mins, iso: now.iso, email: email, name: emp.name, type: p.type,
       siteId: chk.site.id, siteName: chk.site.name, lat: +(+p.pos.lat).toFixed(6), lng: +(+p.pos.lng).toFixed(6),
       acc: Math.round(+p.pos.acc || 0), dist: chk.dist, late: chk.late, selfieId: selfieId, device: String(p.device || '').slice(0, 120),
-      face: face === 'yes' ? 'yes' : emp.noFace ? 'free' : 'none'
+      face: fc.face, faceSim: fc.sim
     };
     store.append(rec); okIn = true;
     return attPublicRec(rec);
@@ -1007,6 +1019,16 @@ function attHandle(store, email, action, p, now, extra) {
   }
 
   needAdmin();
+  // الصورة المرجعية للموظف: الإدارة بس اللي تسجّلها أو تغيّرها. السيلفي بيتقارن بيها مع كل بصمة
+  if (action === 'faceRef') {
+    var fe = emps.filter(function (x) { return x.email === String(p.email || '').trim().toLowerCase(); })[0];
+    if (!fe) throw new Error('الموظف ده مش في نظام الحضور');
+    if (!p.photo) throw new Error('اختار صورة للموظف');
+    if (!store.compareFace || !store.saveFaceRef) throw new Error('مقارنة الوش مش متاحة على السيرفر ده');
+    var self = store.compareFace(p.photo, p.photo); // الصورة مع نفسها: بتتأكد إن فيها وش واضح
+    if (self === null) throw new Error('الصورة مفيهاش وش واضح. صوّر الموظف من قدام في إضاءة كويسة.');
+    return { email: fe.email, faceRef: store.saveFaceRef(fe, p.photo) };
+  }
   if (action === 'admin' && extra.admin && store.staff) { // من حسابات الشركة. لو وقعت، الشاشة تفتح عادي باللي في الشيت
     try { if (staffList() && attSyncStaff(store, staffList(), now)) emps = store.employees(); } catch (e) { }
   }
@@ -1150,7 +1172,7 @@ function attHandle(store, email, action, p, now, extra) {
   throw new Error('طلب غير معروف: ' + action);
 }
 function attPublicRec(r) {
-  return { date: r.date, time: r.time, mins: r.mins, email: r.email, name: r.name, type: r.type, siteId: r.siteId, siteName: r.siteName, dist: r.dist, acc: r.acc, late: r.late, selfieId: r.selfieId, face: r.face || '' };
+  return { date: r.date, time: r.time, mins: r.mins, email: r.email, name: r.name, type: r.type, siteId: r.siteId, siteName: r.siteName, dist: r.dist, acc: r.acc, late: r.late, selfieId: r.selfieId, face: r.face || '', faceSim: r.faceSim || '' };
 }
 
 /** حالة كل موظف في يوم معين (للوحة «النهارده»). */
