@@ -82,8 +82,8 @@ function attStAt(st, date) {
   if (!w) return st;
   var o = Object.assign({}, st); ATT_HIST_KEYS.forEach(function (k) { o[k] = w[k]; }); return o;
 }
-/** إعدادات رصيد السنة (الرصيد الافتراضي وأقصى عارضة): اللي كانت شغالة في بدايتها. أي تغيير وسط السنة بيبدأ من 1 يناير اللي بعدها. */
-function attYearSt(st, year) { return attStAt(st, (+year - 1) + '-12-31'); }
+/** إعدادات رصيد السنة: الرصيد الافتراضي وأقصى عارضة بس من اللي كان شغال في بدايتها (أي تغيير وسطها بيبدأ من 1 يناير اللي بعدها)، والباقي زي ما هو. */
+function attYearSt(st, year) { var w = attStAt(st, (+year - 1) + '-12-31'); return w === st ? st : Object.assign({}, st, { annualDays: w.annualDays, casualMax: w.casualMax }); }
 /**
  * الإعدادات اللي يوم date بيتحسب عليها. يوم التغيير نفسه فيه ناس سجّلت قبل التغيير، فبيتحسب بالأسهل من القديم والجديد:
  * البداية المتأخرة، والساعات الأقل، والسماح الأكبر، واليوم إجازة لو كان إجازة في أي واحد منهم.
