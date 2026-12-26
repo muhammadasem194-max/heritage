@@ -40,6 +40,7 @@ function attSettings(s) {
   o.siteHours = s.siteHours && typeof s.siteHours === 'object' ? s.siteHours : {}; // {كود الموقع: {start, end, prevStart, prevEnd, from}}
   o.voids = s.voids && typeof s.voids === 'object' ? s.voids : {}; // {إيميل: {يوم: {reason, by, at}}} حضور لغاه عضو مجلس الإدارة
   o.hist = attSetHist(s.hist); // إعدادات الشركة قبل كل تغيير
+  if (s.histBad || attSetHistBad(s.hist)) o.histBad = true; // الخانة مش مقرية كلها: الحفظ بيترفض والإدارة بتتنبّه
   if (s.start0) { o.start0 = s.start0; o.dayLen = s.dayLen; } // إعدادات يوم التغيير نفسه (attStOn)
   return o;
 }
@@ -50,14 +51,28 @@ var ATT_HIST_KEYS = ['start', 'end', 'grace', 'weekend', 'annualDays', 'casualMa
  * خانة hist في شيت الإعدادات: «v1;2027-01-05|08:00|17:00|15|5|21|6;…» الأحدث الأول. كل جزء = الإعدادات اللي كانت شغالة قبل التاريخ ده.
  * نص بيبدأ بحرف علشان الشيت ما يحوّلوش لتاريخ أو وقت. مفيش خانة = الإعدادات الحالية شغالة من الأول.
  */
-function attSetHist(h) {
-  if (Array.isArray(h)) return h;
-  return String(h || '').split(';').slice(1).map(function (x) {
-    var p = x.split('|'), o = { to: p[0] };
-    ATT_HIST_KEYS.forEach(function (k, i) { o[k] = k === 'start' || k === 'end' || k === 'weekend' ? p[i + 1] : +p[i + 1]; });
-    return o;
-  }).filter(function (o) { return attValidDate(o.to) && /^\d\d:\d\d$/.test(o.start) && /^\d\d:\d\d$/.test(o.end) && o.weekend; })
-    .sort(function (a, b) { return a.to < b.to ? 1 : -1; });
+function attSetHist(h) { return Array.isArray(h) ? h : attHistRead(h, attSetPart).list; }
+/** الخانة فيها حاجة مش مقرية؟ */
+function attSetHistBad(h) { return !Array.isArray(h) && attHistRead(h, attSetPart).bad; }
+var ATT_SET_RE = { start: /^([01]\d|2[0-3]):[0-5]\d$/, end: /^([01]\d|2[0-3]):[0-5]\d$/, weekend: /^[0-6](,[0-6])*$/ }, ATT_NUM_RE = /^\d+(\.\d+)?$/;
+function attSetPart(p) {
+  if (p.length !== ATT_HIST_KEYS.length + 1) return null;
+  var o = {}, ok = ATT_HIST_KEYS.every(function (k, i) { var v = p[i + 1]; o[k] = ATT_SET_RE[k] ? v : +v; return (ATT_SET_RE[k] || ATT_NUM_RE).test(v); });
+  return ok ? o : null;
+}
+/**
+ * قراية خانة تاريخ «v1;تاريخ|…;…» (إعدادات الشركة أو ساعات الموظف): {list: الأجزاء السليمة، الأحدث الأول، bad: فيها أي حرف مش مقري}.
+ * الفاضية سليمة (مفيش تاريخ). اللي bad ما بيتكتبش فوقها أبدًا.
+ */
+function attHistRead(s, part) {
+  s = String(s == null ? '' : s).trim(); if (!s) return { list: [], bad: false };
+  var l = s.split(';'), bad = l.shift() !== 'v1', seen = {}, list = [];
+  l.forEach(function (x) {
+    var p = x.split('|'), o = attValidDate(p[0]) && !seen[p[0]] ? part(p) : null;
+    if (!o) { bad = true; return; }
+    seen[p[0]] = 1; o.to = p[0]; list.push(o);
+  });
+  return { list: list.sort(function (a, b) { return a.to < b.to ? 1 : -1; }), bad: bad };
 }
 function attSetHistStr(l) { return ['v1'].concat(l.map(function (o) { return [o.to].concat(ATT_HIST_KEYS.map(function (k) { return o[k]; })).join('|'); })).join(';'); }
 /** الإعدادات اللي كانت شغالة يوم date (يوم التغيير = الجديدة). */
@@ -150,18 +165,22 @@ function attDayMins(emp, settings) {
  * تاريخ «ساعات العمل» الخاصة بالموظف: خانة hoursHist «v1;2027-01-05|8;2026-06-01|» الأحدث الأول، كل جزء = ساعاته قبل التاريخ ده (فاضي = مواعيد الشركة).
  * نفس شكل تاريخ إعدادات الشركة: نص بيبدأ بحرف. فاضية = الساعات الحالية من الأول.
  */
-function attHoursHist(emp) {
-  return String(emp && emp.hoursHist || '').split(';').slice(1).map(function (x) { var p = x.split('|'); return { to: p[0], hours: p[1] ? +p[1] : p[1] }; })
-    .filter(function (x) { return attValidDate(x.to) && (x.hours === '' || x.hours >= 1 && x.hours <= 16); }).sort(function (a, b) { return a.to < b.to ? 1 : -1; });
-}
+function attHoursHist(emp) { return attHistRead(emp && emp.hoursHist, attHoursPart).list; }
+/** خانة الساعات القديمة فيها حاجة مش مقرية؟ */
+function attHoursBad(emp) { return attHistRead(emp && emp.hoursHist, attHoursPart).bad; }
+function attHoursPart(p) { return p.length === 2 && (p[1] === '' || ATT_NUM_RE.test(p[1]) && +p[1] >= 1 && +p[1] <= 16) ? { hours: p[1] && +p[1] } : null; }
 /** ساعاته الخاصة يوم date (يوم التغيير = الجديدة). */
 function attHoursAt(emp, date) {
   var l = attHoursHist(emp), h = emp.hours || '';
   for (var i = 0; i < l.length && date < l[i].to; i++) h = l[i].hours;
   return h;
 }
-/** hoursHist بعد حفظ ساعات جديدة يوم today. نفس قاعدة attHistNext: تغييرات نفس اليوم تغيير واحد، والرجوع بيشيله، والحفظ من غير تغيير ما بيسجّلش. */
+/** hoursHist بعد حفظ ساعات جديدة يوم today. نفس قاعدة attHistNext: تغييرات نفس اليوم تغيير واحد، والرجوع بيشيله، والحفظ من غير تغيير ما بيسجّلش. الخانة البايظة بتفضل زي ما هي. */
 function attHoursNext(prev, hours, today) {
+  if (attHoursBad(prev)) {
+    if (String(prev.hours || '') === String(hours)) return prev.hoursHist;
+    throw new Error('ساعات الموظف ده ما اتغيّرتش: خانة «ساعات العمل قبل كل تغيير» بتاعته في شيت الموظفين مش مقرية. رجّعها من سجل نسخ الشيت الأول، علشان شهوره القديمة ما تتحسبش غلط.');
+  }
   var l = attHoursHist(prev), base = l.length && l[0].to === today ? l.shift().hours : prev.hours || '';
   if (String(base) !== String(hours)) l.unshift({ to: today, hours: base });
   return l.length ? ['v1'].concat(l.map(function (x) { return x.to + '|' + x.hours; })).join(';') : '';
@@ -1266,7 +1285,10 @@ function attHandle(store, email, action, p, now, extra) {
       annualDays: Math.max(0, Math.min(60, Math.round(o.annualDays === '' || o.annualDays == null ? settings.annualDays : +o.annualDays))),
       casualMax: Math.max(0, Math.min(30, Math.round(o.casualMax === '' || o.casualMax == null ? settings.casualMax : +o.casualMax))) };
     // التغيير بيمشي من النهارده، والأيام اللي فاتت بتفضل على اللي كان شغال وقتها. hist الأول: لو الكتابة وقفت في النص، القديم محفوظ
-    store.saveSettings(Object.assign({ hist: attSetHistStr(attHistNext(settings, attSettings(ns), now.date)) }, ns));
+    if (settings.histBad) throw new Error('الإعدادات ما اتحفظتش: خانة hist في شيت الإعدادات (المواعيد القديمة) مش مقرية. رجّعها من سجل نسخ الشيت الأول، علشان الشهور القديمة ما تتحسبش غلط.');
+    var nh = attSetHistStr(attHistNext(settings, attSettings(ns), now.date));
+    if (attSetHistBad(nh)) throw new Error('الإعدادات ما اتحفظتش: فيه قيمة مش مظبوطة في شيت الإعدادات. راجع المواعيد وأيام الإجازة هناك الأول.');
+    store.saveSettings(Object.assign({ hist: nh }, ns));
     return attSettings(store.settings());
   }
   throw new Error('طلب غير معروف: ' + action);

@@ -434,7 +434,7 @@ function attRangeHtml() {
     '<div style="margin-top:6px">' + [['month', 'الشهر ده'], ['last', 'الشهر اللي فات'], ['week', 'آخر 7 أيام']].map(function (x) { return '<button class="chip tog" onclick="attRepPick(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>';
 }
 function attReport() {
-  var h = '<div class="card no-print"><h3>تقرير الحضور والانصراف</h3>' + attRangeHtml() +
+  var h = attHistAlert(A.admin) + '<div class="card no-print"><h3>تقرير الحضور والانصراف</h3>' + attRangeHtml() +
     '<button class="btn block big" style="margin:12px 0 8px" onclick="attDownload()">⬇ تحميل التقرير (Excel)</button>' +
     '<div class="row"><button class="btn secondary grow" onclick="attBuildReport()">عرض التقرير</button>' + (A.rep ? '<button class="btn ghost grow" onclick="printPage(\'تقرير الحضور من \' + A.rep.from + \' إلى \' + A.rep.to)">🖨 طباعة / PDF</button>' : '') + '</div>' +
     '<label class="row" style="margin-top:8px"><input type="checkbox" style="width:auto" ' + (A.repDetail ? 'checked' : '') + ' onchange="A.repDetail=this.checked;attRR()"> اعرض تفاصيل كل يوم على الشاشة (ملف Excel فيه التفاصيل دايمًا)</label>' +
@@ -806,7 +806,7 @@ function attBulkSave() {
 // ---------- الإعدادات ----------
 function attSettingsTab() {
   var st = A.admin.settings, wk = attWeekend(st);
-  var h = '<div class="card"><h3>مواعيد العمل</h3><div class="row"><div class="grow"><label>الحضور</label><input id="at_start" type="time" value="' + esc(st.start) + '"></div>' +
+  var h = attHistAlert(A.admin) + '<div class="card"><h3>مواعيد العمل</h3><div class="row"><div class="grow"><label>الحضور</label><input id="at_start" type="time" value="' + esc(st.start) + '"></div>' +
     '<div class="grow"><label>الانصراف</label><input id="at_end" type="time" value="' + esc(st.end) + '"></div></div>' +
     '<label style="margin-top:8px;display:block">دقايق السماح قبل ما يتحسب تأخير</label><input id="at_grace" type="number" inputmode="numeric" value="' + st.grace + '">' +
     '<div class="muted">مثلًا 15: اللي يسجّل 08:14 مش متأخر، واللي يسجّل 08:20 متأخر 20 دقيقة.</div>' +
@@ -841,11 +841,19 @@ function attYearNote(st, y) {
   return '<div class="muted" style="margin-top:8px"><span>تغيير الرصيد السنوي أو أقصى عارضة بيبدأ من أول السنة الجاية، والسنة دي بتفضل زي ما هي.</span>' +
     (a.annualDays !== st.annualDays || a.casualMax !== st.casualMax ? ' <b><span>السنة دي</span> ' + y + ': ' + v(a) + '. <span>مستني من</span> 1/1/' + (y + 1) + ': ' + v(st) + '.</b>' : '') + '</div>';
 }
+/** تنبيه للإدارة: خانة تاريخ في الشيت مش مقرية، فالأيام القديمة ممكن تتحسب على المواعيد الحالية. ad = {settings, employees}. */
+function attHistAlert(ad) {
+  if (!ad) return '';
+  var bad = (ad.employees || []).filter(attHoursBad), h = '';
+  if (ad.settings && ad.settings.histBad) h += '<div class="alert err no-print"><b>تاريخ المواعيد القديمة في شيت الحضور بايظ</b><br><span>خانة hist في شيت الإعدادات مش مقرية كلها، فالشهور القديمة ممكن تتحسب على المواعيد الحالية. حفظ الإعدادات واقف لحد ما ترجع من سجل نسخ الشيت. البصمة شغالة عادي، وما تطبعش مرتبات قبلها.</span></div>';
+  if (bad.length) h += '<div class="alert err no-print"><b>تاريخ ساعات العمل بايظ عند:</b> <span class="nt">' + bad.map(function (e) { return esc(e.name || e.email); }).join('، ') + '</span><br><span>خانة «ساعات العمل قبل كل تغيير» في شيت الموظفين مش مقرية. ساعاتهم ما بتتغيّرش لحد ما الخانة ترجع من سجل نسخ الشيت، وما تطبعش مرتباتهم قبلها.</span></div>';
+  return h;
+}
 /** ساعات الموظف الخاصة: من النهارده. السيرفر القديم ما بيرجّعش hoursHist. */
 function attHoursNote(e) {
   if (e.hoursHist === undefined) return '';
   var l = attHoursHist(e)[0];
-  return '<div class="muted"><span>تغيير الساعات بيبدأ من النهارده، والأيام اللي فاتت بتفضل محسوبة على القديم. يوم التغيير نفسه بيتحسب بالأسهل من القديم والجديد.</span>' +
+  return attHistAlert({ employees: [e] }) + '<div class="muted"><span>تغيير الساعات بيبدأ من النهارده، والأيام اللي فاتت بتفضل محسوبة على القديم. يوم التغيير نفسه بيتحسب بالأسهل من القديم والجديد.</span>' +
     (l ? ' <span>آخر تغيير من</span> ' + fmtD(l.to) + '، <span>وقبله</span> ' + (l.hours ? l.hours + ' <span>ساعات</span>' : '<span>مواعيد الشركة</span>') + '.' : '') + '</div>';
 }
 function attSaveSettings() {
