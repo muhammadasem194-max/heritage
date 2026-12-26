@@ -367,6 +367,13 @@ function attDistance(lat1, lng1, lat2, lng2) {
   return Math.round(2 * R * Math.asin(Math.sqrt(a)));
 }
 
+/** إحداثيات ينفع نحسب عليها؟ الفاضي والنص و0,0 (خانة فاضية اتقرت رقم) لأ. */
+function attOkLL(lat, lng) {
+  function n(v) { return typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? +v : NaN; }
+  lat = n(lat); lng = n(lng);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+}
+
 /** أي موظف يسجّل من أي موقع شغال من مواقع الشركة (مفيش مواقع محددة لكل موظف). */
 function attOpenSites(sites) { return sites.filter(function (s) { return s.active !== false; }); }
 
@@ -374,6 +381,7 @@ function attOpenSites(sites) { return sites.filter(function (s) { return s.activ
 function attNearest(sites, lat, lng) {
   var best = null;
   sites.forEach(function (s) {
+    if (!attOkLL(s.lat, s.lng)) return; // موقع نقطته ناقصة ما بيدخلش في الحساب
     var d = attDistance(lat, lng, +s.lat, +s.lng), inside = d <= (+s.radius || 150);
     if (!best || (inside !== best.inside ? inside : d < best.dist)) best = { site: s, dist: d, inside: inside };
   });
@@ -389,13 +397,14 @@ function attCheckPunch(o) {
   if (!o.emp || o.emp.active === false) throw new Error('إيميلك مش متسجل كموظف في نظام الحضور — كلّم الإدارة.');
   if (o.type !== 'in' && o.type !== 'out') throw new Error('نوع تسجيل غير معروف');
   var pos = o.pos || {};
-  if (pos.lat == null || pos.lng == null || isNaN(+pos.lat) || isNaN(+pos.lng)) throw new Error('ما وصلش مكانك — شغّل تحديد الموقع (GPS) واسمح للآب بيه.');
+  if (!attOkLL(pos.lat, pos.lng)) throw new Error('ما وصلش مكانك — شغّل تحديد الموقع (GPS) واسمح للآب بيه.');
   if (+pos.acc > st.maxAcc) throw new Error('دقة تحديد المكان ضعيفة (±' + Math.round(pos.acc) + ' متر، والمطلوب ' + st.maxAcc + ' أو أقل). شغّل الـ GPS واطلع في مكان مفتوح وجرّب تاني.');
   var allowed = attOpenSites(o.sites || []);
   if (!allowed.length) throw new Error('لسه مفيش مواقع متسجلة للشركة — كلّم الإدارة.');
   var near = attNearest(allowed, +pos.lat, +pos.lng);
+  if (!near) throw new Error('مواقع الشركة إحداثياتها ناقصة — كلّم الإدارة.');
   var radius = +near.site.radius || 150;
-  if (near.dist > radius) throw new Error('إنت برّه نطاق الموقع: أقرب موقع ليك «' + near.site.name + '» على بُعد ' + near.dist + ' متر، والمسموح ' + radius + ' متر.');
+  if (!(near.dist <= radius)) throw new Error('إنت برّه نطاق الموقع: أقرب موقع ليك «' + near.site.name + '» على بُعد ' + near.dist + ' متر، والمسموح ' + radius + ' متر.');
   var today = o.today || [], last = today[today.length - 1];
   var isIn = last && last.type === 'in';
   if (o.type === 'in' && isIn) throw new Error('إنت مسجّل حضور بالفعل من ' + last.time + ' في «' + last.siteName + '». سجّل انصراف الأول.');
@@ -1184,7 +1193,9 @@ function attHandle(store, email, action, p, now, extra) {
   if (action === 'saveSite') {
     var s = p.site || {};
     if (!String(s.name || '').trim()) throw new Error('اكتب اسم الموقع');
-    if (isNaN(+s.lat) || isNaN(+s.lng) || s.lat === '' || s.lng === '' || Math.abs(+s.lat) > 90 || Math.abs(+s.lng) > 180) throw new Error('الإحداثيات مش مظبوطة');
+    // النقطة ما اتغيرتش في الشاشة: ناخد المتسجّل دلوقتي، مش اللي كان على الشاشة (ممكن حد غيّره بعدها)
+    if (s.keepPoint) store.sites().forEach(function (x) { if (x.id === s.id) { s.lat = x.lat; s.lng = x.lng; } });
+    if (!attOkLL(s.lat, s.lng)) throw new Error('الإحداثيات مش مظبوطة');
     if (!(+s.radius >= 30 && +s.radius <= 2000)) throw new Error('نصف قطر النطاق لازم يكون بين 30 و 2000 متر');
     var was = store.sites().filter(function (x) { return x.id === s.id; })[0];
     var hq = s.hq === undefined ? !!(was && was.hq) : !!s.hq; // مقر الشركة: مكان بصمة بس، مش موقع مشروع

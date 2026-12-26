@@ -82,23 +82,39 @@ var DEV_ASKING = false;
 function devPcAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(function () { DEV_ASKING = false; }, 4000); busy('ببعت الطلب…'); ATT.call('devPcRequest').then(function (r) { done(); DEVG.st = Object.assign({}, DEVG.st, r); devLockShow(DEVG.st); }).catch(fail); }
 function devAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(function () { DEV_ASKING = false; }, 4000); busy('ببعت الطلب…'); ATT.call('devRequest').then(function (r) { done(); DEVG.st = r; devLockShow(r); }).catch(fail); }
 
-/** مكان الموبايل: الـ GPS لحد 30 ثانية (12 لو لقى مكان)، ولو ما لقاش خالص، المكان من الواي فاي والشبكة. */
-function attGetPos() {
+var ATT_POS_OLD = 30000; // قراية أقدم من كده (بالمللي ثانية) مكان محفوظ من قبل، فبتترفض
+/**
+ * فاحص لقرايات محاولة واحدة: بيرجّع {lat,lng,acc,at} للقراية الجديدة، وnull للقديمة.
+ * لو ساعة الموبايل غلط كل القرايات هتبان قديمة، فبنقبل القراية اللي وقتها ماشي مع اللي قبلها بنفس سرعة الساعة.
+ */
+function attPosCheck() {
+  var prev = null;
+  return function (p) {
+    var now = Date.now(), ts = +p.timestamp || now, age = now - ts, was = prev;
+    prev = { ts: ts, now: now };
+    var live = was && now - was.now >= 500 && ts > was.ts && Math.abs((ts - was.ts) - (now - was.now)) <= 3000;
+    if (age > ATT_POS_OLD && !live) return null;
+    return { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), at: age >= 0 && age <= ATT_POS_OLD ? ts : now };
+  };
+}
+/** مكان الموبايل: الـ GPS لحد 30 ثانية (12 لو لقى مكان)، ولو ما لقاش خالص، المكان من الواي فاي والشبكة. again: قراية جديدة خالص، من غير أي مكان محفوظ. */
+function attGetPos(again) {
   if (MOCK) {
     var q = new URLSearchParams(location.search), m = AttMock.db(), s = m.sites[0] || { lat: 31.2, lng: 29.9 };
-    return Promise.resolve({ lat: +(q.get('lat') || +s.lat + 0.0003), lng: +(q.get('lng') || +s.lng + 0.0003), acc: +(q.get('acc') || 12) });
+    return Promise.resolve({ lat: +(q.get('lat') || +s.lat + 0.0003), lng: +(q.get('lng') || +s.lng + 0.0003), acc: +(q.get('acc') || 12), at: Date.now() });
   }
   if (!navigator.geolocation) return Promise.reject(new Error('الموبايل ده مش بيدعم تحديد الموقع.'));
   var NOFIX = 'ما قدرتش أحدد مكانك.\n\nاتأكد إن الـ GPS (Location) شغال، وشغّل «دقة الموقع من جوجل» (Google Location Accuracy) من إعدادات الموقع في الموبايل.\nافتح Google Maps واستنى لحد ما النقطة الزرقا تظهر، وبعدين جرّب تاني.';
+  var OLD = 'الموبايل بعت مكان قديم محفوظ عنده، مش مكانك دلوقتي.\n\nافتح Google Maps واستنى لحد ما النقطة الزرقا تيجي على مكانك، واتأكد إن ساعة الموبايل مظبوطة (الوقت التلقائي)، وبعدين جرّب تاني.';
   var DENIED = 'الآب مش مسموح له يعرف مكانك.\n\nآيفون: الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← شغّلها، وبعدين «مواقع Safari» ← «أثناء الاستخدام».\nأندرويد: اسمح للموقع لما Chrome يسأل، أو من إعدادات Chrome ← إعدادات المواقع ← الموقع.';
   // 1) الـ GPS: بنقف أول ما الدقة توصل 25 متر، أو بعد 12 ثانية لو فيه مكان، ولو مفيش أي مكان بنستنى لحد 30 ثانية
   return new Promise(function (resolve, reject) {
-    var best = null, id, t1, t2;
+    var best = null, id, t1, t2, check = attPosCheck();
     function finish() { navigator.geolocation.clearWatch(id); clearTimeout(t1); clearTimeout(t2); resolve(best); }
     id = navigator.geolocation.watchPosition(function (p) {
-      var c = p.coords;
-      if (!best || c.accuracy < best.acc) best = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy) };
-      if (c.accuracy <= 25) finish();
+      var r = check(p); if (!r) return;
+      if (!best || p.coords.accuracy < best.acc) best = r;
+      if (p.coords.accuracy <= 25) finish();
     }, function (err) {
       if (err.code === 1) { navigator.geolocation.clearWatch(id); clearTimeout(t1); clearTimeout(t2); reject(new Error(DENIED)); }
       else finish();
@@ -110,8 +126,8 @@ function attGetPos() {
     // 2) الـ GPS ما لقاش حاجة (جوه مبنى غالبًا): المكان من الواي فاي والشبكة. السيرفر بيرفض لو الدقة أسوأ من حد الموقع.
     return new Promise(function (resolve, reject) {
       navigator.geolocation.getCurrentPosition(function (p) {
-        resolve({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) });
-      }, function (err) { reject(new Error(err.code === 1 ? DENIED : NOFIX)); }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
+        var r = attPosCheck()(p); if (r) resolve(r); else reject(new Error(OLD));
+      }, function (err) { reject(new Error(err.code === 1 ? DENIED : NOFIX)); }, { enableHighAccuracy: false, maximumAge: again ? 0 : ATT_POS_OLD, timeout: 15000 });
     });
   });
 }
@@ -153,7 +169,7 @@ var HR_VIEWS = {
 };
 function openHrView(v) { S.view = v; A.edit = null; A.bulk = false; A.day = null; A.dayDate = ''; render(); }
 function renderAtt() {
-  if (!A.me) { $('app').innerHTML = ''; return attLoadMe(); }
+  if (!A.me) { A.pos = null; $('app').innerHTML = ''; return attLoadMe(); } // الشاشة بتتفتح من جديد: المكان القديم ما يفضلش
   var admin = A.me.role === 'admin';
   // مدير مش بيسجّل بصمة: يفتح له حضور النهارده على طول
   if (S.view === 'att' && admin && (!A.me.employee || A.me.exempt)) { S.from = 'home'; return openHrView('hrday'); }
@@ -194,13 +210,7 @@ function attMe() {
     (attHoliday(me.settings, me.now.date) ? '<div class="alert ok" style="margin-top:8px">🌴 <span>النهارده إجازة رسمية</span>: <b class="nt">' + esc(attHoliday(me.settings, me.now.date)) + '</b></div>' : '') +
     '<div class="muted" style="margin-top:4px">المواعيد: ' + esc(me.settings.start) + ' ← ' + esc(me.settings.end) + ' · السماح ' + me.settings.grace + ' دقيقة</div></div>';
 
-  h += '<div class="card"><div class="row"><h3 class="grow">📍 مواقع الشركة</h3><button class="btn ghost small" onclick="attWhere()">أنا فين؟</button></div>' +
-    (me.sites.length ? me.sites.map(function (s) {
-      var d = A.pos ? attDistance(A.pos.lat, A.pos.lng, s.lat, s.lng) : null;
-      return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b class="grow">' + esc(s.name) + '</b>' +
-        (d == null ? '<span class="muted">النطاق ' + s.radius + ' م</span>' : '<span class="chip ' + (d <= s.radius ? 'stage-after' : 'stage-during') + '">' + (d <= s.radius ? 'جوه النطاق' : 'بعيد') + ' · ' + d + ' م</span>') + '</div>';
-    }).join('') : '<div class="muted">لسه مفيش مواقع متسجلة للشركة — كلّم الإدارة.</div>') +
-    (A.pos ? '<div class="muted" style="margin-top:6px">دقة الـ GPS دلوقتي: ±' + A.pos.acc + ' م</div>' : '') + '</div>';
+  h += '<div class="card" id="attSites">' + attSitesCard() + '</div>';
 
   if (today.length) {
     h += '<div class="card"><h3>النهارده</h3>' + today.map(function (r) {
@@ -221,10 +231,31 @@ function attMe() {
   }
   $('attBody').innerHTML = h;
 }
-function attWhere() {
-  busy('بحدد مكانك…');
-  attGetPos().then(function (p) { A.pos = p; done(); attRR(); if (p.acc >= ATT_COARSE) alert(attCoarseMsg(p.acc)); }).catch(function (e) { done(); alert(e.message); });
+/** أسوأ دقة مقبولة (متر): نفس حد السيرفر من الإعدادات. */
+function attMaxAcc() { return A.me && A.me.settings && +A.me.settings.maxAcc || ATT_DEFAULTS.maxAcc; }
+function attPosTime(p) { var d = new Date(p.at); return attHHMM(d.getHours() * 60 + d.getMinutes()); }
+/** كارت المواقع في «تسجيلي». المسافة بتتعرض لو الدقة مقبولة بس، علشان قراية ضعيفة ما تقولش «بعيد» لحد واقف في الموقع. */
+function attSitesCard() {
+  var pos = A.pos, sure = pos && pos.acc <= attMaxAcc(), sites = A.me.sites;
+  return '<div class="row"><h3 class="grow">📍 مواقع الشركة</h3><button class="btn ghost small" onclick="attWhere()">أنا فين؟</button></div>' +
+    (pos && !sure ? '<div class="alert warn"><b>مكانك مش محدد بدقة كفاية</b><br><span>الدقة ±' + pos.acc + ' متر، والمطلوب ' + attMaxAcc() + ' أو أقل، فمش هينفع نحسب المسافة.</span><br><span>شغّل الـ GPS و«الموقع الدقيق»، واطلع في مكان مفتوح، واستنى دقيقة، ودوس «أنا فين؟» تاني.</span></div>' : '') +
+    (sites.length ? sites.map(function (s) {
+      var d = sure && attOkLL(s.lat, s.lng) ? attDistance(pos.lat, pos.lng, s.lat, s.lng) : null;
+      return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b class="grow">' + esc(s.name) + '</b>' +
+        (d == null ? '<span class="muted">النطاق ' + s.radius + ' م</span>' : '<span class="chip ' + (d <= s.radius ? 'stage-after' : 'stage-during') + '">' + (d <= s.radius ? 'جوه النطاق' : 'بعيد') + ' · ' + d + ' م</span>') + '</div>';
+    }).join('') : '<div class="muted">لسه مفيش مواقع متسجلة للشركة — كلّم الإدارة.</div>') +
+    (pos ? '<div class="muted" style="margin-top:6px"><span>دقة القراية: ±' + pos.acc + ' م</span> · <span>وقت القراية: ' + attPosTime(pos) + '</span></div>' : '');
 }
+/** بيرسم كارت المواقع بس: باقي الشاشة فيها زرار الكاميرا، ورسمها من جديد ممكن يضيّع الصورة. */
+function attSitesDraw() { var el = $('attSites'); if (el && A.me) el.innerHTML = attSitesCard(); }
+function attWhere() {
+  A.pos = null; busy('بحدد مكانك…');
+  attGetPos().then(function (p) { A.pos = p; done(); attSitesDraw(); if (p.acc >= ATT_COARSE) alert(attCoarseMsg(p.acc)); }).catch(function (e) { done(); attSitesDraw(); alert(e.message); });
+}
+// رجع للتطبيق والشاشة لسه مفتوحة: مكان من أكتر من دقيقة ما يفضلش معروض
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && A.pos && Date.now() - A.pos.at > ATT_POS_USE) { A.pos = null; attSitesDraw(); }
+});
 /** دقة 1000 متر أو أكتر = الموبايل مدّي المتصفح «الموقع التقريبي» (أندرويد بيدّي ±2000 متر). */
 var ATT_COARSE = 1000;
 function attCoarseMsg(acc) {
@@ -234,11 +265,32 @@ function attCoarseMsg(acc) {
 }
 // ---------- مقارنة الوش ----------
 // السيرفر بيقارن السيلفي بالصورة المرجعية للموظف (Amazon Rekognition). مفيش أي فحص تقيل على الموبايل.
+var ATT_POS_USE = 60000; // قراية عمرها أكتر من كده ما بتتبعتش مع البصمة
+var ATT_OUT = /برّه نطاق الموقع/; // رسالة السيرفر لما يكون برّه النطاق
+/** برّه النطاق بحساب الموبايل؟ (السيرفر هو اللي بيحكم، ده بس علشان ناخد قراية تانية قبل ما نبعت) */
+function attLooksOut(pos) {
+  var near = pos.acc <= attMaxAcc() && A.me ? attNearest(A.me.sites || [], pos.lat, pos.lng) : null;
+  return !!near && !near.inside;
+}
+/** قراية جديدة مرة واحدة. لو ما نفعتش أو دقتها ضعيفة، بنكمّل بالأولى. */
+function attPosAgain(pos) {
+  busy('أول قراية طلعت برّه النطاق. باخد قراية تانية للتأكيد…');
+  return attGetPos(true).then(function (p) { return p.acc <= attMaxAcc() ? p : pos; }, function () { return pos; });
+}
 function attPunch(type, input) {
   var file = input.files && input.files[0];
   input.value = '';
   if (!file) return;
-  var selfie;
+  var selfie, again = false, used = null;
+  function send(pos) {
+    A.pos = used = pos;
+    busy(type === 'in' ? 'بسجّل الحضور…' : 'بسجّل الانصراف…');
+    return ATT.call('punch', { type: type, pos: { lat: pos.lat, lng: pos.lng, acc: pos.acc }, selfie: selfie, device: navigator.userAgent }).catch(function (e) {
+      if (again || !ATT_OUT.test(e && e.message)) throw e;
+      again = true; // المواقع على الموبايل قديمة، فالسيرفر هو اللي قال برّه النطاق
+      return attPosAgain(pos).then(function (p) { if (p === pos) throw e; return send(p); });
+    });
+  }
   // المكان بيبدأ يتحدد على طول، مع تجهيز الصورة (مش بعدها)، علشان الـ GPS ياخد وقته.
   var posP = attGetPos(); posP.catch(function () { });
   busy('بجهّز الصورة…');
@@ -248,11 +300,13 @@ function attPunch(type, input) {
     busy('بحدد مكانك… (ممكن ياخد لحد 30 ثانية)');
     return posP;
   }).then(function (pos) {
+    return Date.now() - pos.at > ATT_POS_USE ? attGetPos(true) : pos; // تجهيز الصورة خد وقت
+  }).then(function (pos) {
     if (pos.acc >= ATT_COARSE) throw new Error(attCoarseMsg(pos.acc));
-    A.pos = pos;
-    busy(type === 'in' ? 'بسجّل الحضور…' : 'بسجّل الانصراف…');
-    return ATT.call('punch', { type: type, pos: pos, selfie: selfie, device: navigator.userAgent });
-  }).then(function (r) {
+    if (!attLooksOut(pos)) return pos;
+    again = true;
+    return attPosAgain(pos);
+  }).then(send).then(function (r) {
     done();
     toast('✔ اتسجّل ' + (type === 'in' ? 'الحضور' : 'الانصراف') + ' ' + r.time + ' — ' + r.siteName + (r.late ? ' (تأخير ' + minsAr(r.late) + ')' : ''), 5000);
     return attLoadMe(true);
@@ -260,6 +314,7 @@ function attPunch(type, input) {
     done();
     var msg = e && e.message || String(e);
     if (/^AUTH:/.test(msg)) return fail(e);
+    if (used && ATT_OUT.test(msg)) msg += '\n\nدقة القراية: ±' + used.acc + ' متر\nوقت القراية: ' + attPosTime(used);
     alert('ما اتسجّلش:\n' + msg);
   });
 }
@@ -481,7 +536,7 @@ function attSites() {
   if (!ad.sites.length) h += '<div class="empty">لسه مفيش مواقع.</div>';
   ad.sites.forEach(function (s, i) {
     h += '<div class="list-item" onclick="A.edit={kind:\'site\',v:Object.assign({},A.admin.sites[' + i + '])};attRR();window.scrollTo(0,0)"><div class="grow"><b>' + esc(s.name) + '</b><div class="muted" dir="ltr" style="text-align:right">' +
-      (+s.lat).toFixed(5) + ', ' + (+s.lng).toFixed(5) + '</div></div>' + (s.hq ? '<span class="chip code">مقر الشركة</span>' : '') + (s.start ? '<span class="chip">' + esc(s.start) + ' – ' + esc(s.end) + '</span>' : '') + '<span class="chip">' + s.radius + ' م</span>' + (s.active === false ? '<span class="chip stage-during">موقوف</span>' : '') +
+      (attOkLL(s.lat, s.lng) ? (+s.lat).toFixed(5) + ', ' + (+s.lng).toFixed(5) : '⚠ الإحداثيات ناقصة') + '</div></div>' + (s.hq ? '<span class="chip code">مقر الشركة</span>' : '') + (s.start ? '<span class="chip">' + esc(s.start) + ' – ' + esc(s.end) + '</span>' : '') + '<span class="chip">' + s.radius + ' م</span>' + (s.active === false ? '<span class="chip stage-during">موقوف</span>' : '') +
       '<a class="btn ghost small" target="_blank" onclick="event.stopPropagation()" href="https://www.google.com/maps?q=' + s.lat + ',' + s.lng + '">خريطة</a></div>';
   });
   $('attBody').innerHTML = h;
@@ -498,22 +553,40 @@ function attSiteProj(s) {
     el.disabled = false;
   }).catch(function () { var el = $('as_proj'); if (el) el.innerHTML = '<option value="">مش متاح دلوقتي</option>'; });
 }
+/** بيقرا الإحداثيات من أرقام أو لينك خرايط. {bad: رسالة} لو اللينك مش محدد مكان واحد، وnull لو مش مقري. */
 function attParseLL(t) {
-  t = String(t || '');
-  var m = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(t) || /[?&](?:q|query|ll)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(t) || /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(t) || /(-?\d{1,2}\.\d+)\s*[,،\s]\s*(-?\d{1,3}\.\d+)/.exec(t);
+  t = String(t || ''); try { t = decodeURIComponent(t); } catch (e) { }
+  var N = '(-?\\d+\\.\\d+)', m, pins = {};
+  // الدبوس !3d…!4d هو المكان نفسه. الرقم اللي بعد @ وسط الشاشة بس، وممكن يبعد مئات الأمتار
+  (t.match(/!3d-?\d+\.\d+!4d-?\d+\.\d+/g) || []).forEach(function (x) { pins[x] = 1; });
+  pins = Object.keys(pins);
+  if (pins.length > 1) return { bad: 'اللينك ده فيه أكتر من مكان. افتح مكان الموقع لوحده في Google Maps وانسخ الأرقام بتاعته.' };
+  m = pins.length ? new RegExp('!3d' + N + '!4d' + N).exec(pins[0])
+    : new RegExp('[?&](?:q|query)=(?:loc:)?' + N + ',[\\s+]*' + N).exec(t) || new RegExp('/(?:place|search)/' + N + ',[\\s+]*' + N).exec(t);
+  if (!m && (/@-?\d+\.\d+,/.test(t) || /[?&]ll=/.test(t))) return { bad: 'اللينك ده فيه وسط الخريطة بس، مش مكان الدبوس، فالنقطة ممكن تطلع غلط. اضغط مطوّل على المكان نفسه في Google Maps لحد ما الدبوس يظهر، وانسخ الأرقام اللي بتظهر والصقها هنا.' };
+  m = m || /(-?\d{1,2}\.\d+)\s*[,،\s]\s*(-?\d{1,3}\.\d+)/.exec(t);
   return m ? { lat: +m[1], lng: +m[2] } : null;
 }
+var ATT_SITE_ACC = 30, ATT_SITE_MOVE = 100; // متر: أسوأ دقة لـ«مكاني الحالي»، والمسافة اللي بنسأل بعدها قبل ما النقطة تتحرك
 function attSiteHere() {
   busy('بحدد مكانك…');
   attGetPos().then(function (p) {
-    done(); $('as_ll').value = p.lat.toFixed(6) + ', ' + p.lng.toFixed(6);
+    done();
+    if (p.acc > ATT_SITE_ACC) return alert('الدقة ±' + p.acc + ' متر، ونقطة الموقع محتاجة ' + ATT_SITE_ACC + ' متر أو أقل. النقطة ما اتغيرتش.\n\nاطلع في مكان مفتوح واستنى دقيقة وجرّب تاني، أو انسخ الإحداثيات من Google Maps.');
+    if (!$('as_ll')) return;
+    $('as_ll').value = p.lat.toFixed(6) + ', ' + p.lng.toFixed(6);
     toast('اتحدد مكانك بدقة ±' + p.acc + ' متر', 4000);
   }).catch(function (e) { done(); alert(e.message); });
 }
 function attSaveSite() {
-  var ll = attParseLL($('as_ll').value);
+  var v = A.edit.v, was = v.id && attOkLL(v.lat, v.lng) ? { lat: +v.lat, lng: +v.lng } : null, txt = $('as_ll').value.trim();
+  var keep = !!was && txt === v.lat + ', ' + v.lng; // النقطة ما اتلمستش: السيرفر يسيب المتسجّل عنده زي ما هو
+  var ll = keep ? was : attParseLL(txt);
+  if (ll && ll.bad) return alert(ll.bad);
   if (!ll) return alert('مش قادر أقرا الإحداثيات. اكتبها كده: 31.2001, 29.9187');
-  var s = Object.assign({}, A.edit.v, { name: $('as_name').value, lat: ll.lat, lng: ll.lng, radius: +$('as_r').value, active: $('as_act').checked, start: $('as_t1').value, end: $('as_t2').value, hoursFrom: $('as_hf') ? $('as_hf').value : '', hq: $('as_hq').checked });
+  var mv = was && !keep ? attDistance(was.lat, was.lng, ll.lat, ll.lng) : 0;
+  if (mv > ATT_SITE_MOVE && !confirm('نقطة الموقع هتتحرك ' + mv + ' متر عن المكان المتسجّل، والبصمة هتبقى من المكان الجديد بس.\n\nمتأكد إن النقطة الجديدة صح؟')) return;
+  var s = Object.assign({}, v, { keepPoint: keep, name: $('as_name').value, lat: ll.lat, lng: ll.lng, radius: +$('as_r').value, active: $('as_act').checked, start: $('as_t1').value, end: $('as_t2').value, hoursFrom: $('as_hf') ? $('as_hf').value : '', hq: $('as_hq').checked });
   if (!s.hq && !$('as_proj').disabled) s.project = $('as_proj').value;
   busy('بحفظ الموقع…');
   ATT.call('saveSite', { site: s }).then(function (sites) { A.admin.sites = sites; S.projectsLoaded = false; A.edit = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
