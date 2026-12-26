@@ -290,12 +290,21 @@ function attMoveRecs(records, employees) {
 }
 /** إمبارح لسه ممكن يتقفل دلوقتي (قبل ATT_OUT_LATE)؟ */
 function attLateOpen(st, emp, date, today) { return st.nowMins != null && st.nowMins < ATT_OUT_LATE && attDateAdd(date, 1) === today && !attShiftOn(emp, date); }
-/** {إيميل: {يوم: 1}} الأيام اللي الموظف حضر فيها فعلًا (من غير الملغي). records بترتيب تسجيلها. */
-function attWorkedMap(records, employees, st) {
-  var m = {};
-  attMoveRecs(records, employees).forEach(function (r) { if (r.type === 'in' && !attVoided(st, r.email, r.date)) (m[r.email] = m[r.email] || {})[r.date] = 1; });
+/** {إيميل: {يوم: 1}} الأيام اللي الموظف حضر فيها فعلًا (من غير الملغي)، و2 لو عنده نص يوم إجازة وحضر اليوم كله. records بترتيب تسجيلها. */
+function attWorkedMap(records, employees, st, leaves) {
+  var m = {}, recs = attMoveRecs(records, employees), by = {};
+  recs.forEach(function (r) { if (r.type === 'in' && !attVoided(st, r.email, r.date)) (m[r.email] = m[r.email] || {})[r.date] = 1; });
+  (employees || []).forEach(function (e) { if (e) by[e.email] = e; });
+  (leaves || []).forEach(function (l) {
+    var d = l.from, e = by[l.email];
+    if (!e || l.status !== 'approved' || !LEAVE_HALF[l.half] || !(m[l.email] || {})[d]) return;
+    var est = attStOn(attSettings(st), d);
+    if (attFullDay(attDayFixed(recs.filter(function (r) { return r.email === l.email && r.date === d; }), st, est, l.email, d, false, attEmpOn(e, d)), est)) m[l.email][d] = 2;
+  });
   return m;
 }
+/** حضر اليوم كله؟ جه في ميعاده وما مشيش بدري واشتغل ساعات اليوم، والفرق المسموح في كل واحدة هو دقايق السماح. */
+function attFullDay(s, st) { return s.present && !s.late && s.early <= st.grace && s.mins >= s.dayMins - st.grace; }
 /** أيام الإجازة اللي بتتخصم من الراتب علشان الرصيد ما كفاش: آخر أيام الإجازة. */
 function attSalaryDates(l, settings) {
   var w = attWorkDays(l.from, l.to, settings), n = Math.min(w.length, +l.salaryDays || 0), tail = function (x, k) { return k > 0 ? x.slice(Math.max(0, x.length - k)) : []; };
@@ -344,15 +353,17 @@ function attHalfDay(s, half, st) {
   if (half === 'am' && s.present) { s.lateRaw = Math.max(0, s.lateRaw - hm); s.late = s.lateRaw > attSettings(st).grace ? s.lateRaw : 0; }
   if (half === 'pm') s.early = Math.max(0, s.early - hm);
 }
-/** يوم d من الإجازة l رجع للموظف علشان حضر فيه؟ نص الإجازة بيفضل إجازة إلا لو النص التاني كمان إجازة (يعني اليوم كله كان إجازة). */
-function attDayBack(l, d, leaves) {
+/** نص الإجازة رجع علشان حضر اليوم كله: اليوم عادي، ومن غير حساب دقايق سماح على نص اليوم اللي كان واخده إجازة. */
+function attHalfBack(s, leave, half) { s.leaveBack = leave; s.backHalf = half; s.leave = ''; if (half === 'am') s.lateRaw = 0; }
+/** يوم d من الإجازة l رجع للموظف علشان حضر فيه؟ نص الإجازة بيرجع لو حضر اليوم كله (worked = 2)، أو لو النص التاني كمان إجازة وحضر. */
+function attDayBack(l, d, leaves, worked) {
   if (l.type === 'mission' || l.type === 'excuse') return false;
-  if (!LEAVE_HALF[l.half] || attIsAbsPen(l)) return true;
+  if (!LEAVE_HALF[l.half] || attIsAbsPen(l) || worked[d] === 2) return true;
   return leaves.some(function (x) { return x.email === l.email && x.status === 'approved' && LEAVE_HALF[x.half] && x.half !== l.half && x.from === d && !attIsAbsPen(x); });
 }
 /**
  * رصيد الموظف في سنة: الاعتيادي والعارضة بيتخصموا من نفس الرصيد. الرصيد الافتراضي هو اللي كان شغال في أول السنة.
- * كل يوم بيتخصم من رصيد سنته. worked = {يوم: 1} الأيام اللي حضرها: يوم الإجازة اللي حضره بيرجع لرصيده. واللي بعد آخر يوم عمل ما بيتخصمش.
+ * كل يوم بيتخصم من رصيد سنته. worked = {يوم: 1 أو 2} من attWorkedMap: يوم الإجازة اللي حضره بيرجع لرصيده. واللي بعد آخر يوم عمل ما بيتخصمش.
  */
 function attLeaveBalance(emp, leaves, settings, year, worked) {
   var st = attYearSt(attStFor(settings, emp && emp.email), year), annual = emp && emp.annual !== '' && emp.annual != null && !isNaN(+emp.annual) ? +emp.annual : st.annualDays;
@@ -367,7 +378,7 @@ function attLeaveBalance(emp, leaves, settings, year, worked) {
     if (came.length || attCrossYear(l) || emp.last && l.to > emp.last) { // أيام مش من رصيد السنة دي
       var sd = attSalaryDates(l, st), u = LEAVE_HALF[l.half] ? 0.5 : 1;
       attWorkDays(l.from, l.to, st).forEach(function (d) {
-        if (d.slice(0, 4) === String(year) && !(emp.last && d > emp.last) && !(came.indexOf(d) >= 0 && attDayBack(l, d, leaves))) return;
+        if (d.slice(0, 4) === String(year) && !(emp.last && d > emp.last) && !(came.indexOf(d) >= 0 && attDayBack(l, d, leaves, worked))) return;
         n -= u; if (sd.indexOf(d) >= 0) sal -= u;
       });
       n = Math.max(0, n); sal = Math.min(n, Math.max(0, sal));
@@ -609,6 +620,7 @@ function attForgotMark(s, fg) {
   var m = s.date.slice(0, 7); s.forgot = fg[m] = (fg[m] || 0) + 1;
   if (s.forgot > ATT_OUT_FREE && s.date >= ATT_OUT_FROM) s.forgotCut = 1;
 }
+function attBackNote(d) { return 'كان ' + attLeaveName(d.leaveBack, d.backHalf) + ' وحضر' + (d.backHalf ? ' اليوم كله' : '') + ': يوم عمل' + (attLeaveOff(d.leaveBack) === 'balance' ? (d.backHalf ? '، والنص رجع لرصيده' : '، واليوم رجع لرصيده') : ''); }
 /** ملخص اليوم ومعاه تصحيح الانصراف لو موجود. */
 function attDayFixed(recs, st, est, email, date, isPast, emp) {
   var fx = attFixOf(st, email, date), l = attFixRecs(recs, fx), s = attDaySummary(l, est, date, isPast, emp);
@@ -646,6 +658,10 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
       var lv = function (k, n) { if (!w) { o.leaveDays += n; o.leaves[k] = (o.leaves[k] || 0) + n; } };
       if (myLeave[d] === 'excuse') { s.excuse = true; s.late = 0; } // عذر متوافق عليه: مش يوم تأخير ولا دقايق تأخير (lateRaw فاضل للعرض)
       else if (myLeave[d] === 'mission') { s.leave = 'mission'; s.excuse = true; s.late = 0; if (!w) o.leaves.mission = (o.leaves.mission || 0) + 1; } // مأمورية: مش غياب، ولو حضر بعدها التأخير ما يتحسبش
+      else if (myLeave[d] && myHalf[d] && attFullDay(s, stOn[d])) { // نص يوم إجازة وحضر اليوم كله: يوم عمل، والنص بيرجع لرصيده
+        attHalfBack(s, myLeave[d], myHalf[d]);
+        if (myMis[d]) { s.leave = 'mission'; s.excuse = true; if (!w) o.leaves.mission = (o.leaves.mission || 0) + 0.5; }
+      }
       else if (myLeave[d] && myHalf[d]) {
         s.leave = myLeave[d]; attHalfDay(s, myHalf[d], stOn[d]); lv(s.leave, 0.5);
         if (myMis[d]) { s.mission = true; s.excuse = true; s.late = 0; s.early = 0; if (!w) o.leaves.mission = (o.leaves.mission || 0) + 0.5; } // النص التاني مأمورية: مش غياب ولا تأخير
@@ -704,9 +720,9 @@ function attSheet(emp, month, today, settings, o) {
         x.present = true; x.in = d.firstIn; x.out = d.lastOut; x.mins = d.mins; x.pairs = d.pairs.length;
         if (off) { r.extra++; x.note.push('اشتغل: يوم زيادة'); }
         else if (plan && plan.indexOf(date) >= 0) { r.extra++; x.note.push('اشتغل يوم إجازته (خطة السبت): يوم زيادة'); }
-        else if (d.leave === 'mission') { x.target = Math.min(d.mins, d.dayMins || attDayMins(attEmpOn(emp, date), dst)); r.target += x.target; r.actual += d.mins; x.note.push('مأمورية وحضر بعدها'); } // ساعات المأمورية ما تتحسبش عجز
+        else if (d.leave === 'mission') { x.target = Math.min(d.mins, d.dayMins || attDayMins(attEmpOn(emp, date), dst)); r.target += x.target; r.actual += d.mins; x.note.push('مأمورية وحضر بعدها'); if (d.leaveBack) x.note.push(attBackNote(d)); } // ساعات المأمورية ما تتحسبش عجز
         else if (d.mission) { x.target = Math.min(d.mins, d.dayMins); r.target += x.target; r.actual += d.mins; x.half = d.half; x.off = attLeaveOff(d.leave); r[x.off] += 0.5; x.note.push(attLeaveName(d.leave, 1) + ' (' + LEAVE_HALF[d.half] + ')', 'مأمورية في النص التاني'); }
-        else { x.target = d.dayMins || attDayMins(attEmpOn(emp, date), dst); r.target += x.target; r.actual += d.mins; if (d.viol) { x.note.push('تأخير ' + d.lateRaw + ' دقيقة — مخالفة ' + d.viol + ': ' + LATE_STEPS[d.step]); if (d.step >= 4) { r.salary++; r.penalty = (r.penalty || 0) + 1; } } else if (d.late) x.note.push('تأخير ' + d.late + ' دقيقة'); else if (d.grace) x.note.push('فترة سماح (' + d.grace + ' من ' + ATT_GRACE_MAX + ')'); if (d.excuse && d.lateRaw) x.note.push('عذر تأخير متوافق عليه'); if (d.half) { x.off = attLeaveOff(d.leave); r[x.off] += 0.5; x.note.push(attLeaveName(d.leave, 1) + ' (' + LEAVE_HALF[d.half] + ')'); } else if (d.leaveBack) x.note.push('كان ' + attLeaveName(d.leaveBack) + ' وحضر: يوم عمل' + (attLeaveOff(d.leaveBack) === 'balance' ? '، واليوم رجع لرصيده' : '')); }
+        else { x.target = d.dayMins || attDayMins(attEmpOn(emp, date), dst); r.target += x.target; r.actual += d.mins; if (d.viol) { x.note.push('تأخير ' + d.lateRaw + ' دقيقة — مخالفة ' + d.viol + ': ' + LATE_STEPS[d.step]); if (d.step >= 4) { r.salary++; r.penalty = (r.penalty || 0) + 1; } } else if (d.late) x.note.push('تأخير ' + d.late + ' دقيقة'); else if (d.grace) x.note.push('فترة سماح (' + d.grace + ' من ' + ATT_GRACE_MAX + ')'); if (d.excuse && d.lateRaw) x.note.push('عذر تأخير متوافق عليه'); if (d.half) { x.off = attLeaveOff(d.leave); r[x.off] += 0.5; x.note.push(attLeaveName(d.leave, 1) + ' (' + LEAVE_HALF[d.half] + ')'); } else if (d.leaveBack) x.note.push(attBackNote(d)); }
         if (d.missingOut) x.note.push('ما سجّلش انصراف' + (d.forgot ? ' (المرة ' + d.forgot + ' في الشهر)' : ''));
         if (d.fixed) { x.fixed = true; x.note.push('نسي الانصراف (المرة ' + d.forgot + ' في الشهر)، والموارد البشرية سجّلته ' + d.fixed.time); }
         if (d.forgot) r.forgot++;
@@ -880,7 +896,7 @@ function attHandle(store, email, action, p, now, extra) {
   function worked(who) {
     var k = who || '*'; if (workedM[k]) return workedM[k];
     var lo = workedFrom(who ? leaves().filter(function (l) { return l.email === who; }) : leaves());
-    return workedM[k] = lo ? attWorkedMap(store.recs(lo, attDateAdd(now.date, 1)), emps, settings) : {};
+    return workedM[k] = lo ? attWorkedMap(store.recs(lo, attDateAdd(now.date, 1)), emps, settings, leaves()) : {};
   }
   function balanceOf(e, y, who) { return attLeaveBalance(e, leaves(), settings, y, worked(who)[e.email]); }
   var ownDepts = (extra.deptAdmin || []).filter(function (d) { return d !== 'hr'; });
@@ -1117,7 +1133,7 @@ function attHandle(store, email, action, p, now, extra) {
     var month = now.date.slice(0, 7);
     var my0 = attDateAdd(month + '-01', -1), wf = emp ? workedFrom(leaves().filter(function (l) { return l.email === email; })) : '';
     var mine = emp ? store.recs(wf && wf < my0 ? wf : my0, now.date).filter(function (r) { return r.email === email; }) : [];
-    workedM[email] = attWorkedMap(mine, [emp], settings);
+    workedM[email] = attWorkedMap(mine, [emp], settings, leaves());
     var mt = emp ? shiftToday(false, function (d) { return mine.filter(function (r) { return r.date === d; }); }) : [], ml = mt[mt.length - 1];
     var pendingCount = isApprover ? leaves().filter(canAct).length : 0;
     return {
@@ -1518,7 +1534,8 @@ function attDayBoard(records, employees, settings, date, leaves) {
       if (vd) { s.voided = vd.reason || 'اتلغى'; s.voidBy = vd.by; }
       var last = (byEmp[e.email] || []).slice(-1)[0];
       var lme = lm[e.email] || {}; s.leave = lme[date] || '';
-      if (s.leave === 'excuse' || s.leave === 'mission') s.late = 0; else if (s.leave && lme.$half && lme.$half[date]) { attHalfDay(s, lme.$half[date], dst); if (lme.$mis && lme.$mis[date]) { s.mission = true; s.late = 0; s.early = 0; } }
+      if (s.leave === 'excuse' || s.leave === 'mission') s.late = 0; else if (s.leave && lme.$half && lme.$half[date] && attFullDay(s, dst)) { attHalfBack(s, s.leave, lme.$half[date]); if (lme.$mis && lme.$mis[date]) s.leave = 'mission'; } // نص إجازة وحضر اليوم كله
+      else if (s.leave && lme.$half && lme.$half[date]) { attHalfDay(s, lme.$half[date], dst); if (lme.$mis && lme.$mis[date]) { s.mission = true; s.late = 0; s.early = 0; } }
       else if (s.leave && s.present) { s.leaveBack = s.leave; s.leave = ''; } // حضر يوم إجازته: يوم عمل
       if (!hol && attHoliday(attStFor(st, e.email), date)) s.leave = 'holiday'; // إجازة رسمية لإدارته بس
       s.status = s.open ? 'in' : s.present ? 'out' : s.leave ? 'leave' : 'absent';

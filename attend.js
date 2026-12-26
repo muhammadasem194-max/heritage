@@ -255,6 +255,7 @@ function attForgotLine(m) {
   return m.forgot ? '<div class="muted" style="margin-top:6px"><span>نسيت تسجيل الانصراف</span> <b>' + m.forgot + '</b> <span>مرة الشهر ده. أول</span> ' + ATT_OUT_FREE + ' <span>مرات من غير خصم، وبعدها كل مرة بيوم من الراتب.</span>' + (m.forgotCut ? ' <span style="color:var(--err)"><span>الخصم:</span> <b>' + attDaysAr(m.forgotCut) + '</b></span>' : '') + '</div>' : '';
 }
 /** اسم إجازة اليوم للعرض، ومعاه المأمورية لو النص التاني مأمورية. */
+function attBackLabel(d) { return d.backHalf ? 'نص إجازة وحضر اليوم كله' : 'حضر يوم إجازته'; }
 function attDayLeave(d) { return attLeaveName(d.leave, d.half) + (d.mission ? ' + مأمورية' : ''); }
 /** أسوأ دقة مقبولة (متر): نفس حد السيرفر من الإعدادات. */
 function attMaxAcc() { return A.me && A.me.settings && +A.me.settings.maxAcc || ATT_DEFAULTS.maxAcc; }
@@ -557,7 +558,7 @@ function attReportHtml(r) {
           if (d.absent) note.push('غياب');
           if (d.late) note.push('تأخير ' + minsAr(d.late));
           if (d.early) note.push('انصراف بدري ' + minsAr(d.early));
-          if (d.leaveBack) note.push('حضر يوم إجازته');
+          if (d.leaveBack) note.push(attBackLabel(d));
           if (d.missingOut) note.push('ما سجّلش انصراف'); else if (d.fixed) note.push('الانصراف صحّحته الموارد البشرية');
           return '<tr' + (d.weekend && !d.present ? ' style="color:var(--muted)"' : '') + '><td>' + fmtDayAr(d.date) + '</td><td>' + (d.firstIn || '—') + '</td><td>' + (d.lastOut || '—') + '</td><td>' + minsAr(d.mins) + '</td><td>' + esc(d.sites.join('، ')) + '</td><td>' + note.join(' · ') + '</td></tr>';
         }).join('') + '</table>';
@@ -581,7 +582,7 @@ function attXlsx(r) {
     sum.push([e.name, e.email, u.departments.map(deptName).join('، '), u.projects.map(function (p) { return p.name; }).join('، '), e.workDays, e.present, e.absent, e.lateDays, e.lateMins, e.earlyMins, hrs(e.mins), e.missingOut || 0, e.extraDays || 0, e.leaveDays || 0, attLeaveSum(e).replace('—', '')]);
     e.days.forEach(function (d) {
       det.push([e.name, d.date, d.dow, d.firstIn || '', d.lastOut || '', hrs(d.mins || 0), d.late || 0, d.early || 0, d.sites.join(' / '),
-        [d.leave ? attDayLeave(d) : d.leaveBack ? 'حضر يوم إجازته' : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : d.fixed ? 'الانصراف صحّحته الموارد البشرية' : ''].filter(Boolean).join(' · ')]);
+        [d.leave ? attDayLeave(d) : d.leaveBack ? attBackLabel(d) : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : d.fixed ? 'الانصراف صحّحته الموارد البشرية' : ''].filter(Boolean).join(' · ')]);
     });
   });
   return xlsxBlob([{ name: 'الملخص', rows: sum, heads: [0, 3], widths: [26, 30, 24, 28, 11, 9, 9, 11, 15, 18, 10, 16, 15, 11, 26] }, { name: 'التفاصيل', rows: det, heads: [0], widths: [26, 12, 11, 9, 9, 10, 14, 18, 30, 24] }]);
