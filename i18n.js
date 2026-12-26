@@ -500,6 +500,7 @@
     'تغيير الرصيد السنوي أو أقصى عارضة بيبدأ من أول السنة الجاية، والسنة دي بتفضل زي ما هي.': 'A change of the yearly balance or the casual maximum starts next year, and this year stays as it is.',
     'يوم، وأقصى عارضة': 'days, casual maximum', 'السنة دي': 'This year', 'مستني من': 'Pending from',
     'تغيير الساعات بيبدأ من النهارده، والأيام اللي فاتت بتفضل محسوبة على القديم. يوم التغيير نفسه بيتحسب بالأسهل من القديم والجديد.': 'A change of hours starts today, and earlier days stay on the old value. The day of the change itself is counted with the easier of the old and the new.',
+    'مكانك اتحدد من أكتر من 3 دقايق، فما اتبعتش. جرّب تاني.': 'Your location was taken more than 3 minutes ago, so it was not sent. Try again.',
     'تاريخ المواعيد القديمة في شيت الحضور بايظ': 'The saved old hours in the attendance sheet are damaged',
     'خانة hist في شيت الإعدادات مش مقرية كلها، فالشهور القديمة ممكن تتحسب على المواعيد الحالية. حفظ الإعدادات واقف لحد ما ترجع من سجل نسخ الشيت. البصمة شغالة عادي، وما تطبعش مرتبات قبلها.': 'The hist cell in the settings sheet cannot be fully read, so past months may be calculated on the current hours. Saving settings is blocked until the cell is restored from the sheet version history. Check-in works as usual. Do not print payroll before that.',
     'تاريخ ساعات العمل بايظ عند:': 'Saved working hours are damaged for:',

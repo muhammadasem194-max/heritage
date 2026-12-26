@@ -7,9 +7,10 @@
 var ATT = {
   call: function (action, p, again, busyN) {
     p = p || {};
+    var sent = Date.now();
     if (MOCK) return new Promise(function (res) { setTimeout(res, 150); }).then(function () { // ?dev=… في التجريبي = جهاز تاني
       return AttMock.handle(action, Object.assign({}, p, { via: SB.session() ? 'sb' : '', dev: new URLSearchParams(location.search).get('dev') || attDevId(), devName: attDevName() }));
-    }).catch(function (e) { if (/^DEVICE/.test(e.message)) { devGate(true); throw new Error(e.message.replace(/^DEVICE:?\s*/, '')); } throw e; });
+    }).then(function (r) { return attClock(r, sent); }).catch(function (e) { if (/^DEVICE/.test(e.message)) { devGate(true); throw new Error(e.message.replace(/^DEVICE:?\s*/, '')); } throw e; });
     var url = (window.HERITAGE_CONFIG || {}).attendanceUrl;
     if (!url) return Promise.reject(new Error('نظام الحضور لسه ما اتربطش بالسيرفر.'));
     // الدخول بإيميل الشركة (Supabase) له الأولوية، وإلا حساب جوجل
@@ -17,6 +18,7 @@ var ATT = {
       : Auth.token() ? Promise.resolve({ token: Auth.token(), via: 'google' }) : Promise.reject(new Error('AUTH: انتهت جلسة الدخول — سجّل دخول تاني'));
     return getTok.then(function (t) {
       var body = JSON.stringify(Object.assign({}, p, { action: action, token: t.token, via: t.via, dev: attDevId(), devName: attDevName() }));
+      sent = Date.now();
       return fetch(url, { method: 'POST', body: body, redirect: 'follow' })
         .then(function (r) { return r.text(); }, function () { throw new Error('مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.'); });
     }).then(function (t) {
@@ -35,7 +37,7 @@ var ATT = {
         }
         if (!j.ok && j.code === 'DEVICE') { devGate(true); throw new Error(j.error); }
         if (!j.ok) throw new Error((j.code === 'AUTH' ? 'AUTH: ' : '') + j.error);
-        return j.data;
+        return attClock(j.data, sent);
       });
   }
 };
@@ -83,9 +85,21 @@ function devPcAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(func
 function devAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(function () { DEV_ASKING = false; }, 4000); busy('ببعت الطلب…'); ATT.call('devRequest').then(function (r) { done(); DEVG.st = r; devLockShow(r); }).catch(fail); }
 
 var ATT_POS_OLD = 30000; // قراية أقدم من كده (بالمللي ثانية) مكان محفوظ من قبل، فبتترفض
+/** فرق ساعة الموبايل عن السيرفر (بالمللي ثانية): الحقيقي بين lo وhi، من آخر رد فيه وقت السيرفر. null = لسه مش معروف. */
+var ATT_CLOCK = null;
+function attClock(r, sent) {
+  var t = r && r.now && Date.parse(r.now.iso), got = Date.now();
+  if (t && got >= sent) ATT_CLOCK = { lo: t - got, hi: t - sent };
+  return r;
+}
+/** عدّاد الموبايل من ساعة ما الصفحة اتفتحت: ما بيتأثرش بتغيير الساعة. */
+function attTick() { return window.performance && performance.now ? performance.now() : Date.now(); }
+/** عمر القراية من ساعة ما وصلت. بناخد الأكبر من العدّاد والساعة، لأن العدّاد ممكن يقف والموبايل نايم. */
+function attPosAge(p) { return Math.max(Date.now() - p.at, p.t == null ? 0 : attTick() - p.t); }
 /**
- * فاحص لقرايات محاولة واحدة: بيرجّع {lat,lng,acc,at} للقراية الجديدة، وnull للقديمة.
- * لو ساعة الموبايل غلط كل القرايات هتبان قديمة، فبنقبل القراية اللي وقتها ماشي مع اللي قبلها بنفس سرعة الساعة.
+ * فاحص لقرايات محاولة واحدة: بيرجّع {lat,lng,acc,at,t} للقراية الجديدة، وnull للقديمة.
+ * وقت القراية ممكن يكون بساعة الموبايل أو بساعة القمر الصناعي، وساعة الموبايل ممكن تكون غلط. فالقراية جديدة لو وقتها قريب من
+ * ساعة الموبايل أو من الوقت الحقيقي (وقت السيرفر)، أو لو وقتها ماشي مع اللي قبلها بنفس سرعة الساعة. القديمة فعلًا بتبقى بعيدة عن الاتنين.
  */
 function attPosCheck() {
   var prev = null;
@@ -93,17 +107,20 @@ function attPosCheck() {
     var now = Date.now(), ts = +p.timestamp || now, age = now - ts, was = prev;
     prev = { ts: ts, now: now };
     var live = was && now - was.now >= 500 && ts > was.ts && Math.abs((ts - was.ts) - (now - was.now)) <= 3000;
-    if (age > ATT_POS_OLD && !live) return null;
-    return { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), at: age >= 0 && age <= ATT_POS_OLD ? ts : now };
+    var c = ATT_CLOCK, near = age >= 0 && age <= ATT_POS_OLD;
+    var fresh = c ? Math.abs(age) <= ATT_POS_OLD || age + c.lo <= ATT_POS_OLD && age + c.hi >= -ATT_POS_OLD : age <= ATT_POS_OLD;
+    if (!fresh && !live) return null;
+    return { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), at: near ? ts : now, t: attTick() - (near ? age : 0) };
   };
 }
-/** مكان الموبايل: الـ GPS لحد 30 ثانية (12 لو لقى مكان)، ولو ما لقاش خالص، المكان من الواي فاي والشبكة. again: قراية جديدة خالص، من غير أي مكان محفوظ. */
-function attGetPos(again) {
+/** مكان الموبايل: الـ GPS لحد 30 ثانية (12 لو لقى مكان)، ولو ما لقاش خالص، المكان من الواي فاي والشبكة. الاتنين بيطلبوا قراية جديدة (maximumAge 0). الخطأ فيه why للتسجيل. */
+function attGetPos() {
   if (MOCK) {
     var q = new URLSearchParams(location.search), m = AttMock.db(), s = m.sites[0] || { lat: 31.2, lng: 29.9 };
     return Promise.resolve({ lat: +(q.get('lat') || +s.lat + 0.0003), lng: +(q.get('lng') || +s.lng + 0.0003), acc: +(q.get('acc') || 12), at: Date.now() });
   }
-  if (!navigator.geolocation) return Promise.reject(new Error('الموبايل ده مش بيدعم تحديد الموقع.'));
+  var no = function (msg, why, pos) { var e = new Error(msg); e.why = why; e.pos = pos; return e; };
+  if (!navigator.geolocation) return Promise.reject(no('الموبايل ده مش بيدعم تحديد الموقع.', 'nogps'));
   var NOFIX = 'ما قدرتش أحدد مكانك.\n\nاتأكد إن الـ GPS (Location) شغال، وشغّل «دقة الموقع من جوجل» (Google Location Accuracy) من إعدادات الموقع في الموبايل.\nافتح Google Maps واستنى لحد ما النقطة الزرقا تظهر، وبعدين جرّب تاني.';
   var OLD = 'الموبايل بعت مكان قديم محفوظ عنده، مش مكانك دلوقتي.\n\nافتح Google Maps واستنى لحد ما النقطة الزرقا تيجي على مكانك، واتأكد إن ساعة الموبايل مظبوطة (الوقت التلقائي)، وبعدين جرّب تاني.';
   var DENIED = 'الآب مش مسموح له يعرف مكانك.\n\nآيفون: الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← شغّلها، وبعدين «مواقع Safari» ← «أثناء الاستخدام».\nأندرويد: اسمح للموقع لما Chrome يسأل، أو من إعدادات Chrome ← إعدادات المواقع ← الموقع.';
@@ -116,7 +133,7 @@ function attGetPos(again) {
       if (!best || p.coords.accuracy < best.acc) best = r;
       if (p.coords.accuracy <= 25) finish();
     }, function (err) {
-      if (err.code === 1) { navigator.geolocation.clearWatch(id); clearTimeout(t1); clearTimeout(t2); reject(new Error(DENIED)); }
+      if (err.code === 1) { navigator.geolocation.clearWatch(id); clearTimeout(t1); clearTimeout(t2); reject(no(DENIED, 'nogps')); }
       else finish();
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
     t1 = setTimeout(function () { if (best) finish(); }, 12000);
@@ -126,8 +143,8 @@ function attGetPos(again) {
     // 2) الـ GPS ما لقاش حاجة (جوه مبنى غالبًا): المكان من الواي فاي والشبكة. السيرفر بيرفض لو الدقة أسوأ من حد الموقع.
     return new Promise(function (resolve, reject) {
       navigator.geolocation.getCurrentPosition(function (p) {
-        var r = attPosCheck()(p); if (r) resolve(r); else reject(new Error(OLD));
-      }, function (err) { reject(new Error(err.code === 1 ? DENIED : NOFIX)); }, { enableHighAccuracy: false, maximumAge: again ? 0 : ATT_POS_OLD, timeout: 15000 });
+        var r = attPosCheck()(p); if (r) resolve(r); else reject(no(OLD, 'old', { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }));
+      }, function (err) { reject(no(err.code === 1 ? DENIED : NOFIX, 'nogps')); }, { enableHighAccuracy: false, maximumAge: 0, timeout: 15000 });
     });
   });
 }
@@ -254,7 +271,7 @@ function attWhere() {
 }
 // رجع للتطبيق والشاشة لسه مفتوحة: مكان من أكتر من دقيقة ما يفضلش معروض
 document.addEventListener('visibilitychange', function () {
-  if (!document.hidden && A.pos && Date.now() - A.pos.at > ATT_POS_USE) { A.pos = null; attSitesDraw(); }
+  if (!document.hidden && A.pos && attPosAge(A.pos) > ATT_POS_USE) { A.pos = null; attSitesDraw(); }
 });
 /** دقة 1000 متر أو أكتر = الموبايل مدّي المتصفح «الموقع التقريبي» (أندرويد بيدّي ±2000 متر). */
 var ATT_COARSE = 1000;
@@ -265,17 +282,23 @@ function attCoarseMsg(acc) {
 }
 // ---------- مقارنة الوش ----------
 // السيرفر بيقارن السيلفي بالصورة المرجعية للموظف (Amazon Rekognition). مفيش أي فحص تقيل على الموبايل.
-var ATT_POS_USE = 60000; // قراية عمرها أكتر من كده ما بتتبعتش مع البصمة
+var ATT_POS_USE = 60000; // قراية عمرها أكتر من كده بناخد بدلها واحدة جديدة قبل ما نبعت
+var ATT_POS_KEEP = 180000; // لو الجديدة ما نفعتش: الأولى تتبعت لحد العمر ده بس
 var ATT_OUT = /برّه نطاق الموقع/; // رسالة السيرفر لما يكون برّه النطاق
 /** برّه النطاق بحساب الموبايل؟ (السيرفر هو اللي بيحكم، ده بس علشان ناخد قراية تانية قبل ما نبعت) */
-function attLooksOut(pos) {
-  var near = pos.acc <= attMaxAcc() && A.me ? attNearest(A.me.sites || [], pos.lat, pos.lng) : null;
-  return !!near && !near.inside;
+function attLooksOut(pos) { var near = attPosNear(pos); return !!near && !near.inside; }
+function attPosNear(pos) { return pos.acc <= attMaxAcc() && A.me ? attNearest(A.me.sites || [], pos.lat, pos.lng) : null; }
+/** تجهيز الصورة خد وقت: قراية جديدة. لو فشلت أو دقتها أسوأ من الحد، بنكمّل بالأولى لو دقتها مقبولة وجوه الموقع وما عدّاش عليها 3 دقايق. */
+function attPosFresh(pos) {
+  var near = attPosNear(pos), ok = !!near && near.inside, use = function () { return ok && attPosAge(pos) <= ATT_POS_KEEP; };
+  var p = attGetPos().then(function (n) { return n.acc <= attMaxAcc() || !use() ? n : pos; }, function (e) { if (use()) return pos; throw e; });
+  if (!use()) return p;
+  return Promise.race([p, new Promise(function (res) { setTimeout(function () { res(pos); }, Math.max(0, ATT_POS_KEEP - attPosAge(pos) - 2000)); })]); // الأولى قربت تعدّي الـ 3 دقايق
 }
 /** قراية جديدة مرة واحدة. لو ما نفعتش أو دقتها ضعيفة، بنكمّل بالأولى. */
 function attPosAgain(pos) {
   busy('أول قراية طلعت برّه النطاق. باخد قراية تانية للتأكيد…');
-  return attGetPos(true).then(function (p) { return p.acc <= attMaxAcc() ? p : pos; }, function () { return pos; });
+  return attGetPos().then(function (p) { return p.acc <= attMaxAcc() ? p : pos; }, function () { return pos; });
 }
 function attPunch(type, input) {
   var file = input.files && input.files[0];
@@ -283,6 +306,7 @@ function attPunch(type, input) {
   if (!file) return;
   var selfie, again = false, used = null;
   function send(pos) {
+    if (attPosAge(pos) > ATT_POS_KEEP) throw new Error('مكانك اتحدد من أكتر من 3 دقايق، فما اتبعتش. جرّب تاني.');
     A.pos = used = pos;
     busy(type === 'in' ? 'بسجّل الحضور…' : 'بسجّل الانصراف…');
     return ATT.call('punch', { type: type, pos: { lat: pos.lat, lng: pos.lng, acc: pos.acc }, selfie: selfie, device: navigator.userAgent }).catch(function (e) {
@@ -300,7 +324,7 @@ function attPunch(type, input) {
     busy('بحدد مكانك… (ممكن ياخد لحد 30 ثانية)');
     return posP;
   }).then(function (pos) {
-    return Date.now() - pos.at > ATT_POS_USE ? attGetPos(true) : pos; // تجهيز الصورة خد وقت
+    return attPosAge(pos) > ATT_POS_USE ? attPosFresh(pos) : pos;
   }).then(function (pos) {
     if (pos.acc >= ATT_COARSE) throw new Error(attCoarseMsg(pos.acc));
     if (!attLooksOut(pos)) return pos;
