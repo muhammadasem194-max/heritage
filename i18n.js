@@ -21,6 +21,10 @@
   document.documentElement.dir = 'ltr';
 
   var D = {
+    // ===== نسخة 40: تصحيح الانصراف وآخر يوم عمل =====
+    'تصحيح الانصراف': 'Checkout corrections', 'نسيان الانصراف': 'Missed checkouts', 'وقت الانصراف': 'Checkout time', 'السبب (مطلوب)': 'Reason (required)', 'سجّل الانصراف': 'Record checkout', 'تعديل التصحيح': 'Edit correction', 'إلغاء التصحيح': 'Cancel correction',
+    'من غير انصراف': 'No checkout', 'الانصراف اتصحّح': 'Checkout corrected', 'محدش نسي الانصراف في الشهر ده.': 'Nobody missed a checkout this month.', 'آخر يوم عمل': 'Last working day', 'آخر يوم عمل متسجّل': 'Recorded last working day', 'حفظ آخر يوم عمل': 'Save last working day', 'لسه شغال': 'Still employed',
+    'تسجيل حضور يوم جديد': 'Check in for a new day', 'خارج مدة العمل': 'Outside employment', 'الخصم بيبدأ من': 'The deduction starts on',
     'الوظيفة يحددها الـ Super Admin ومدير الموارد البشرية.': 'The position is set by the Super Admin and the HR manager.', 'الوظيفة يحددها الـ Super Admin أو مدير الموارد البشرية بس': 'Only the Super Admin or the HR manager can set the position', 'ما ينفعش تغيّر وظيفتك إنت. كلّم الـ Super Admin.': 'You cannot change your own position. Ask the Super Admin.', 'وظيفة الـ Super Admin يغيّرها Super Admin بس': 'Only a Super Admin can change a Super Admin\'s position',
     'المشاريع يحددها الـ Super Admin ورئيس القطاع ومدير إدارته.': 'Projects are set by the Super Admin, the sector director and their department manager.', 'المشروع ليه مدير بالفعل. تبديله عند رئيس القطاع أو الـ Super Admin.': 'This project already has a manager. Only the sector director or the Super Admin can replace them.',
     'التعيين على المشروعات لرئيس القطاع ومديرين الإدارات بس.': 'Project assignments are for the sector director and department managers only.', 'لسه مفيش موظفين في إدارتك.': 'There are no employees in your department yet.', 'مدير المشروع بيشوف التوثيق بس.': 'The project manager can only view the documentation.',

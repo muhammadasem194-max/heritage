@@ -4,7 +4,7 @@
  */
 function pyNew() { return { month: '', data: null, open: '', rules: false }; }
 var PY = pyNew();
-var PY_COLS = [['sal', 'الأساسي'], ['pre', 'قبل التعيين'], ['abs', 'الغياب'], ['short', 'العجز'], ['over', 'الإضافي'], ['extra', 'أيام زيادة'], ['bonus', 'مكافآت'], ['deduct', 'خصومات'], ['advance', 'سلف'], ['net', 'الصافي']];
+var PY_COLS = [['sal', 'الأساسي'], ['pre', 'خارج مدة العمل'], ['abs', 'الغياب'], ['short', 'العجز'], ['over', 'الإضافي'], ['extra', 'أيام زيادة'], ['bonus', 'مكافآت'], ['deduct', 'خصومات'], ['advance', 'سلف'], ['net', 'الصافي']];
 function payAdmin() { return SB.signedIn() && (isSuper() || adminDepts().indexOf('hr') >= 0); }
 function pyR(n) { return Math.round((n + 1e-9) * 100) / 100; }
 function pyM(n) { return (n < 0 ? '-' : '') + Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -26,16 +26,21 @@ function pyLoad() {
 function pyPeople() {
   var have = {}, l = [];
   SH.data.employees.forEach(function (e) { have[e.email] = 1; });
-  shList().forEach(function (e) { if (e.active !== false || e.present) l.push({ email: e.email, name: e.name, e: e }); });
+  shList().forEach(function (e) { if (e.active !== false || e.present || e.last) l.push({ email: e.email, name: e.name, e: e }); });
   (STAFF.list || []).forEach(function (u) { var em = String(u.email).toLowerCase(); if (!have[em] && u.status === 'active' && u.attendance_required === false && fltHit(SH, em, u.full_name)) l.push({ email: em, name: u.full_name || em, e: null }); });
-  return l.filter(function (p) { var u = staffOf(p.email); return !(u && u.hire_date && u.hire_date.slice(0, 7) > SH.month); }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+  return l.filter(function (p) { var u = staffOf(p.email), z = pyLast(p); return !(u && u.hire_date && u.hire_date.slice(0, 7) > SH.month) && !(z && z.slice(0, 7) < SH.month); }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
 }
+/** آخر يوم عمل: من الشيت، أو من السيرفر للمعفي من البصمة. */
+function pyLast(p) { return p.e && p.e.last || SH.data.lasts && SH.data.lasts[p.email] || ''; }
 function pyItem(email) { return PY.data.people.filter(function (x) { return x.email === email; })[0] || {}; }
 /** اليوم = المرتب ÷ divisor، والساعة = اليوم ÷ ساعات الموظف. العجز والإضافي هما صافي الشهر من الشيت. */
 function pyCalc(p) {
   var R = PY.data.rules, it = pyItem(p.email), u = staffOf(p.email) || {}, s = p.e ? shCalc(p.e) : null, sal = +it.salary || 0, day = sal / R.divisor, hour = s && s.day ? day / (s.day / 60) : 0;
   var hired = u.hire_date && u.hire_date.slice(0, 7) === SH.month ? +u.hire_date.slice(8) - 1 : 0;
-  var o = { p: p, s: s, has: it.salary != null, day: day, hour: hour, preDays: hired, note: it.note || '', sal: sal, pre: pyR(Math.min(sal, hired * day)), abs: 0, short: 0, over: 0, extra: 0, bonus: +it.bonus || 0, deduct: +it.deduct || 0, advance: +it.advance || 0 };
+  // ساب الشغل في الشهر: المرتب لحد آخر يوم عمل (عدد الأيام من أول الشهر × قيمة اليوم)، واللي بعده بيتشال
+  var z = pyLast(p), end = z.slice(0, 7) === SH.month && +z.slice(8) < attMonthDays(SH.month).length ? +z.slice(8) : 0;
+  var pre = pyR(Math.min(sal, hired * day)), post = end ? pyR(Math.min(sal - pre, Math.max(0, sal - end * day))) : 0;
+  var o = { p: p, s: s, has: it.salary != null, day: day, hour: hour, preDays: hired, lastDay: end, preOnly: pre, post: post, note: it.note || '', sal: sal, pre: pyR(pre + post), abs: 0, short: 0, over: 0, extra: 0, bonus: +it.bonus || 0, deduct: +it.deduct || 0, advance: +it.advance || 0 };
   if (s) {
     var none = !s.upto && s.salary && !s.balance && !s.free && !s.extra && !s.target; // ما حضرش ولا يوم في الشهر كله
     o.abs = pyR(none ? sal - o.pre : Math.min(sal - o.pre, s.salary * day));
@@ -101,9 +106,10 @@ function pySaveRules() {
 /** سطور ورقة الموظف: [البند، البيان، المبلغ، +1 أو -1]. */
 function pyLines(x) {
   var s = x.s, R = PY.data.rules, l = [['المرتب الأساسي', '', x.sal, 1]], d = function (n, w) { return n + ' ' + w; };
-  if (x.pre) l.push(['أيام قبل التعيين', d(x.preDays, 'يوم'), x.pre, -1]);
+  if (x.preOnly) l.push(['أيام قبل التعيين', d(x.preDays, 'يوم'), x.preOnly, -1]);
+  if (x.post) l.push(['بعد آخر يوم عمل', 'آخر يوم ' + x.lastDay + '/' + +SH.month.slice(5), x.post, -1]);
   if (s) {
-    l.push(['غياب وإجازات من الراتب', d(s.salary, 'يوم') + ' × ' + pyM(x.day), x.abs, -1], ['عجز ساعات', shTime(s.short) + ' ساعة × ' + pyM(x.hour * R.short), x.short, -1],
+    l.push(['غياب وإجازات من الراتب', d(s.salary, 'يوم') + ' × ' + pyM(x.day) + (s.forgotCut ? ' (منهم ' + s.forgotCut + ' نسيان انصراف)' : ''), x.abs, -1], ['عجز ساعات', shTime(s.short) + ' ساعة × ' + pyM(x.hour * R.short), x.short, -1],
       ['ساعات إضافية', shTime(s.over) + ' ساعة × ' + pyM(x.hour * R.over), x.over, 1], ['أيام إجازة اشتغلها', d(s.extra, 'يوم') + ' × ' + pyM(x.day * R.extra), x.extra, 1]);
   } else l.push(['الحضور', 'معفي من البصمة', 0, 1]);
   return l.concat([['مكافآت وبدلات', '', x.bonus, 1], ['خصومات', '', x.deduct, -1], ['سلف', '', x.advance, -1]]);

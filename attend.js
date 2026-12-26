@@ -178,6 +178,7 @@ var HR_VIEWS = {
   hrday: { ic: '📍', title: 'كشفات الحضور والانصراف', fn: function () { attToday(); } },
   hrsheet: { ic: '📄', title: 'كشفات الحضور والانصراف', sub: true, fn: function () { attSheets(); } }, // تبويب جوه hrday
   hrpay: { ic: '💰', title: 'كشفات الحضور والانصراف', sub: true, fn: function () { attPay(); } }, // payroll.js
+  hrfix: { ic: '🕔', title: 'كشفات الحضور والانصراف', sub: true, fn: function () { attFixes(); } }, // تبويب جوه hrday: تصحيح الانصراف
   hremps: { ic: '🗂', title: 'إدارة ملفات الموظفين والعمالة', fn: function () { attEmps(); } },
   hrdev: { ic: '📱', title: 'إدارة ملفات الموظفين والعمالة', sub: true, fn: function () { attDevReqs(); } }, // تبويب جوه hremps
   hrrep: { ic: '📊', title: 'التقارير', fn: function () { hrReports(); } },
@@ -223,6 +224,7 @@ function attMe() {
   var type = isIn ? 'out' : 'in';
   h += '<label class="btn block big att-btn ' + type + '">📸 ' + (isIn ? 'تسجيل انصراف' : 'تسجيل حضور') +
     '<input type="file" accept="image/*" capture="user" class="hide" onchange="attPunch(\'' + type + '\', this)"></label>' +
+    (me.lateOpen ? '<div class="alert warn"><span>يوم إمبارح لسه من غير انصراف. لو لسه مخلّص شغله، سجّل الانصراف. لو نسيته وإنت بادئ يوم جديد، سجّل حضور يوم جديد.</span></div><label class="btn secondary block">📸 <span>تسجيل حضور يوم جديد</span><input type="file" accept="image/*" capture="user" class="hide" onchange="attPunch(\'in\', this)"></label>' : '') +
     '<div class="muted">هيتفتح الكاميرا الأمامية علشان صورة سيلفي، وبعدين الآب هيحدد مكانك. لازم تكون جوه أي موقع من مواقع الشركة وتكون شغّلت الـ GPS.</div>' +
     (attHoliday(me.settings, me.now.date) ? '<div class="alert ok" style="margin-top:8px">🌴 <span>النهارده إجازة رسمية</span>: <b class="nt">' + esc(attHoliday(me.settings, me.now.date)) + '</b></div>' : '') +
     '<div class="muted" style="margin-top:4px">المواعيد: ' + esc(me.settings.start) + ' ← ' + esc(me.settings.end) + ' · السماح ' + me.settings.grace + ' دقيقة</div></div>';
@@ -238,16 +240,22 @@ function attMe() {
   var m = me.month;
   if (m) {
     h += '<div class="card"><h3>الشهر ده</h3><div class="rep-stats"><div><b>' + m.present + '</b>يوم حضور</div><div><b>' + m.absent + '</b>غياب</div><div><b>' + m.lateDays + '</b>أيام تأخير</div><div><b>' + minsAr(m.mins).replace(' و ', '<br>') + '</b>ساعات</div></div>' +
-      (A.me.now.date >= ATT_RULES_FROM ? '<div class="muted" style="margin-top:6px">فترة السماح: استخدمت <b>' + (m.graceUsed || 0) + '</b> من ' + ATT_GRACE_MAX + ' مرات الشهر ده' + (m.viol ? ' · <span style="color:var(--err)">مخالفات التأخير: <b>' + m.viol + '</b> (' + LATE_STEPS[Math.min(4, m.viol)] + ')</span>' : '') + '</div>' : '') +
+      (A.me.now.date >= ATT_RULES_FROM ? '<div class="muted" style="margin-top:6px">فترة السماح: استخدمت <b>' + (m.graceUsed || 0) + '</b> من ' + ATT_GRACE_MAX + ' مرات الشهر ده' + (m.viol ? ' · <span style="color:var(--err)">مخالفات التأخير: <b>' + m.viol + '</b> (' + LATE_STEPS[Math.min(4, m.viol)] + ')</span>' : '') + '</div>' : '') + attForgotLine(m) +
       '<div class="table-wrap"><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th></th></tr>' +
       m.days.slice().reverse().map(function (d) {
         return '<tr><td>' + fmtDayAr(d.date) + '</td><td>' + (d.firstIn || '—') + '</td><td>' + (d.lastOut || (d.open ? '…' : '—')) + '</td><td>' + minsAr(d.mins) + '</td><td>' +
-          (d.leave ? '<span class="chip stage-before">' + attLeaveName(d.leave, d.half) + '</span>' : d.holiday && !d.present ? '<span class="chip stage-before">إجازة رسمية</span>' : d.weekend && !d.present ? '<span class="muted">إجازة</span>' : d.absent ? '<span class="chip stage-during">غياب</span>' : '') + (d.late ?'<span class="chip stage-during">تأخير ' + minsAr(d.late) + '</span>' : '') +
-          (d.missingOut ? '<span class="chip stage-during">ما سجّلش انصراف</span>' : '') + '</td></tr>';
+          (d.leave ? '<span class="chip stage-before">' + attDayLeave(d) + '</span>' : d.holiday && !d.present ? '<span class="chip stage-before">إجازة رسمية</span>' : d.weekend && !d.present ? '<span class="muted">إجازة</span>' : d.absent ? '<span class="chip stage-during">غياب</span>' : '') + (d.late ?'<span class="chip stage-during">تأخير ' + minsAr(d.late) + '</span>' : '') +
+          (d.missingOut ? '<span class="chip stage-during">ما سجّلش انصراف</span>' : d.fixed ? '<span class="chip">الانصراف اتصحّح</span>' : '') + '</td></tr>';
       }).join('') + '</table></div></div>';
   }
   $('attBody').innerHTML = h;
 }
+/** نسيان الانصراف الشهر ده (السيرفر القديم ما بيرجّعش العدد). */
+function attForgotLine(m) {
+  return m.forgot ? '<div class="muted" style="margin-top:6px"><span>نسيت تسجيل الانصراف</span> <b>' + m.forgot + '</b> <span>مرة الشهر ده. أول</span> ' + ATT_OUT_FREE + ' <span>مرات من غير خصم، وبعدها كل مرة بيوم من الراتب.</span>' + (m.forgotCut ? ' <span style="color:var(--err)"><span>الخصم:</span> <b>' + attDaysAr(m.forgotCut) + '</b></span>' : '') + '</div>' : '';
+}
+/** اسم إجازة اليوم للعرض، ومعاه المأمورية لو النص التاني مأمورية. */
+function attDayLeave(d) { return attLeaveName(d.leave, d.half) + (d.mission ? ' + مأمورية' : ''); }
 /** أسوأ دقة مقبولة (متر): نفس حد السيرفر من الإعدادات. */
 function attMaxAcc() { return A.me && A.me.settings && +A.me.settings.maxAcc || ATT_DEFAULTS.maxAcc; }
 function attPosTime(p) { var d = new Date(p.at); return attHHMM(d.getHours() * 60 + d.getMinutes()); }
@@ -388,7 +396,7 @@ function attToday() {
 }
 function attDayRow(e) {
   var h = '<div class="entry" onclick="A.open[\'' + jsArg(e.email) + '\']=!A.open[\'' + jsArg(e.email) + '\'];attRR()" style="cursor:pointer;margin:8px 0 0"><div class="row">' +
-    '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? (e.leave === 'holiday' ? 'إجازة رسمية' : attLeaveName(e.leave, e.half)) : 'لسه') + '</span>' +
+    '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? (e.leave === 'holiday' ? 'إجازة رسمية' : attDayLeave(e)) : 'لسه') + '</span>' +
     '<b class="grow">' + esc(e.name) + '</b>' + (e.faceReview ? '<span class="chip warn" style="font-size:11px">مراجعة الوش</span>' : '') + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
     (e.late || e.mins ? '<div class="muted">' + [e.late ? '<span style="color:var(--err)">تأخير ' + minsAr(e.late) + '</span>' : '', e.mins ? minsAr(e.mins) : ''].filter(Boolean).join(' · ') + '</div>' : '');
   var sup = A.admin && A.admin.isSuper, q = "'" + jsArg(e.email) + "'";
@@ -411,6 +419,43 @@ function attVoid(email, undo) {
     if (!y) return; busy();
     ATT.call('voidDay', { email: email, date: date, reason: reason, undo: !!undo }).then(function () { A.day = null; SH.data = null; A.rep = null; done(); toast(undo ? '✔ الحضور رجع' : '✔ الحضور اتلغى'); attRR(); }).catch(fail);
   });
+}
+// ---------- تصحيح الانصراف (الموارد البشرية) ----------
+var FX = { month: '', data: null };
+function attFixPick(m) { var now = A.me.now.date.slice(0, 7); FX.month = /^\d{4}-\d{2}$/.test(m || '') && m <= now ? m : now; FX.data = null; attRR(); }
+function attFixes() {
+  if (!payAdmin()) { $('attBody').innerHTML = hrTabs() + '<div class="empty">تصحيح الانصراف للموارد البشرية بس.</div>'; return; }
+  var now = A.me.now.date.slice(0, 7), last = attDateAdd(now + '-01', -1).slice(0, 7); if (!FX.month) FX.month = now;
+  var h = hrTabs() + '<div class="card no-print"><h3 style="margin-top:0">تصحيح الانصراف</h3><input type="month" aria-label="الشهر" max="' + now + '" value="' + FX.month + '" onchange="attFixPick(this.value)">' +
+    '<div style="margin-top:6px">' + [[now, 'الشهر ده'], [last, 'الشهر اللي فات']].map(function (x) { return '<button class="chip tog' + (FX.month === x[0] ? ' sel' : '') + '" onclick="attFixPick(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="muted" style="margin-top:8px">اللي نسي يسجّل انصراف ساعات يومه بتتحسب صفر لحد ما تصحّحها هنا. البصمة الأصلية بتفضل زي ما هي، وكل تصحيح بيتسجّل باسمك ووقته والسبب. أول ' + ATT_OUT_FREE + ' مرات في الشهر من غير خصم، وبعدها كل مرة بيوم من الراتب حتى لو اتصحّحت.</div></div>';
+  if (!FX.data || FX.data.month !== FX.month) {
+    $('attBody').innerHTML = h; busy('بحمّل…'); var m = FX.month;
+    ATT.call('fixList', { month: m }).then(function (r) { done(); if (FX.month !== m) return; FX.data = r; if (S.view === 'hrfix') attRR(); }).catch(fail); return;
+  }
+  var by = {}, d = FX.data;
+  d.items.forEach(function (x) { (by[x.email] = by[x.email] || []).push(x); });
+  if (d.items.length && d.from > d.month + '-31') h += '<div class="alert warn no-print"><span>الخصم بيبدأ من</span> ' + fmtD(d.from) + '. <span>الشهر ده العدد بيظهر من غير خصم.</span></div>';
+  if (!d.items.length) h += '<div class="empty">محدش نسي الانصراف في الشهر ده.</div>';
+  Object.keys(by).sort(function (a, b) { return by[a][0].name.localeCompare(by[b][0].name, 'ar'); }).forEach(function (em) {
+    var l = by[em], cut = l.filter(function (x) { return x.cut; }).length;
+    h += '<div class="card"><div class="row"><h3 class="grow nt" style="margin:0">' + esc(l[0].name) + '</h3><span class="chip' + (l.length > d.free ? ' stage-during' : '') + '">' + l.length + ' <span>مرة</span></span>' + (cut ? '<span class="chip stage-during"><span>خصم</span> ' + attDaysAr(cut) + '</span>' : '') + '</div>' +
+      l.map(function (x) {
+        var i = d.items.indexOf(x), self = x.email === A.me.email && !isSuper();
+        return '<div class="entry"><div class="row"><b class="grow">' + x.n + '. ' + fmtDayAr(x.date) + '</b><span>حضور ' + x.in + '</span>' + (x.fix ? '<span class="chip stage-after">انصراف ' + x.fix.time + '</span>' : '<span class="chip stage-during">من غير انصراف</span>') + '</div><div class="muted nt">📍 ' + esc(x.site) + '</div>' +
+          x.log.map(function (g) { return '<div class="muted">' + (g.active === false ? 'اتلغى التصحيح' : 'اتصحّح لـ ' + esc(g.time)) + ' · <span dir="ltr">' + esc(g.by) + '</span> · ' + esc(g.at) + ' · السبب: ' + esc(g.reason) + '</div>'; }).join('') +
+          (self ? '<div class="muted">انصرافك إنت بيصحّحه حد تاني.</div>' : '<div class="row" style="margin-top:8px"><div><label>وقت الانصراف</label><input type="time" id="fx_t' + i + '" value="' + esc(x.fix ? x.fix.time : '') + '"></div><div class="grow"><label>السبب (مطلوب)</label><input id="fx_r' + i + '" maxlength="200"></div></div>' +
+          '<div class="row" style="margin-top:8px"><button class="btn small" onclick="attFixSave(' + i + ')">' + (x.fix ? 'تعديل التصحيح' : 'سجّل الانصراف') + '</button>' + (x.fix ? '<button class="btn ghost small" onclick="attFixSave(' + i + ',true)">إلغاء التصحيح</button>' : '') + '</div>') + '</div>';
+      }).join('') + '</div>';
+  });
+  $('attBody').innerHTML = h;
+}
+function attFixSave(i, undo) {
+  var x = FX.data.items[i], t = $('fx_t' + i).value, r = $('fx_r' + i).value.trim();
+  if (!undo && !t) return alert('اكتب وقت الانصراف');
+  if (!r) return alert('اكتب سبب التصحيح');
+  busy('بحفظ…');
+  ATT.call('fixOut', { email: x.email, date: x.date, time: t, reason: r, undo: !!undo }).then(function () { FX.data = null; A.day = null; SH.data = null; A.rep = null; done(); toast(undo ? '✔ التصحيح اتلغى' : '✔ الانصراف اتسجّل'); attRR(); }).catch(fail);
 }
 var ATT_PHOTOS = {};
 /** نتيجة فحص الوش لكل صورة (من سجلات اليوم). */
@@ -506,13 +551,14 @@ function attReportHtml(r) {
       return '<h3>' + esc(e.name) + ' — حضر ' + e.present + ' من ' + e.workDays + '</h3><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>الساعات</th><th>الموقع</th><th>ملاحظة</th></tr>' +
         e.days.map(function (d) {
           var note = [];
-          if (d.leave) note.push(attLeaveName(d.leave, d.half));
+          if (d.leave) note.push(attDayLeave(d));
           else if (d.holiday) note.push(d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية');
           else if (d.weekend) note.push(d.present ? 'اشتغل في إجازة' : 'إجازة');
           if (d.absent) note.push('غياب');
           if (d.late) note.push('تأخير ' + minsAr(d.late));
           if (d.early) note.push('انصراف بدري ' + minsAr(d.early));
-          if (d.missingOut) note.push('ما سجّلش انصراف');
+          if (d.leaveBack) note.push('حضر يوم إجازته');
+          if (d.missingOut) note.push('ما سجّلش انصراف'); else if (d.fixed) note.push('الانصراف صحّحته الموارد البشرية');
           return '<tr' + (d.weekend && !d.present ? ' style="color:var(--muted)"' : '') + '><td>' + fmtDayAr(d.date) + '</td><td>' + (d.firstIn || '—') + '</td><td>' + (d.lastOut || '—') + '</td><td>' + minsAr(d.mins) + '</td><td>' + esc(d.sites.join('، ')) + '</td><td>' + note.join(' · ') + '</td></tr>';
         }).join('') + '</table>';
     }).join('');
@@ -535,7 +581,7 @@ function attXlsx(r) {
     sum.push([e.name, e.email, u.departments.map(deptName).join('، '), u.projects.map(function (p) { return p.name; }).join('، '), e.workDays, e.present, e.absent, e.lateDays, e.lateMins, e.earlyMins, hrs(e.mins), e.missingOut || 0, e.extraDays || 0, e.leaveDays || 0, attLeaveSum(e).replace('—', '')]);
     e.days.forEach(function (d) {
       det.push([e.name, d.date, d.dow, d.firstIn || '', d.lastOut || '', hrs(d.mins || 0), d.late || 0, d.early || 0, d.sites.join(' / '),
-        [d.leave ? attLeaveName(d.leave, d.half) : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : ''].filter(Boolean).join(' · ')]);
+        [d.leave ? attDayLeave(d) : d.leaveBack ? 'حضر يوم إجازته' : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : d.fixed ? 'الانصراف صحّحته الموارد البشرية' : ''].filter(Boolean).join(' · ')]);
     });
   });
   return xlsxBlob([{ name: 'الملخص', rows: sum, heads: [0, 3], widths: [26, 30, 24, 28, 11, 9, 9, 11, 15, 18, 10, 16, 15, 11, 26] }, { name: 'التفاصيل', rows: det, heads: [0], widths: [26, 12, 11, 9, 9, 10, 14, 18, 30, 24] }]);
@@ -626,10 +672,10 @@ function attLoadMeQuiet() { ATT.call('me').then(function (me) { A.me = me; }).ca
 function attEmps() {
   var ad = A.admin, h = hrTabs();
   if (A.edit && A.edit.kind === 'acc') { // حساب مش في قايمة الحضور (معفي من البصمة مثلًا)
-    h += '<div class="card"><div class="row"><h3 class="grow nt" style="margin:0">' + esc(A.edit.v.name) + '</h3><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>';
+    h += '<div class="card"><div class="row"><h3 class="grow nt" style="margin:0">' + esc(A.edit.v.name) + '</h3><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>' + attLastCard(A.edit.v.email, A.edit.v.name);
   } else if (A.edit && A.edit.kind === 'emp') {
     var e = A.edit.v;
-    if (A.edit.existing) h += '<div class="card"><div class="row"><div class="grow"><h2 class="nt" style="margin:0">' + esc(e.name) + '</h2><div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div></div><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>' + attDevCard(e.email);
+    if (A.edit.existing) h += '<div class="card"><div class="row"><div class="grow"><h2 class="nt" style="margin:0">' + esc(e.name) + '</h2><div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div></div><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>' + attLastCard(e.email, e.name) + attDevCard(e.email);
     h += '<div class="card"><h3>' + (A.edit.existing ? 'بيانات الحضور والإجازات' : 'موظف جديد') + '</h3>' +
       '<label>الاسم</label><input id="ae_name" value="' + esc(e.name || '') + '">' +
       '<label style="margin-top:8px;display:block">الإيميل</label><input id="ae_email" type="email" dir="ltr" value="' + esc(e.email || '') + '" ' + (A.edit.existing ? 'disabled' : '') + ' placeholder="name@egyrestorer.com">' +
@@ -665,6 +711,26 @@ function attEmps() {
   attPnl();
   if (A.edit && A.edit.v && A.edit.v.faceRef) attLoadPhotos();
   if (!STAFF.list) staffLoad().then(function () { if ($('empList')) { var typing = $('empFlt').contains(document.activeElement); $('empFlt').innerHTML = fltHtml(A.empF, 'A.empF', 'attEmpList()'); if (typing) { var q = $('empFlt').querySelector('input'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } attEmpList(); if (!canPanel()) attPnl(); } });
+}
+/** آخر يوم عمل للموظف، أو ''. */
+function attLastOf(email) { return A.admin && A.admin.lasts && A.admin.lasts[email] || ''; }
+/** كارت آخر يوم عمل في ملف الموظف (للموارد البشرية). السيرفر القديم ما بيرجّعش lasts، فالكارت ما يظهرش معاه. */
+function attLastCard(email, name) {
+  if (!payAdmin() || !A.admin.lasts) return '';
+  var v = attLastOf(email), q = "'" + jsArg(email) + "'";
+  return '<div class="card"><h3>آخر يوم عمل</h3>' + (v ? '<div class="alert warn" style="margin-top:0"><span>آخر يوم عمل متسجّل</span>: <b>' + fmtD(v) + '</b></div>' : '') +
+    '<div class="muted">لو الموظف ساب الشغل: الحضور والغياب والمرتب بيقفوا بعد اليوم ده، والمرتب بيتحسب لحده. سيبه فاضي لو لسه شغال.</div><input id="ae_last" type="date" aria-label="آخر يوم عمل" value="' + esc(v) + '">' +
+    '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attSaveLast(' + q + ',\'' + jsArg(name || email) + '\')">حفظ آخر يوم عمل</button>' + (v ? '<button class="btn ghost" onclick="$(\'ae_last\').value=\'\';attSaveLast(' + q + ',\'' + jsArg(name || email) + '\')">لسه شغال</button>' : '') + '</div></div>';
+}
+function attSaveLast(email, name) {
+  var d = $('ae_last').value, was = attLastOf(email); if (d === was) return toast('مفيش تغيير.', 2500);
+  askBox({ icon: 'warn', title: d ? 'آخر يوم عمل ' + fmtD(d) + '؟' : 'تشيل آخر يوم عمل؟', text: name + ': ' + (d ? 'مفيش حضور ولا غياب ولا مرتب بعد اليوم ده، والبصمة هتقف بعده.' : 'الموظف هيرجع يتحسب عادي، والأيام اللي ما حضرهاش بعد التاريخ القديم هتتحسب غياب.'), ok: 'حفظ', cancel: 'رجوع', warn: true }).then(function (y) {
+    if (!y) return; busy('بحفظ…');
+    ATT.call('saveLast', { email: email, date: d }).then(function (r) {
+      A.admin.employees = r.employees; A.admin.lasts = r.lasts; if (A.edit && A.edit.kind === 'emp') { var e = r.employees.filter(function (x) { return x.email === email; })[0]; if (e) A.edit.v = Object.assign({}, e); }
+      A.day = null; SH.data = null; A.rep = null; LV.data = null; done(); toast('✔ اتحفظ'); attRR();
+    }).catch(fail);
+  });
 }
 function attPnl() {
   var el = $('empPnl'), e = A.edit; if (!el) return;
@@ -748,7 +814,7 @@ function attEmpList() {
   l.forEach(function (e) {
     h += '<div class="list-item" onclick="attEditEmp(\'' + jsArg(e.email) + '\')"' + (e.active === false ? ' style="opacity:.55"' : '') + '><div class="grow"><b>' + esc(e.name) + '</b>' +
       '<div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div>' + staffLine(e.email) + '</div>' +
-      (e.hours ? '<span class="chip">' + e.hours + ' ساعات</span>' : '') + (SHIFTS[e.shift] ? '<span class="chip">شيفت ' + SHIFTS[e.shift].name + (e.shiftFrom && e.shiftFrom > A.me.now.date ? ' من ' + esc(e.shiftFrom) : '') + '</span>' : '') + (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + attDevChip(e.email) + '</div>';
+      (e.hours ? '<span class="chip">' + e.hours + ' ساعات</span>' : '') + (SHIFTS[e.shift] ? '<span class="chip">شيفت ' + SHIFTS[e.shift].name + (e.shiftFrom && e.shiftFrom > A.me.now.date ? ' من ' + esc(e.shiftFrom) : '') + '</span>' : '') + (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + (attLastOf(e.email) ? '<span class="chip stage-during">آخر يوم ' + fmtD(attLastOf(e.email)) + '</span>' : '') + attDevChip(e.email) + '</div>';
   });
   // حسابات موجودة بس مش في قايمة الحضور، وليه
   var out = (STAFF.list || []).filter(function (u) { return !have[String(u.email).toLowerCase()] && fltHit(A.empF, u.email, u.full_name); });
@@ -994,7 +1060,7 @@ function lvType() {
   $('lv_rule').textContent = t === 'annual' ? 'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح: ' + fmtDayAr(first)
     : t === 'sick' ? 'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.'
     : t === 'excuse' ? 'لو اتأخرت لظرف طارئ: اختار اليوم واكتب السبب. لو اتوافق عليه، التأخير ده ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك.'
-    : t === 'mission' ? 'لو طالع مأمورية شغل ومش رايح موقع: اختار اليوم (أو الأيام) واكتب المأمورية فين وليه. اطلبها قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام. لو اتوافق عليها، اليوم ما بيتحسبش غياب ولا بيتخصم من رصيدك، ولو رحت موقع بعدها التأخير ما بيتحسبش.' : '';
+    : t === 'mission' ? 'لو طالع مأمورية شغل ومش رايح موقع: اختار اليوم (أو الأيام) واكتب المأمورية فين وليه. اطلبها قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام. لو اتوافق عليها، اليوم ما بيتحسبش غياب ولا بيتخصم من رصيدك، ولو رحت موقع بعدها التأخير ما بيتحسبش. ولو عندك نص يوم إجازة في نفس اليوم، المأمورية بتتحسب في النص التاني.' : '';
   lvCount();
 }
 function lvPick(input) {
@@ -1186,6 +1252,8 @@ var AttMock = {
       saveSettings: function (o) { Object.assign(d.settings, o); },
       voids: function () { return JSON.parse(JSON.stringify(d.voids || [])); },
       saveVoid: function (v) { d.voids = d.voids || []; var i = d.voids.map(function (x) { return x.email + '|' + x.date; }).indexOf(v.email + '|' + v.date); if (i >= 0) d.voids[i] = v; else d.voids.push(v); },
+      fixes: function () { return JSON.parse(JSON.stringify(d.fixes || [])); },
+      saveFix: function (v) { (d.fixes = d.fixes || []).push(v); },
       leaves: function () { return JSON.parse(JSON.stringify(d.leaves)); },
       saveLeave: function (l) { var i = d.leaves.map(function (x) { return x.id; }).indexOf(l.id); if (i >= 0) d.leaves[i] = l; else d.leaves.push(l); },
       saveSelfie: function (b64) { var id = 'mock' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); d.photos[id] = b64.length < 120000 ? b64 : ''; return id; },
