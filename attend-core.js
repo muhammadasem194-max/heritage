@@ -67,6 +67,8 @@ function attStAt(st, date) {
   if (!w) return st;
   var o = Object.assign({}, st); ATT_HIST_KEYS.forEach(function (k) { o[k] = w[k]; }); return o;
 }
+/** إعدادات رصيد السنة (الرصيد الافتراضي وأقصى عارضة): اللي كانت شغالة في بدايتها. أي تغيير وسط السنة بيبدأ من 1 يناير اللي بعدها. */
+function attYearSt(st, year) { return attStAt(st, (+year - 1) + '-12-31'); }
 /**
  * الإعدادات اللي يوم date بيتحسب عليها. يوم التغيير نفسه فيه ناس سجّلت قبل التغيير، فبيتحسب بالأسهل من القديم والجديد:
  * البداية المتأخرة، والساعات الأقل، والسماح الأكبر، واليوم إجازة لو كان إجازة في أي واحد منهم.
@@ -140,7 +142,32 @@ function attHoliday(settings, date) {
   return h ? h.title || 'إجازة رسمية' : '';
 }
 /** دقايق العمل المطلوبة من الموظف في اليوم: ساعاته الخاصة لو مكتوبة في ملفه، أو مواعيد الشركة. */
-function attDayMins(emp, settings) { var st = attSettings(settings), h = emp && +emp.hours; return h > 0 ? Math.round(h * 60) : emp && SHIFTS[emp.shift] ? 720 : st.start0 ? st.dayLen : Math.max(0, attMins(st.end) - attMins(st.start)); }
+function attDayMins(emp, settings) {
+  var st = attSettings(settings), of = function (h) { return +h > 0 ? Math.round(h * 60) : emp && SHIFTS[emp.shift] ? 720 : st.start0 ? st.dayLen : Math.max(0, attMins(st.end) - attMins(st.start)); };
+  return emp && emp.hoursAlt !== undefined ? Math.min(of(emp.hours), of(emp.hoursAlt)) : of(emp && emp.hours); // hoursAlt: يوم تغيير ساعاته، الأقل من القديم والجديد
+}
+/**
+ * تاريخ «ساعات العمل» الخاصة بالموظف: خانة hoursHist «v1;2027-01-05|8;2026-06-01|» الأحدث الأول، كل جزء = ساعاته قبل التاريخ ده (فاضي = مواعيد الشركة).
+ * نفس شكل تاريخ إعدادات الشركة: نص بيبدأ بحرف. فاضية = الساعات الحالية من الأول.
+ */
+function attHoursHist(emp) {
+  return String(emp && emp.hoursHist || '').split(';').slice(1).map(function (x) { var p = x.split('|'); return { to: p[0], hours: p[1] ? +p[1] : p[1] }; })
+    .filter(function (x) { return attValidDate(x.to) && (x.hours === '' || x.hours >= 1 && x.hours <= 16); }).sort(function (a, b) { return a.to < b.to ? 1 : -1; });
+}
+/** ساعاته الخاصة يوم date (يوم التغيير = الجديدة). */
+function attHoursAt(emp, date) {
+  var l = attHoursHist(emp), h = emp.hours || '';
+  for (var i = 0; i < l.length && date < l[i].to; i++) h = l[i].hours;
+  return h;
+}
+/** hoursHist بعد حفظ ساعات جديدة يوم today. نفس قاعدة attHistNext: تغييرات نفس اليوم تغيير واحد، والرجوع بيشيله، والحفظ من غير تغيير ما بيسجّلش. */
+function attHoursNext(prev, hours, today) {
+  var l = attHoursHist(prev), base = l.length && l[0].to === today ? l.shift().hours : prev.hours || '';
+  if (String(base) !== String(hours)) l.unshift({ to: today, hours: base });
+  return l.length ? ['v1'].concat(l.map(function (x) { return x.to + '|' + x.hours; })).join(';') : '';
+}
+/** نسخة من الموظف بساعات اليوم ده. */
+function attEmpHours(emp, date) { return emp && emp.hoursHist ? Object.assign({}, emp, { hours: attHoursAt(emp, date), hoursHist: '' }) : emp; }
 /** بداية يوم الموظف بالدقايق: بداية شيفته، أو مواعيد الشركة. */
 function attStartMins(emp, settings) { return emp && SHIFTS[emp.shift] ? attMins(SHIFTS[emp.shift].start) : attMins(attSettings(settings).start); }
 /**
@@ -176,8 +203,13 @@ function attShiftOn(emp, date) {
 }
 /** اليوم خلص؟ الشيفت المسائي بيبدأ يوم D ويخلص صباح D+1، فيومه بيتقفل بعد ما D+1 يعدّي (وقبل كده حضوره وانصرافه لسه ممكن). */
 function attDayDone(emp, date, today) { return attShiftOn(emp, date) === 'night' ? attDateAdd(date, 1) < today : date < today; }
-/** نسخة من الموظف بشيفت اليوم ده. */
-function attEmpOn(emp, date) { var sh = attShiftOn(emp, date); if (!emp || sh === (emp.shift || '')) return emp; var o = {}; Object.keys(emp).forEach(function (k) { o[k] = emp[k]; }); o.shift = sh; return o; }
+/** نسخة من الموظف بشيفت وساعات اليوم ده. */
+function attEmpOn(emp, date) {
+  var w = attHoursHist(emp).filter(function (x) { return x.to === date; })[0], o = attEmpHours(emp, date);
+  if (w) o.hoursAlt = w.hours;
+  return attEmpShift(o, date);
+}
+function attEmpShift(emp, date) { var sh = attShiftOn(emp, date); if (!emp || sh === (emp.shift || '')) return emp; var o = {}; Object.keys(emp).forEach(function (k) { o[k] = emp[k]; }); o.shift = sh; return o; }
 /** بصمة قبل 12 الضهر بتتنقل لليلة اللي قبلها لو الموظف كان مسائي الليلة دي. */
 function attNightFix(emp, r) {
   if (!(r.mins < 720) || attShiftOn(emp, attDateAdd(r.date, -1)) !== 'night') return r;
@@ -227,9 +259,9 @@ function attHalfDay(s, half, st) {
   if (half === 'am' && s.present) { s.lateRaw = Math.max(0, s.lateRaw - hm); s.late = s.lateRaw > attSettings(st).grace ? s.lateRaw : 0; }
   if (half === 'pm') s.early = Math.max(0, s.early - hm);
 }
-/** رصيد الموظف في سنة: الاعتيادي والعارضة بيتخصموا من نفس الرصيد. السنة اللي خلصت بتفضل على الرصيد الافتراضي اللي كان في آخرها. */
+/** رصيد الموظف في سنة: الاعتيادي والعارضة بيتخصموا من نفس الرصيد. الرصيد الافتراضي هو اللي كان شغال في أول السنة. */
 function attLeaveBalance(emp, leaves, settings, year) {
-  var st = attStAt(attStFor(settings, emp && emp.email), year + '-12-31'), annual = emp && emp.annual !== '' && emp.annual != null && !isNaN(+emp.annual) ? +emp.annual : st.annualDays;
+  var st = attYearSt(attStFor(settings, emp && emp.email), year), annual = emp && emp.annual !== '' && emp.annual != null && !isNaN(+emp.annual) ? +emp.annual : st.annualDays;
   var b = { year: year, annual: annual, used: 0, pending: 0, casualUsed: 0, casualMax: st.casualMax, sick: 0, unpaid: 0, other: 0 };
   (leaves || []).forEach(function (l) {
     if (!emp || l.email !== emp.email || String(l.from).slice(0, 4) !== String(year)) return;
@@ -463,7 +495,7 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
   var list = employees.filter(function (e) { return e.active !== false || byEmp[e.email]; }).map(function (e) {
     var recs = byEmp[e.email] || [], byDay = {};
     recs.forEach(function (r) { (byDay[r.date] = byDay[r.date] || []).push(r); });
-    var o = { email: e.email, name: e.name, active: e.active !== false, since: e.since || '', hours: e.hours || '', shift: e.shift || '', shiftFrom: e.shiftFrom || '', shiftPrev: e.shiftPrev || '', workDays: 0, present: 0, absent: 0, lateDays: 0, lateMins: 0, earlyMins: 0, mins: 0, missingOut: 0, extraDays: 0, leaveDays: 0, leaves: {}, days: [] };
+    var o = { email: e.email, name: e.name, active: e.active !== false, since: e.since || '', hours: attHoursAt(e, days[days.length - 1] || today), hoursHist: e.hoursHist || '', shift: e.shift || '', shiftFrom: e.shiftFrom || '', shiftPrev: e.shiftPrev || '', workDays: 0, present: 0, absent: 0, lateDays: 0, lateMins: 0, earlyMins: 0, mins: 0, missingOut: 0, extraDays: 0, leaveDays: 0, leaves: {}, days: [] };
     var myLeave = lm[e.email] || {}, myHalf = myLeave.$half || {}, myPen = myLeave.$pen || {}, myTwo = myLeave.$two || {}, lad = {}, est = attStFor(st, e.email);
     pre.concat(days).forEach(function (d) {
       var hol = attHoliday(est, d), weekend = attWeekend(stOn[d]).indexOf(attDow(d)) >= 0 || !!hol, before = e.since && d < e.since;
@@ -500,11 +532,11 @@ function attRangeReport(records, employees, settings, days, today, leaves) {
  */
 function attSheet(emp, month, today, settings, o) {
   o = o || {};
-  var st = attStFor(settings, emp.email), day = attDayMins(emp, attStAt(st, attMonthDays(month).slice(-1)[0])), by = {}, plan = Array.isArray(o.sat) ? o.sat : null, sats = o.eng && !plan ? 2 : 0, left = Math.max(0, +o.balance || 0), all = attMonthDays(month);
+  var st = attStFor(settings, emp.email), day = attDayMins(attEmpHours(emp, attMonthDays(month).slice(-1)[0]), attStAt(st, attMonthDays(month).slice(-1)[0])), by = {}, plan = Array.isArray(o.sat) ? o.sat : null, sats = o.eng && !plan ? 2 : 0, left = Math.max(0, +o.balance || 0), all = attMonthDays(month);
   var r = { day: day, rows: [], target: 0, actual: 0, over: 0, short: 0, official: 0, balance: 0, salary: 0, free: 0, extra: 0, full: 0, upto: '' };
   emp.days.forEach(function (d) { by[d.date] = d; });
-  if (st.hist.length) { // المواعيد اتغيّرت في نص الشهر: ساعات اليوم (بيتحسب منها تمن الساعة) = متوسط أيام العمل
-    var lens = all.filter(function (x) { return attWeekend(attStAt(st, x)).indexOf(attDow(x)) < 0; }).map(function (x) { return attDayMins(emp, attStAt(st, x)); });
+  if (st.hist.length || emp.hoursHist) { // المواعيد أو ساعاته اتغيّرت في نص الشهر: ساعات اليوم (بيتحسب منها تمن الساعة) = متوسط أيام العمل
+    var lens = all.filter(function (x) { return attWeekend(attStAt(st, x)).indexOf(attDow(x)) < 0; }).map(function (x) { return attDayMins(attEmpHours(emp, x), attStAt(st, x)); });
     if (lens.some(function (n) { return n !== lens[0]; })) r.day = lens.reduce(function (a, b) { return a + b; }, 0) / lens.length;
   }
   /**
@@ -1213,7 +1245,7 @@ function attHandle(store, email, action, p, now, extra) {
     // المدير المباشر (قائد الفريق مثلًا): أول واحد يوافق على إجازاته
     var lead = e.lead === undefined ? (prev && prev.lead || '') : String(e.lead || '').trim().toLowerCase();
     if (lead && (lead === em || !emps.some(function (x) { return x.email === lead; }))) throw new Error('المدير المباشر لازم يكون موظف تاني في نظام الحضور');
-    store.saveEmployee({ email: em, name: String(e.name).trim(), role: e.role === 'admin' ? 'admin' : 'employee', sites: 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date), annual: annual, hours: hours, shift: shift, shiftFrom: sFrom, shiftPrev: sPrev, lead: lead, noFace: noFace });
+    store.saveEmployee({ email: em, name: String(e.name).trim(), role: e.role === 'admin' ? 'admin' : 'employee', sites: 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date), annual: annual, hours: hours, hoursHist: prev ? attHoursNext(prev, hours, now.date) : '', shift: shift, shiftFrom: sFrom, shiftPrev: sPrev, lead: lead, noFace: noFace });
     return store.employees();
   }
   if (action === 'saveSettings') {

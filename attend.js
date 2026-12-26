@@ -532,10 +532,10 @@ function attEmps() {
       '<label>الاسم</label><input id="ae_name" value="' + esc(e.name || '') + '">' +
       '<label style="margin-top:8px;display:block">الإيميل</label><input id="ae_email" type="email" dir="ltr" value="' + esc(e.email || '') + '" ' + (A.edit.existing ? 'disabled' : '') + ' placeholder="name@egyrestorer.com">' +
       '<label style="margin-top:8px;display:block">الصلاحية في نظام الحضور</label><select id="ae_role"><option value="employee">موظف — يسجّل حضوره بس</option><option value="admin"' + (e.role === 'admin' ? ' selected' : '') + '>مدير — يشوف الكل ويعدّل</option></select>' +
-      '<label style="margin-top:8px;display:block">رصيد الإجازة السنوي (أيام)</label><input id="ae_annual" type="number" inputmode="numeric" value="' + (e.annual === '' || e.annual == null ? '' : e.annual) + '" placeholder="الافتراضي: ' + ad.settings.annualDays + '">' +
+      '<label style="margin-top:8px;display:block">رصيد الإجازة السنوي (أيام)</label><input id="ae_annual" type="number" inputmode="numeric" value="' + (e.annual === '' || e.annual == null ? '' : e.annual) + '" placeholder="الافتراضي: ' + attYearSt(ad.settings, A.me.now.date.slice(0, 4)).annualDays + '">' +
       '<div class="muted">سيبه فاضي علشان ياخد الرصيد الافتراضي من الإعدادات.</div>' +
       '<label style="margin-top:8px;display:block">عدد ساعات العمل في اليوم</label><input id="ae_hours" inputmode="decimal" value="' + esc(e.hours || '') + '" placeholder="مواعيد الشركة: ' + attDayMins(null, ad.settings) / 60 + '">' +
-      '<div class="muted">سيبه فاضي لو الموظف على مواعيد الشركة. اكتب رقم بس للحالات الاستثنائية، زي 8.</div>' +
+      '<div class="muted">سيبه فاضي لو الموظف على مواعيد الشركة. اكتب رقم بس للحالات الاستثنائية، زي 8.</div>' + (A.edit.existing ? attHoursNote(e) : '') +
       (!attIsGuard(e.email) && !(A.edit.existing && e.shift) ? '<div class="muted" style="margin-top:8px">الشيفتات لأفراد الأمن بس (المسمى فيه «أمن» زي «فرد أمن»). أي وقت زيادة بيتحسب إضافي.</div>' :
       '<label style="margin-top:8px;display:block">الشيفت</label><select id="ae_shift"><option value="">عادي — مواعيد الشركة</option>' +
       Object.keys(SHIFTS).map(function (k) { return '<option value="' + k + '"' + (e.shift === k ? ' selected' : '') + '>' + SHIFTS[k].label + '</option>'; }).join('') + '</select>' +
@@ -745,7 +745,7 @@ function attSettingsTab() {
     '<h3 style="margin-top:16px">الإجازات</h3>' +
     '<div class="row"><div class="grow"><label>الرصيد السنوي الافتراضي (أيام)</label><input id="at_annual" type="number" inputmode="numeric" value="' + st.annualDays + '"></div>' +
     '<div class="grow"><label>أقصى عارضة في السنة</label><input id="at_casual" type="number" inputmode="numeric" value="' + st.casualMax + '"></div></div>' +
-    '<div class="muted">الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من «إدارة ملفات الموظفين والعمالة».</div>' +
+    '<div class="muted">الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من «إدارة ملفات الموظفين والعمالة».</div>' + attYearNote(st, +A.me.now.date.slice(0, 4)) +
     '<button class="btn block" style="margin-top:12px" onclick="attSaveSettings()">حفظ الإعدادات</button></div>';
   $('attBody').innerHTML = h;
 }
@@ -755,6 +755,20 @@ function attHistNote(st) {
   var l = st.hist[0];
   return '<div class="muted" style="margin-top:8px"><span>تغيير المواعيد أو السماح أو أيام الإجازة بيبدأ من النهارده، والأيام اللي فاتت بتفضل محسوبة على القديم. يوم التغيير نفسه بيتحسب لكل موظف بالأسهل من القديم والجديد.</span>' +
     (l ? ' <span>آخر تغيير من</span> ' + fmtD(l.to) + '، <span>وقبله</span> ' + esc(l.start) + ' ← ' + esc(l.end) + '، <span>السماح</span> ' + l.grace + '.' : '') + '</div>';
+}
+/** الرصيد الافتراضي والعارضة: التغيير من أول السنة الجاية، ولو فيه تغيير مستني بيظهر. */
+function attYearNote(st, y) {
+  if (!Array.isArray(st.hist)) return '';
+  var a = attYearSt(st, y), v = function (x) { return x.annualDays + ' <span>يوم، وأقصى عارضة</span> ' + x.casualMax; };
+  return '<div class="muted" style="margin-top:8px"><span>تغيير الرصيد السنوي أو أقصى عارضة بيبدأ من أول السنة الجاية، والسنة دي بتفضل زي ما هي.</span>' +
+    (a.annualDays !== st.annualDays || a.casualMax !== st.casualMax ? ' <b><span>السنة دي</span> ' + y + ': ' + v(a) + '. <span>مستني من</span> 1/1/' + (y + 1) + ': ' + v(st) + '.</b>' : '') + '</div>';
+}
+/** ساعات الموظف الخاصة: من النهارده. السيرفر القديم ما بيرجّعش hoursHist. */
+function attHoursNote(e) {
+  if (e.hoursHist === undefined) return '';
+  var l = attHoursHist(e)[0];
+  return '<div class="muted"><span>تغيير الساعات بيبدأ من النهارده، والأيام اللي فاتت بتفضل محسوبة على القديم. يوم التغيير نفسه بيتحسب بالأسهل من القديم والجديد.</span>' +
+    (l ? ' <span>آخر تغيير من</span> ' + fmtD(l.to) + '، <span>وقبله</span> ' + (l.hours ? l.hours + ' <span>ساعات</span>' : '<span>مواعيد الشركة</span>') + '.' : '') + '</div>';
 }
 function attSaveSettings() {
   var o = { start: $('at_start').value, end: $('at_end').value, grace: normDigits($('at_grace').value), maxAcc: normDigits($('at_acc').value),
