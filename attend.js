@@ -465,7 +465,7 @@ function attReportHtml(r) {
   es.forEach(function (e) { tot.present += e.present; tot.absent += e.absent; tot.lateDays += e.lateDays; tot.mins += e.mins; });
   var h = '<div class="rep"><div class="rep-head"><img src="logo-dark.svg" alt=""><div class="grow"><div class="muted">المرمم المصري — Egyrestorer</div>' +
     '<h1>تقرير الحضور والانصراف</h1><div><b>من ' + fmtD(r.from) + ' إلى ' + fmtD(r.to) + '</b></div><div class="muted">المواعيد ' + st.start + ' ← ' + st.end + ' · السماح ' + st.grace + ' دقيقة · الإجازة: ' + (wk || 'مفيش') +
-    ' · عدد الأيام: ' + r.days + (st.hist || []).filter(function (x) { return x.to > r.from && x.to <= r.to; }).map(function (x) { return '<br>قبل ' + fmtD(x.to) + ': المواعيد ' + x.start + ' ← ' + x.end + ' · السماح ' + x.grace + ' دقيقة · الإجازة: ' + attWeekend(x).map(function (d) { return ATT_DOW[d]; }).join(' و '); }).join('') + '</div></div></div>';
+    ' · عدد الأيام: ' + r.days + attHistHours(st).filter(function (x) { return x.to > r.from && x.to <= r.to; }).map(function (x) { return '<br>قبل ' + fmtD(x.to) + ': المواعيد ' + x.start + ' ← ' + x.end + ' · السماح ' + x.grace + ' دقيقة · الإجازة: ' + attWeekend(x).map(function (d) { return ATT_DOW[d]; }).join(' و '); }).join('') + '</div></div></div>';
   h += '<div class="rep-stats"><div><b>' + es.length + '</b>موظف</div><div><b>' + tot.present + '</b>يوم حضور</div><div><b>' + tot.absent + '</b>يوم غياب</div><div><b>' + tot.lateDays + '</b>يوم تأخير</div></div>';
   h += '<h2>الملخص</h2><div class="table-wrap" style="max-height:none"><table><tr><th>الموظف</th><th>أيام العمل</th><th>حضر</th><th>غاب</th><th>أيام تأخير</th><th>إجمالي التأخير</th><th>انصراف بدري</th><th>الساعات</th><th>ما سجّلش انصراف</th><th>اشتغل في إجازة</th><th>إجازات</th></tr>' +
     es.map(function (e) {
@@ -822,10 +822,15 @@ function attSettingsTab() {
     '<button class="btn block" style="margin-top:12px" onclick="attSaveSettings()">حفظ الإعدادات</button></div>';
   $('attBody').innerHTML = h;
 }
+/** التغييرات اللي فيها مواعيد أو سماح أو أيام إجازة، من غير اللي في الرصيد بس. */
+function attHistHours(st) {
+  var k = function (x) { return [x.start, x.end, x.grace, attWeekend(x).sort()].join('|'); };
+  return (st.hist || []).filter(function (x, i, l) { return k(x) !== k(l[i - 1] || st); });
+}
 /** تغيير المواعيد بيبدأ من النهارده. السيرفر القديم ما بيرجّعش hist، فالكلام ده ما يظهرش معاه. */
 function attHistNote(st) {
   if (!Array.isArray(st.hist)) return '';
-  var l = st.hist[0];
+  var l = attHistHours(st)[0];
   return '<div class="muted" style="margin-top:8px"><span>تغيير المواعيد أو السماح أو أيام الإجازة بيبدأ من النهارده، والأيام اللي فاتت بتفضل محسوبة على القديم. يوم التغيير نفسه بيتحسب لكل موظف بالأسهل من القديم والجديد.</span>' +
     (l ? ' <span>آخر تغيير من</span> ' + fmtD(l.to) + '، <span>وقبله</span> ' + esc(l.start) + ' ← ' + esc(l.end) + '، <span>السماح</span> ' + l.grace + '.' : '') + '</div>';
 }
