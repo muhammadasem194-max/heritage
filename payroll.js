@@ -116,7 +116,7 @@ function pySlip(x) {
     (s ? '<table class="lh-tot"><tr><th>الساعات المستهدفة</th><th>الساعات الفعلية</th><th>الإضافي</th><th>العجز</th><th>أيام من الرصيد</th><th>أيام من الراتب</th><th>أيام إجازة اشتغلها</th></tr><tr><td>' + shTime(s.target) + '</td><td>' + shTime(s.actual) + '</td><td>' + (s.over ? shTime(s.over) : '-') + '</td><td>' + (s.short ? shTime(s.short) : '-') + '</td><td>' + v(s.balance) + '</td><td>' + v(s.salary) + '</td><td>' + v(s.extra) + '</td></tr></table>' : '') +
     '<table class="lh-pay"><tr><th>البند</th><th>البيان</th><th>إضافة (جنيه)</th><th>خصم (جنيه)</th></tr>' + pyLines(x).map(function (r) { var m = r[2] ? pyM(r[2]) : '-'; return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td class="ok">' + (r[3] > 0 ? m : '') + '</td><td class="er">' + (r[3] < 0 ? m : '') + '</td></tr>'; }).join('') +
     '<tr class="net"><td colspan="2">صافي المرتب</td><td colspan="2">' + pyM(x.net) + ' جنيه</td></tr></table>' + (x.note ? '<div class="lh-note">ملاحظات: ' + esc(x.note) + '</div>' : '') +
-    '<div class="lh-note">' + (pyUnfinished() ? 'الشهر لسه ما خلصش، والأرقام دي مبدئية. ' : '') + (s ? 'قيمة اليوم = المرتب ÷ ' + PY.data.rules.divisor + '، وقيمة الساعة = اليوم ÷ ' + s.day / 60 + ' ساعات.' : '') + '</div>' + lhSign());
+    '<div class="lh-note">' + (pyUnfinished() ? 'الشهر لسه ما خلصش، والأرقام دي مبدئية. ' : '') + (s ? 'قيمة اليوم = المرتب ÷ ' + PY.data.rules.divisor + '، وقيمة الساعة = اليوم ÷ ' + pyR(s.day / 60) + ' ساعات.' : '') + '</div>' + lhSign());
 }
 /** الكشف المجمّع: 20 موظف في الصفحة، والإجمالي والتوقيع في آخر صفحة. */
 function pyList(l) {

@@ -485,6 +485,8 @@
     'أقصى خطأ مقبول في الـ GPS بالمتر': 'Maximum accepted GPS error in meters',
     'نصف قطر النطاق لازم يكون بين 30 و 2000 متر': 'The radius must be between 30 and 2000 m',
     'ميعاد الحضور': 'Start time', 'ميعاد الانصراف': 'End time', 'مواعيد الحضور والانصراف مش مظبوطة': 'The working hours are not valid',
+    'تغيير المواعيد أو السماح أو أيام الإجازة بيبدأ من النهارده، والأيام اللي فاتت بتفضل محسوبة على القديم. يوم التغيير نفسه بيتحسب لكل موظف بالأسهل من القديم والجديد.': 'A change of hours, grace or days off starts today, and earlier days stay on the old settings. The day of the change itself is counted for each employee with the easier of the old and the new.',
+    'آخر تغيير من': 'Last change from', 'وقبله': 'before it',
     'دقايق سماح قبل ما يتحسب تأخير': 'Grace minutes before lateness counts',
     'أيام الإجازة (0 الأحد … 5 الجمعة، 6 السبت)': 'Days off (0 Sunday … 5 Friday, 6 Saturday)',
     'من تاريخ': 'From date', 'الشيت:': 'Sheet:', 'رقم النسخة': 'Version',
