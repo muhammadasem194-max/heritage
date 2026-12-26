@@ -7,9 +7,10 @@
 var ATT = {
   call: function (action, p, again, busyN) {
     p = p || {};
+    var sent = Date.now();
     if (MOCK) return new Promise(function (res) { setTimeout(res, 150); }).then(function () { // ?dev=… في التجريبي = جهاز تاني
       return AttMock.handle(action, Object.assign({}, p, { via: SB.session() ? 'sb' : '', dev: new URLSearchParams(location.search).get('dev') || attDevId(), devName: attDevName() }));
-    }).catch(function (e) { if (/^DEVICE/.test(e.message)) { devGate(true); throw new Error(e.message.replace(/^DEVICE:?\s*/, '')); } throw e; });
+    }).then(function (r) { return attClock(r, sent); }).catch(function (e) { if (/^DEVICE/.test(e.message)) { devGate(true); throw new Error(e.message.replace(/^DEVICE:?\s*/, '')); } throw e; });
     var url = (window.HERITAGE_CONFIG || {}).attendanceUrl;
     if (!url) return Promise.reject(new Error('نظام الحضور لسه ما اتربطش بالسيرفر.'));
     // الدخول بإيميل الشركة (Supabase) له الأولوية، وإلا حساب جوجل
@@ -17,6 +18,7 @@ var ATT = {
       : Auth.token() ? Promise.resolve({ token: Auth.token(), via: 'google' }) : Promise.reject(new Error('AUTH: انتهت جلسة الدخول — سجّل دخول تاني'));
     return getTok.then(function (t) {
       var body = JSON.stringify(Object.assign({}, p, { action: action, token: t.token, via: t.via, dev: attDevId(), devName: attDevName() }));
+      sent = Date.now();
       return fetch(url, { method: 'POST', body: body, redirect: 'follow' })
         .then(function (r) { return r.text(); }, function () { throw new Error('مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.'); });
     }).then(function (t) {
@@ -35,7 +37,7 @@ var ATT = {
         }
         if (!j.ok && j.code === 'DEVICE') { devGate(true); throw new Error(j.error); }
         if (!j.ok) throw new Error((j.code === 'AUTH' ? 'AUTH: ' : '') + j.error);
-        return j.data;
+        return attClock(j.data, sent);
       });
   }
 };
@@ -82,25 +84,56 @@ var DEV_ASKING = false;
 function devPcAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(function () { DEV_ASKING = false; }, 4000); busy('ببعت الطلب…'); ATT.call('devPcRequest').then(function (r) { done(); DEVG.st = Object.assign({}, DEVG.st, r); devLockShow(DEVG.st); }).catch(fail); }
 function devAsk() { if (DEV_ASKING) return; DEV_ASKING = true; setTimeout(function () { DEV_ASKING = false; }, 4000); busy('ببعت الطلب…'); ATT.call('devRequest').then(function (r) { done(); DEVG.st = r; devLockShow(r); }).catch(fail); }
 
-/** مكان الموبايل: الـ GPS لحد 30 ثانية (12 لو لقى مكان)، ولو ما لقاش خالص، المكان من الواي فاي والشبكة. */
+var ATT_POS_OLD = 30000; // قراية أقدم من كده (بالمللي ثانية) مكان محفوظ من قبل، فبتترفض
+/** فرق ساعة الموبايل عن السيرفر (بالمللي ثانية): الحقيقي بين lo وhi، من آخر رد فيه وقت السيرفر. null = لسه مش معروف. */
+var ATT_CLOCK = null;
+function attClock(r, sent) {
+  var t = r && r.now && Date.parse(r.now.iso), got = Date.now();
+  if (t && got >= sent) ATT_CLOCK = { lo: t - got, hi: t - sent };
+  return r;
+}
+/** عدّاد الموبايل من ساعة ما الصفحة اتفتحت: ما بيتأثرش بتغيير الساعة. */
+function attTick() { return window.performance && performance.now ? performance.now() : Date.now(); }
+/** عمر القراية من ساعة ما وصلت. بناخد الأكبر من العدّاد والساعة، لأن العدّاد ممكن يقف والموبايل نايم. */
+function attPosAge(p) { return Math.max(Date.now() - p.at, p.t == null ? 0 : attTick() - p.t); }
+/**
+ * فاحص لقرايات محاولة واحدة: بيرجّع {lat,lng,acc,at,t} للقراية الجديدة، وnull للقديمة.
+ * وقت القراية ممكن يكون بساعة الموبايل أو بساعة القمر الصناعي، وساعة الموبايل ممكن تكون غلط. فالقراية جديدة لو وقتها قريب من
+ * ساعة الموبايل أو من الوقت الحقيقي (وقت السيرفر)، أو لو وقتها ماشي مع اللي قبلها بنفس سرعة الساعة. القديمة فعلًا بتبقى بعيدة عن الاتنين.
+ */
+function attPosCheck() {
+  var prev = null;
+  return function (p) {
+    var now = Date.now(), ts = +p.timestamp || now, age = now - ts, was = prev;
+    prev = { ts: ts, now: now };
+    var live = was && now - was.now >= 500 && ts > was.ts && Math.abs((ts - was.ts) - (now - was.now)) <= 3000;
+    var c = ATT_CLOCK, near = age >= 0 && age <= ATT_POS_OLD;
+    var fresh = c ? Math.abs(age) <= ATT_POS_OLD || age + c.lo <= ATT_POS_OLD && age + c.hi >= -ATT_POS_OLD : age <= ATT_POS_OLD;
+    if (!fresh && !live) return null;
+    return { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), at: near ? ts : now, t: attTick() - (near ? age : 0) };
+  };
+}
+/** مكان الموبايل: الـ GPS لحد 30 ثانية (12 لو لقى مكان)، ولو ما لقاش خالص، المكان من الواي فاي والشبكة. الاتنين بيطلبوا قراية جديدة (maximumAge 0). الخطأ فيه why للتسجيل. */
 function attGetPos() {
   if (MOCK) {
     var q = new URLSearchParams(location.search), m = AttMock.db(), s = m.sites[0] || { lat: 31.2, lng: 29.9 };
-    return Promise.resolve({ lat: +(q.get('lat') || +s.lat + 0.0003), lng: +(q.get('lng') || +s.lng + 0.0003), acc: +(q.get('acc') || 12) });
+    return Promise.resolve({ lat: +(q.get('lat') || +s.lat + 0.0003), lng: +(q.get('lng') || +s.lng + 0.0003), acc: +(q.get('acc') || 12), at: Date.now() });
   }
-  if (!navigator.geolocation) return Promise.reject(new Error('الموبايل ده مش بيدعم تحديد الموقع.'));
+  var no = function (msg, why, pos) { var e = new Error(msg); e.why = why; e.pos = pos; return e; };
+  if (!navigator.geolocation) return Promise.reject(no('الموبايل ده مش بيدعم تحديد الموقع.', 'nogps'));
   var NOFIX = 'ما قدرتش أحدد مكانك.\n\nاتأكد إن الـ GPS (Location) شغال، وشغّل «دقة الموقع من جوجل» (Google Location Accuracy) من إعدادات الموقع في الموبايل.\nافتح Google Maps واستنى لحد ما النقطة الزرقا تظهر، وبعدين جرّب تاني.';
+  var OLD = 'الموبايل بعت مكان قديم محفوظ عنده، مش مكانك دلوقتي.\n\nافتح Google Maps واستنى لحد ما النقطة الزرقا تيجي على مكانك، واتأكد إن ساعة الموبايل مظبوطة (الوقت التلقائي)، وبعدين جرّب تاني.';
   var DENIED = 'الآب مش مسموح له يعرف مكانك.\n\nآيفون: الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← شغّلها، وبعدين «مواقع Safari» ← «أثناء الاستخدام».\nأندرويد: اسمح للموقع لما Chrome يسأل، أو من إعدادات Chrome ← إعدادات المواقع ← الموقع.';
   // 1) الـ GPS: بنقف أول ما الدقة توصل 25 متر، أو بعد 12 ثانية لو فيه مكان، ولو مفيش أي مكان بنستنى لحد 30 ثانية
   return new Promise(function (resolve, reject) {
-    var best = null, id, t1, t2;
+    var best = null, id, t1, t2, check = attPosCheck();
     function finish() { navigator.geolocation.clearWatch(id); clearTimeout(t1); clearTimeout(t2); resolve(best); }
     id = navigator.geolocation.watchPosition(function (p) {
-      var c = p.coords;
-      if (!best || c.accuracy < best.acc) best = { lat: c.latitude, lng: c.longitude, acc: Math.round(c.accuracy) };
-      if (c.accuracy <= 25) finish();
+      var r = check(p); if (!r) return;
+      if (!best || p.coords.accuracy < best.acc) best = r;
+      if (p.coords.accuracy <= 25) finish();
     }, function (err) {
-      if (err.code === 1) { navigator.geolocation.clearWatch(id); clearTimeout(t1); clearTimeout(t2); reject(new Error(DENIED)); }
+      if (err.code === 1) { navigator.geolocation.clearWatch(id); clearTimeout(t1); clearTimeout(t2); reject(no(DENIED, 'nogps')); }
       else finish();
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
     t1 = setTimeout(function () { if (best) finish(); }, 12000);
@@ -110,8 +143,8 @@ function attGetPos() {
     // 2) الـ GPS ما لقاش حاجة (جوه مبنى غالبًا): المكان من الواي فاي والشبكة. السيرفر بيرفض لو الدقة أسوأ من حد الموقع.
     return new Promise(function (resolve, reject) {
       navigator.geolocation.getCurrentPosition(function (p) {
-        resolve({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) });
-      }, function (err) { reject(new Error(err.code === 1 ? DENIED : NOFIX)); }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
+        var r = attPosCheck()(p); if (r) resolve(r); else reject(no(OLD, 'old', { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }));
+      }, function (err) { reject(no(err.code === 1 ? DENIED : NOFIX, 'nogps')); }, { enableHighAccuracy: false, maximumAge: 0, timeout: 15000 });
     });
   });
 }
@@ -145,6 +178,7 @@ var HR_VIEWS = {
   hrday: { ic: '📍', title: 'كشفات الحضور والانصراف', fn: function () { attToday(); } },
   hrsheet: { ic: '📄', title: 'كشفات الحضور والانصراف', sub: true, fn: function () { attSheets(); } }, // تبويب جوه hrday
   hrpay: { ic: '💰', title: 'كشفات الحضور والانصراف', sub: true, fn: function () { attPay(); } }, // payroll.js
+  hrfix: { ic: '🕔', title: 'كشفات الحضور والانصراف', sub: true, fn: function () { attFixes(); } }, // تبويب جوه hrday: تصحيح الانصراف
   hremps: { ic: '🗂', title: 'إدارة ملفات الموظفين والعمالة', fn: function () { attEmps(); } },
   hrdev: { ic: '📱', title: 'إدارة ملفات الموظفين والعمالة', sub: true, fn: function () { attDevReqs(); } }, // تبويب جوه hremps
   hrrep: { ic: '📊', title: 'التقارير', fn: function () { hrReports(); } },
@@ -153,7 +187,7 @@ var HR_VIEWS = {
 };
 function openHrView(v) { S.view = v; A.edit = null; A.bulk = false; A.day = null; A.dayDate = ''; render(); }
 function renderAtt() {
-  if (!A.me) { $('app').innerHTML = ''; return attLoadMe(); }
+  if (!A.me) { A.pos = null; $('app').innerHTML = ''; return attLoadMe(); } // الشاشة بتتفتح من جديد: المكان القديم ما يفضلش
   var admin = A.me.role === 'admin';
   // مدير مش بيسجّل بصمة: يفتح له حضور النهارده على طول
   if (S.view === 'att' && admin && (!A.me.employee || A.me.exempt)) { S.from = 'home'; return openHrView('hrday'); }
@@ -190,17 +224,12 @@ function attMe() {
   var type = isIn ? 'out' : 'in';
   h += '<label class="btn block big att-btn ' + type + '">📸 ' + (isIn ? 'تسجيل انصراف' : 'تسجيل حضور') +
     '<input type="file" accept="image/*" capture="user" class="hide" onchange="attPunch(\'' + type + '\', this)"></label>' +
+    (me.lateOpen ? '<div class="alert warn"><span>يوم إمبارح لسه من غير انصراف. لو لسه مخلّص شغله، سجّل الانصراف. لو نسيته وإنت بادئ يوم جديد، سجّل حضور يوم جديد.</span></div><label class="btn secondary block">📸 <span>تسجيل حضور يوم جديد</span><input type="file" accept="image/*" capture="user" class="hide" onchange="attPunch(\'in\', this)"></label>' : '') +
     '<div class="muted">هيتفتح الكاميرا الأمامية علشان صورة سيلفي، وبعدين الآب هيحدد مكانك. لازم تكون جوه أي موقع من مواقع الشركة وتكون شغّلت الـ GPS.</div>' +
     (attHoliday(me.settings, me.now.date) ? '<div class="alert ok" style="margin-top:8px">🌴 <span>النهارده إجازة رسمية</span>: <b class="nt">' + esc(attHoliday(me.settings, me.now.date)) + '</b></div>' : '') +
     '<div class="muted" style="margin-top:4px">المواعيد: ' + esc(me.settings.start) + ' ← ' + esc(me.settings.end) + ' · السماح ' + me.settings.grace + ' دقيقة</div></div>';
 
-  h += '<div class="card"><div class="row"><h3 class="grow">📍 مواقع الشركة</h3><button class="btn ghost small" onclick="attWhere()">أنا فين؟</button></div>' +
-    (me.sites.length ? me.sites.map(function (s) {
-      var d = A.pos ? attDistance(A.pos.lat, A.pos.lng, s.lat, s.lng) : null;
-      return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b class="grow">' + esc(s.name) + '</b>' +
-        (d == null ? '<span class="muted">النطاق ' + s.radius + ' م</span>' : '<span class="chip ' + (d <= s.radius ? 'stage-after' : 'stage-during') + '">' + (d <= s.radius ? 'جوه النطاق' : 'بعيد') + ' · ' + d + ' م</span>') + '</div>';
-    }).join('') : '<div class="muted">لسه مفيش مواقع متسجلة للشركة — كلّم الإدارة.</div>') +
-    (A.pos ? '<div class="muted" style="margin-top:6px">دقة الـ GPS دلوقتي: ±' + A.pos.acc + ' م</div>' : '') + '</div>';
+  h += '<div class="card" id="attSites">' + attSitesCard() + '</div>';
 
   if (today.length) {
     h += '<div class="card"><h3>النهارده</h3>' + today.map(function (r) {
@@ -211,20 +240,48 @@ function attMe() {
   var m = me.month;
   if (m) {
     h += '<div class="card"><h3>الشهر ده</h3><div class="rep-stats"><div><b>' + m.present + '</b>يوم حضور</div><div><b>' + m.absent + '</b>غياب</div><div><b>' + m.lateDays + '</b>أيام تأخير</div><div><b>' + minsAr(m.mins).replace(' و ', '<br>') + '</b>ساعات</div></div>' +
-      (A.me.now.date >= ATT_RULES_FROM ? '<div class="muted" style="margin-top:6px">فترة السماح: استخدمت <b>' + (m.graceUsed || 0) + '</b> من ' + ATT_GRACE_MAX + ' مرات الشهر ده' + (m.viol ? ' · <span style="color:var(--err)">مخالفات التأخير: <b>' + m.viol + '</b> (' + LATE_STEPS[Math.min(4, m.viol)] + ')</span>' : '') + '</div>' : '') +
+      (A.me.now.date >= ATT_RULES_FROM ? '<div class="muted" style="margin-top:6px">فترة السماح: استخدمت <b>' + (m.graceUsed || 0) + '</b> من ' + ATT_GRACE_MAX + ' مرات الشهر ده' + (m.viol ? ' · <span style="color:var(--err)">مخالفات التأخير: <b>' + m.viol + '</b> (' + LATE_STEPS[Math.min(4, m.viol)] + ')</span>' : '') + '</div>' : '') + attForgotLine(m) +
       '<div class="table-wrap"><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th></th></tr>' +
       m.days.slice().reverse().map(function (d) {
         return '<tr><td>' + fmtDayAr(d.date) + '</td><td>' + (d.firstIn || '—') + '</td><td>' + (d.lastOut || (d.open ? '…' : '—')) + '</td><td>' + minsAr(d.mins) + '</td><td>' +
-          (d.leave ? '<span class="chip stage-before">' + attLeaveName(d.leave, d.half) + '</span>' : d.holiday && !d.present ? '<span class="chip stage-before">إجازة رسمية</span>' : d.weekend && !d.present ? '<span class="muted">إجازة</span>' : d.absent ? '<span class="chip stage-during">غياب</span>' : '') + (d.late ?'<span class="chip stage-during">تأخير ' + minsAr(d.late) + '</span>' : '') +
-          (d.missingOut ? '<span class="chip stage-during">ما سجّلش انصراف</span>' : '') + '</td></tr>';
+          (d.leave ? '<span class="chip stage-before">' + attDayLeave(d) + '</span>' : d.holiday && !d.present ? '<span class="chip stage-before">إجازة رسمية</span>' : d.weekend && !d.present ? '<span class="muted">إجازة</span>' : d.absent ? '<span class="chip stage-during">غياب</span>' : '') + (d.late ?'<span class="chip stage-during">تأخير ' + minsAr(d.late) + '</span>' : '') +
+          (d.missingOut ? '<span class="chip stage-during">ما سجّلش انصراف</span>' : d.fixed ? '<span class="chip">الانصراف اتصحّح</span>' : '') + '</td></tr>';
       }).join('') + '</table></div></div>';
   }
   $('attBody').innerHTML = h;
 }
-function attWhere() {
-  busy('بحدد مكانك…');
-  attGetPos().then(function (p) { A.pos = p; done(); attRR(); if (p.acc >= ATT_COARSE) alert(attCoarseMsg(p.acc)); }).catch(function (e) { done(); alert(e.message); });
+/** نسيان الانصراف الشهر ده (السيرفر القديم ما بيرجّعش العدد). */
+function attForgotLine(m) {
+  return m.forgot ? '<div class="muted" style="margin-top:6px"><span>نسيت تسجيل الانصراف</span> <b>' + m.forgot + '</b> <span>مرة الشهر ده. أول</span> ' + ATT_OUT_FREE + ' <span>مرات من غير خصم، وبعدها كل مرة بيوم من الراتب.</span>' + (m.forgotCut ? ' <span style="color:var(--err)"><span>الخصم:</span> <b>' + attDaysAr(m.forgotCut) + '</b></span>' : '') + '</div>' : '';
 }
+/** اسم إجازة اليوم للعرض، ومعاه المأمورية لو النص التاني مأمورية. */
+function attBackLabel(d) { return d.backHalf ? 'نص إجازة وحضر اليوم كله' : 'حضر يوم إجازته'; }
+function attDayLeave(d) { return attLeaveName(d.leave, d.half) + (d.mission ? ' + مأمورية' : ''); }
+/** أسوأ دقة مقبولة (متر): نفس حد السيرفر من الإعدادات. */
+function attMaxAcc() { return A.me && A.me.settings && +A.me.settings.maxAcc || ATT_DEFAULTS.maxAcc; }
+function attPosTime(p) { var d = new Date(p.at); return attHHMM(d.getHours() * 60 + d.getMinutes()); }
+/** كارت المواقع في «تسجيلي». المسافة بتتعرض لو الدقة مقبولة بس، علشان قراية ضعيفة ما تقولش «بعيد» لحد واقف في الموقع. */
+function attSitesCard() {
+  var pos = A.pos, sure = pos && pos.acc <= attMaxAcc(), sites = A.me.sites;
+  return '<div class="row"><h3 class="grow">📍 مواقع الشركة</h3><button class="btn ghost small" onclick="attWhere()">أنا فين؟</button></div>' +
+    (pos && !sure ? '<div class="alert warn"><b>مكانك مش محدد بدقة كفاية</b><br><span>الدقة ±' + pos.acc + ' متر، والمطلوب ' + attMaxAcc() + ' أو أقل، فمش هينفع نحسب المسافة.</span><br><span>شغّل الـ GPS و«الموقع الدقيق»، واطلع في مكان مفتوح، واستنى دقيقة، ودوس «أنا فين؟» تاني.</span></div>' : '') +
+    (sites.length ? sites.map(function (s) {
+      var d = sure && attOkLL(s.lat, s.lng) ? attDistance(pos.lat, pos.lng, s.lat, s.lng) : null;
+      return '<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><b class="grow">' + esc(s.name) + '</b>' +
+        (d == null ? '<span class="muted">النطاق ' + s.radius + ' م</span>' : '<span class="chip ' + (d <= s.radius ? 'stage-after' : 'stage-during') + '">' + (d <= s.radius ? 'جوه النطاق' : 'بعيد') + ' · ' + d + ' م</span>') + '</div>';
+    }).join('') : '<div class="muted">لسه مفيش مواقع متسجلة للشركة — كلّم الإدارة.</div>') +
+    (pos ? '<div class="muted" style="margin-top:6px"><span>دقة القراية: ±' + pos.acc + ' م</span> · <span>وقت القراية: ' + attPosTime(pos) + '</span></div>' : '');
+}
+/** بيرسم كارت المواقع بس: باقي الشاشة فيها زرار الكاميرا، ورسمها من جديد ممكن يضيّع الصورة. */
+function attSitesDraw() { var el = $('attSites'); if (el && A.me) el.innerHTML = attSitesCard(); }
+function attWhere() {
+  A.pos = null; busy('بحدد مكانك…');
+  attGetPos().then(function (p) { A.pos = p; done(); attSitesDraw(); if (p.acc >= ATT_COARSE) alert(attCoarseMsg(p.acc)); }).catch(function (e) { done(); attSitesDraw(); alert(e.message); });
+}
+// رجع للتطبيق والشاشة لسه مفتوحة: مكان من أكتر من دقيقة ما يفضلش معروض
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && A.pos && attPosAge(A.pos) > ATT_POS_USE) { A.pos = null; attSitesDraw(); }
+});
 /** دقة 1000 متر أو أكتر = الموبايل مدّي المتصفح «الموقع التقريبي» (أندرويد بيدّي ±2000 متر). */
 var ATT_COARSE = 1000;
 function attCoarseMsg(acc) {
@@ -234,11 +291,43 @@ function attCoarseMsg(acc) {
 }
 // ---------- مقارنة الوش ----------
 // السيرفر بيقارن السيلفي بالصورة المرجعية للموظف (Amazon Rekognition). مفيش أي فحص تقيل على الموبايل.
+var ATT_POS_USE = 60000; // قراية عمرها أكتر من كده بناخد بدلها واحدة جديدة قبل ما نبعت
+var ATT_POS_KEEP = 180000; // لو الجديدة ما نفعتش: الأولى تتبعت لحد العمر ده بس
+var ATT_OUT = /برّه نطاق الموقع/; // رسالة السيرفر لما يكون برّه النطاق
+/** برّه النطاق بحساب الموبايل؟ (السيرفر هو اللي بيحكم، ده بس علشان ناخد قراية تانية قبل ما نبعت) */
+function attLooksOut(pos) { var near = attPosNear(pos); return !!near && !near.inside; }
+function attPosNear(pos) { return pos.acc <= attMaxAcc() && A.me ? attNearest(A.me.sites || [], pos.lat, pos.lng) : null; }
+/** تجهيز الصورة خد وقت: قراية جديدة. لو فشلت أو دقتها أسوأ من الحد، بنكمّل بالأولى لو دقتها مقبولة وجوه الموقع وما عدّاش عليها 3 دقايق. */
+function attPosFresh(pos) {
+  var near = attPosNear(pos), ok = !!near && near.inside, use = function () { return ok && attPosAge(pos) <= ATT_POS_KEEP; };
+  var p = attGetPos().then(function (n) { return n.acc <= attMaxAcc() || !use() ? n : pos; }, function (e) { if (use()) return pos; throw e; });
+  if (!use()) return p;
+  return Promise.race([p, new Promise(function (res) { setTimeout(function () { res(pos); }, Math.max(0, ATT_POS_KEEP - attPosAge(pos) - 2000)); })]); // الأولى قربت تعدّي الـ 3 دقايق
+}
+/** قراية جديدة مرة واحدة. لو ما نفعتش أو دقتها ضعيفة، بنكمّل بالأولى. */
+function attPosAgain(pos) {
+  busy('أول قراية طلعت برّه النطاق. باخد قراية تانية للتأكيد…');
+  return attGetPos().then(function (p) { return p.acc <= attMaxAcc() ? p : pos; }, function () { return pos; });
+}
+/** الموبايل هو اللي رفض (مكان قديم، مفيش GPS، مكان تقريبي): بيتسجّل في «محاولات مرفوضة». السيرفر القديم بيتجاهله، وأي عطل هنا ما بيبانش للموظف. */
+function attTellRefused(type, e) {
+  var p = e.pos; ATT.call('punchRefused', { type: type, why: e.why, pos: p ? { lat: p.lat, lng: p.lng, acc: p.acc } : null }).catch(function () { });
+}
 function attPunch(type, input) {
   var file = input.files && input.files[0];
   input.value = '';
   if (!file) return;
-  var selfie;
+  var selfie, again = false, used = null;
+  function send(pos) {
+    if (attPosAge(pos) > ATT_POS_KEEP) throw new Error('مكانك اتحدد من أكتر من 3 دقايق، فما اتبعتش. جرّب تاني.');
+    A.pos = used = pos;
+    busy(type === 'in' ? 'بسجّل الحضور…' : 'بسجّل الانصراف…');
+    return ATT.call('punch', { type: type, pos: { lat: pos.lat, lng: pos.lng, acc: pos.acc }, selfie: selfie, device: navigator.userAgent }).catch(function (e) {
+      if (again || !ATT_OUT.test(e && e.message)) throw e;
+      again = true; // المواقع على الموبايل قديمة، فالسيرفر هو اللي قال برّه النطاق
+      return attPosAgain(pos).then(function (p) { if (p === pos) throw e; return send(p); });
+    });
+  }
   // المكان بيبدأ يتحدد على طول، مع تجهيز الصورة (مش بعدها)، علشان الـ GPS ياخد وقته.
   var posP = attGetPos(); posP.catch(function () { });
   busy('بجهّز الصورة…');
@@ -248,11 +337,13 @@ function attPunch(type, input) {
     busy('بحدد مكانك… (ممكن ياخد لحد 30 ثانية)');
     return posP;
   }).then(function (pos) {
-    if (pos.acc >= ATT_COARSE) throw new Error(attCoarseMsg(pos.acc));
-    A.pos = pos;
-    busy(type === 'in' ? 'بسجّل الحضور…' : 'بسجّل الانصراف…');
-    return ATT.call('punch', { type: type, pos: pos, selfie: selfie, device: navigator.userAgent });
-  }).then(function (r) {
+    return attPosAge(pos) > ATT_POS_USE ? attPosFresh(pos) : pos;
+  }).then(function (pos) {
+    if (pos.acc >= ATT_COARSE) throw Object.assign(new Error(attCoarseMsg(pos.acc)), { why: 'coarse', pos: pos });
+    if (!attLooksOut(pos)) return pos;
+    again = true;
+    return attPosAgain(pos);
+  }).then(send).then(function (r) {
     done();
     toast('✔ اتسجّل ' + (type === 'in' ? 'الحضور' : 'الانصراف') + ' ' + r.time + ' — ' + r.siteName + (r.late ? ' (تأخير ' + minsAr(r.late) + ')' : ''), 5000);
     return attLoadMe(true);
@@ -260,6 +351,8 @@ function attPunch(type, input) {
     done();
     var msg = e && e.message || String(e);
     if (/^AUTH:/.test(msg)) return fail(e);
+    if (e && e.why) attTellRefused(type, e);
+    if (used && ATT_OUT.test(msg)) msg += '\n\nدقة القراية: ±' + used.acc + ' متر\nوقت القراية: ' + attPosTime(used);
     alert('ما اتسجّلش:\n' + msg);
   });
 }
@@ -304,7 +397,7 @@ function attToday() {
 }
 function attDayRow(e) {
   var h = '<div class="entry" onclick="A.open[\'' + jsArg(e.email) + '\']=!A.open[\'' + jsArg(e.email) + '\'];attRR()" style="cursor:pointer;margin:8px 0 0"><div class="row">' +
-    '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? (e.leave === 'holiday' ? 'إجازة رسمية' : attLeaveName(e.leave, e.half)) : 'لسه') + '</span>' +
+    '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? (e.leave === 'holiday' ? 'إجازة رسمية' : attDayLeave(e)) : 'لسه') + '</span>' +
     '<b class="grow">' + esc(e.name) + '</b>' + (e.faceReview ? '<span class="chip warn" style="font-size:11px">مراجعة الوش</span>' : '') + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
     (e.late || e.mins ? '<div class="muted">' + [e.late ? '<span style="color:var(--err)">تأخير ' + minsAr(e.late) + '</span>' : '', e.mins ? minsAr(e.mins) : ''].filter(Boolean).join(' · ') + '</div>' : '');
   var sup = A.admin && A.admin.isSuper, q = "'" + jsArg(e.email) + "'";
@@ -327,6 +420,43 @@ function attVoid(email, undo) {
     if (!y) return; busy();
     ATT.call('voidDay', { email: email, date: date, reason: reason, undo: !!undo }).then(function () { A.day = null; SH.data = null; A.rep = null; done(); toast(undo ? '✔ الحضور رجع' : '✔ الحضور اتلغى'); attRR(); }).catch(fail);
   });
+}
+// ---------- تصحيح الانصراف (الموارد البشرية) ----------
+var FX = { month: '', data: null };
+function attFixPick(m) { var now = A.me.now.date.slice(0, 7); FX.month = /^\d{4}-\d{2}$/.test(m || '') && m <= now ? m : now; FX.data = null; attRR(); }
+function attFixes() {
+  if (!payAdmin()) { $('attBody').innerHTML = hrTabs() + '<div class="empty">تصحيح الانصراف للموارد البشرية بس.</div>'; return; }
+  var now = A.me.now.date.slice(0, 7), last = attDateAdd(now + '-01', -1).slice(0, 7); if (!FX.month) FX.month = now;
+  var h = hrTabs() + '<div class="card no-print"><h3 style="margin-top:0">تصحيح الانصراف</h3><input type="month" aria-label="الشهر" max="' + now + '" value="' + FX.month + '" onchange="attFixPick(this.value)">' +
+    '<div style="margin-top:6px">' + [[now, 'الشهر ده'], [last, 'الشهر اللي فات']].map(function (x) { return '<button class="chip tog' + (FX.month === x[0] ? ' sel' : '') + '" onclick="attFixPick(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>' +
+    '<div class="muted" style="margin-top:8px">اللي نسي يسجّل انصراف ساعات يومه بتتحسب صفر لحد ما تصحّحها هنا. البصمة الأصلية بتفضل زي ما هي، وكل تصحيح بيتسجّل باسمك ووقته والسبب. أول ' + ATT_OUT_FREE + ' مرات في الشهر من غير خصم، وبعدها كل مرة بيوم من الراتب حتى لو اتصحّحت.</div></div>';
+  if (!FX.data || FX.data.month !== FX.month) {
+    $('attBody').innerHTML = h; busy('بحمّل…'); var m = FX.month;
+    ATT.call('fixList', { month: m }).then(function (r) { done(); if (FX.month !== m) return; FX.data = r; if (S.view === 'hrfix') attRR(); }).catch(fail); return;
+  }
+  var by = {}, d = FX.data;
+  d.items.forEach(function (x) { (by[x.email] = by[x.email] || []).push(x); });
+  if (d.items.length && d.from > d.month + '-31') h += '<div class="alert warn no-print"><span>الخصم بيبدأ من</span> ' + fmtD(d.from) + '. <span>الشهر ده العدد بيظهر من غير خصم.</span></div>';
+  if (!d.items.length) h += '<div class="empty">محدش نسي الانصراف في الشهر ده.</div>';
+  Object.keys(by).sort(function (a, b) { return by[a][0].name.localeCompare(by[b][0].name, 'ar'); }).forEach(function (em) {
+    var l = by[em], cut = l.filter(function (x) { return x.cut; }).length;
+    h += '<div class="card"><div class="row"><h3 class="grow nt" style="margin:0">' + esc(l[0].name) + '</h3><span class="chip' + (l.length > d.free ? ' stage-during' : '') + '">' + l.length + ' <span>مرة</span></span>' + (cut ? '<span class="chip stage-during"><span>خصم</span> ' + attDaysAr(cut) + '</span>' : '') + '</div>' +
+      l.map(function (x) {
+        var i = d.items.indexOf(x), self = x.email === A.me.email && !isSuper();
+        return '<div class="entry"><div class="row"><b class="grow">' + x.n + '. ' + fmtDayAr(x.date) + '</b><span>حضور ' + x.in + '</span>' + (x.fix ? '<span class="chip stage-after">انصراف ' + x.fix.time + '</span>' : '<span class="chip stage-during">من غير انصراف</span>') + '</div><div class="muted nt">📍 ' + esc(x.site) + '</div>' +
+          x.log.map(function (g) { return '<div class="muted">' + (g.active === false ? 'اتلغى التصحيح' : 'اتصحّح لـ ' + esc(g.time)) + ' · <span dir="ltr">' + esc(g.by) + '</span> · ' + esc(g.at) + ' · السبب: ' + esc(g.reason) + '</div>'; }).join('') +
+          (self ? '<div class="muted">انصرافك إنت بيصحّحه حد تاني.</div>' : '<div class="row" style="margin-top:8px"><div><label>وقت الانصراف</label><input type="time" id="fx_t' + i + '" value="' + esc(x.fix ? x.fix.time : '') + '"></div><div class="grow"><label>السبب (مطلوب)</label><input id="fx_r' + i + '" maxlength="200"></div></div>' +
+          '<div class="row" style="margin-top:8px"><button class="btn small" onclick="attFixSave(' + i + ')">' + (x.fix ? 'تعديل التصحيح' : 'سجّل الانصراف') + '</button>' + (x.fix ? '<button class="btn ghost small" onclick="attFixSave(' + i + ',true)">إلغاء التصحيح</button>' : '') + '</div>') + '</div>';
+      }).join('') + '</div>';
+  });
+  $('attBody').innerHTML = h;
+}
+function attFixSave(i, undo) {
+  var x = FX.data.items[i], t = $('fx_t' + i).value, r = $('fx_r' + i).value.trim();
+  if (!undo && !t) return alert('اكتب وقت الانصراف');
+  if (!r) return alert('اكتب سبب التصحيح');
+  busy('بحفظ…');
+  ATT.call('fixOut', { email: x.email, date: x.date, time: t, reason: r, undo: !!undo }).then(function () { FX.data = null; A.day = null; SH.data = null; A.rep = null; done(); toast(undo ? '✔ التصحيح اتلغى' : '✔ الانصراف اتسجّل'); attRR(); }).catch(fail);
 }
 var ATT_PHOTOS = {};
 /** نتيجة فحص الوش لكل صورة (من سجلات اليوم). */
@@ -379,7 +509,7 @@ function attRangeHtml() {
     '<div style="margin-top:6px">' + [['month', 'الشهر ده'], ['last', 'الشهر اللي فات'], ['week', 'آخر 7 أيام']].map(function (x) { return '<button class="chip tog" onclick="attRepPick(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>';
 }
 function attReport() {
-  var h = '<div class="card no-print"><h3>تقرير الحضور والانصراف</h3>' + attRangeHtml() +
+  var h = attHistAlert(A.admin) + '<div class="card no-print"><h3>تقرير الحضور والانصراف</h3>' + attRangeHtml() +
     '<button class="btn block big" style="margin:12px 0 8px" onclick="attDownload()">⬇ تحميل التقرير (Excel)</button>' +
     '<div class="row"><button class="btn secondary grow" onclick="attBuildReport()">عرض التقرير</button>' + (A.rep ? '<button class="btn ghost grow" onclick="printPage(\'تقرير الحضور من \' + A.rep.from + \' إلى \' + A.rep.to)">🖨 طباعة / PDF</button>' : '') + '</div>' +
     '<label class="row" style="margin-top:8px"><input type="checkbox" style="width:auto" ' + (A.repDetail ? 'checked' : '') + ' onchange="A.repDetail=this.checked;attRR()"> اعرض تفاصيل كل يوم على الشاشة (ملف Excel فيه التفاصيل دايمًا)</label>' +
@@ -410,7 +540,7 @@ function attReportHtml(r) {
   es.forEach(function (e) { tot.present += e.present; tot.absent += e.absent; tot.lateDays += e.lateDays; tot.mins += e.mins; });
   var h = '<div class="rep"><div class="rep-head"><img src="logo-dark.svg" alt=""><div class="grow"><div class="muted">المرمم المصري — Egyrestorer</div>' +
     '<h1>تقرير الحضور والانصراف</h1><div><b>من ' + fmtD(r.from) + ' إلى ' + fmtD(r.to) + '</b></div><div class="muted">المواعيد ' + st.start + ' ← ' + st.end + ' · السماح ' + st.grace + ' دقيقة · الإجازة: ' + (wk || 'مفيش') +
-    ' · عدد الأيام: ' + r.days + '</div></div></div>';
+    ' · عدد الأيام: ' + r.days + attHistHours(st).filter(function (x) { return x.to > r.from && x.to <= r.to; }).map(function (x) { return '<br>قبل ' + fmtD(x.to) + ': المواعيد ' + x.start + ' ← ' + x.end + ' · السماح ' + x.grace + ' دقيقة · الإجازة: ' + attWeekend(x).map(function (d) { return ATT_DOW[d]; }).join(' و '); }).join('') + '</div></div></div>';
   h += '<div class="rep-stats"><div><b>' + es.length + '</b>موظف</div><div><b>' + tot.present + '</b>يوم حضور</div><div><b>' + tot.absent + '</b>يوم غياب</div><div><b>' + tot.lateDays + '</b>يوم تأخير</div></div>';
   h += '<h2>الملخص</h2><div class="table-wrap" style="max-height:none"><table><tr><th>الموظف</th><th>أيام العمل</th><th>حضر</th><th>غاب</th><th>أيام تأخير</th><th>إجمالي التأخير</th><th>انصراف بدري</th><th>الساعات</th><th>ما سجّلش انصراف</th><th>اشتغل في إجازة</th><th>إجازات</th></tr>' +
     es.map(function (e) {
@@ -422,13 +552,14 @@ function attReportHtml(r) {
       return '<h3>' + esc(e.name) + ' — حضر ' + e.present + ' من ' + e.workDays + '</h3><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>الساعات</th><th>الموقع</th><th>ملاحظة</th></tr>' +
         e.days.map(function (d) {
           var note = [];
-          if (d.leave) note.push(attLeaveName(d.leave, d.half));
+          if (d.leave) note.push(attDayLeave(d));
           else if (d.holiday) note.push(d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية');
           else if (d.weekend) note.push(d.present ? 'اشتغل في إجازة' : 'إجازة');
           if (d.absent) note.push('غياب');
           if (d.late) note.push('تأخير ' + minsAr(d.late));
           if (d.early) note.push('انصراف بدري ' + minsAr(d.early));
-          if (d.missingOut) note.push('ما سجّلش انصراف');
+          if (d.leaveBack) note.push(attBackLabel(d));
+          if (d.missingOut) note.push('ما سجّلش انصراف'); else if (d.fixed) note.push('الانصراف صحّحته الموارد البشرية');
           return '<tr' + (d.weekend && !d.present ? ' style="color:var(--muted)"' : '') + '><td>' + fmtDayAr(d.date) + '</td><td>' + (d.firstIn || '—') + '</td><td>' + (d.lastOut || '—') + '</td><td>' + minsAr(d.mins) + '</td><td>' + esc(d.sites.join('، ')) + '</td><td>' + note.join(' · ') + '</td></tr>';
         }).join('') + '</table>';
     }).join('');
@@ -451,7 +582,7 @@ function attXlsx(r) {
     sum.push([e.name, e.email, u.departments.map(deptName).join('، '), u.projects.map(function (p) { return p.name; }).join('، '), e.workDays, e.present, e.absent, e.lateDays, e.lateMins, e.earlyMins, hrs(e.mins), e.missingOut || 0, e.extraDays || 0, e.leaveDays || 0, attLeaveSum(e).replace('—', '')]);
     e.days.forEach(function (d) {
       det.push([e.name, d.date, d.dow, d.firstIn || '', d.lastOut || '', hrs(d.mins || 0), d.late || 0, d.early || 0, d.sites.join(' / '),
-        [d.leave ? attLeaveName(d.leave, d.half) : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : ''].filter(Boolean).join(' · ')]);
+        [d.leave ? attDayLeave(d) : d.leaveBack ? attBackLabel(d) : d.holiday ? (d.present ? 'اشتغل في إجازة رسمية' : 'إجازة رسمية') : d.weekend ? (d.present ? 'اشتغل في إجازة' : 'إجازة') : '', d.absent ? 'غياب' : '', d.missingOut ? 'ما سجّلش انصراف' : d.fixed ? 'الانصراف صحّحته الموارد البشرية' : ''].filter(Boolean).join(' · ')]);
     });
   });
   return xlsxBlob([{ name: 'الملخص', rows: sum, heads: [0, 3], widths: [26, 30, 24, 28, 11, 9, 9, 11, 15, 18, 10, 16, 15, 11, 26] }, { name: 'التفاصيل', rows: det, heads: [0], widths: [26, 12, 11, 9, 9, 10, 14, 18, 30, 24] }]);
@@ -481,7 +612,7 @@ function attSites() {
   if (!ad.sites.length) h += '<div class="empty">لسه مفيش مواقع.</div>';
   ad.sites.forEach(function (s, i) {
     h += '<div class="list-item" onclick="A.edit={kind:\'site\',v:Object.assign({},A.admin.sites[' + i + '])};attRR();window.scrollTo(0,0)"><div class="grow"><b>' + esc(s.name) + '</b><div class="muted" dir="ltr" style="text-align:right">' +
-      (+s.lat).toFixed(5) + ', ' + (+s.lng).toFixed(5) + '</div></div>' + (s.hq ? '<span class="chip code">مقر الشركة</span>' : '') + (s.start ? '<span class="chip">' + esc(s.start) + ' – ' + esc(s.end) + '</span>' : '') + '<span class="chip">' + s.radius + ' م</span>' + (s.active === false ? '<span class="chip stage-during">موقوف</span>' : '') +
+      (attOkLL(s.lat, s.lng) ? (+s.lat).toFixed(5) + ', ' + (+s.lng).toFixed(5) : '⚠ الإحداثيات ناقصة') + '</div></div>' + (s.hq ? '<span class="chip code">مقر الشركة</span>' : '') + (s.start ? '<span class="chip">' + esc(s.start) + ' – ' + esc(s.end) + '</span>' : '') + '<span class="chip">' + s.radius + ' م</span>' + (s.active === false ? '<span class="chip stage-during">موقوف</span>' : '') +
       '<a class="btn ghost small" target="_blank" onclick="event.stopPropagation()" href="https://www.google.com/maps?q=' + s.lat + ',' + s.lng + '">خريطة</a></div>';
   });
   $('attBody').innerHTML = h;
@@ -498,22 +629,40 @@ function attSiteProj(s) {
     el.disabled = false;
   }).catch(function () { var el = $('as_proj'); if (el) el.innerHTML = '<option value="">مش متاح دلوقتي</option>'; });
 }
+/** بيقرا الإحداثيات من أرقام أو لينك خرايط. {bad: رسالة} لو اللينك مش محدد مكان واحد، وnull لو مش مقري. */
 function attParseLL(t) {
-  t = String(t || '');
-  var m = /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(t) || /[?&](?:q|query|ll)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(t) || /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(t) || /(-?\d{1,2}\.\d+)\s*[,،\s]\s*(-?\d{1,3}\.\d+)/.exec(t);
+  t = String(t || ''); try { t = decodeURIComponent(t); } catch (e) { }
+  var N = '(-?\\d+\\.\\d+)', m, pins = {};
+  // الدبوس !3d…!4d هو المكان نفسه. الرقم اللي بعد @ وسط الشاشة بس، وممكن يبعد مئات الأمتار
+  (t.match(/!3d-?\d+\.\d+!4d-?\d+\.\d+/g) || []).forEach(function (x) { pins[x] = 1; });
+  pins = Object.keys(pins);
+  if (pins.length > 1) return { bad: 'اللينك ده فيه أكتر من مكان. افتح مكان الموقع لوحده في Google Maps وانسخ الأرقام بتاعته.' };
+  m = pins.length ? new RegExp('!3d' + N + '!4d' + N).exec(pins[0])
+    : new RegExp('[?&](?:q|query)=(?:loc:)?' + N + ',[\\s+]*' + N).exec(t) || new RegExp('/(?:place|search)/' + N + ',[\\s+]*' + N).exec(t);
+  if (!m && (/@-?\d+\.\d+,/.test(t) || /[?&]ll=/.test(t))) return { bad: 'اللينك ده فيه وسط الخريطة بس، مش مكان الدبوس، فالنقطة ممكن تطلع غلط. اضغط مطوّل على المكان نفسه في Google Maps لحد ما الدبوس يظهر، وانسخ الأرقام اللي بتظهر والصقها هنا.' };
+  m = m || /(-?\d{1,2}\.\d+)\s*[,،\s]\s*(-?\d{1,3}\.\d+)/.exec(t);
   return m ? { lat: +m[1], lng: +m[2] } : null;
 }
+var ATT_SITE_ACC = 30, ATT_SITE_MOVE = 100; // متر: أسوأ دقة لـ«مكاني الحالي»، والمسافة اللي بنسأل بعدها قبل ما النقطة تتحرك
 function attSiteHere() {
   busy('بحدد مكانك…');
   attGetPos().then(function (p) {
-    done(); $('as_ll').value = p.lat.toFixed(6) + ', ' + p.lng.toFixed(6);
+    done();
+    if (p.acc > ATT_SITE_ACC) return alert('الدقة ±' + p.acc + ' متر، ونقطة الموقع محتاجة ' + ATT_SITE_ACC + ' متر أو أقل. النقطة ما اتغيرتش.\n\nاطلع في مكان مفتوح واستنى دقيقة وجرّب تاني، أو انسخ الإحداثيات من Google Maps.');
+    if (!$('as_ll')) return;
+    $('as_ll').value = p.lat.toFixed(6) + ', ' + p.lng.toFixed(6);
     toast('اتحدد مكانك بدقة ±' + p.acc + ' متر', 4000);
   }).catch(function (e) { done(); alert(e.message); });
 }
 function attSaveSite() {
-  var ll = attParseLL($('as_ll').value);
+  var v = A.edit.v, was = v.id && attOkLL(v.lat, v.lng) ? { lat: +v.lat, lng: +v.lng } : null, txt = $('as_ll').value.trim();
+  var keep = !!was && txt === v.lat + ', ' + v.lng; // النقطة ما اتلمستش: السيرفر يسيب المتسجّل عنده زي ما هو
+  var ll = keep ? was : attParseLL(txt);
+  if (ll && ll.bad) return alert(ll.bad);
   if (!ll) return alert('مش قادر أقرا الإحداثيات. اكتبها كده: 31.2001, 29.9187');
-  var s = Object.assign({}, A.edit.v, { name: $('as_name').value, lat: ll.lat, lng: ll.lng, radius: +$('as_r').value, active: $('as_act').checked, start: $('as_t1').value, end: $('as_t2').value, hoursFrom: $('as_hf') ? $('as_hf').value : '', hq: $('as_hq').checked });
+  var mv = was && !keep ? attDistance(was.lat, was.lng, ll.lat, ll.lng) : 0;
+  if (mv > ATT_SITE_MOVE && !confirm('نقطة الموقع هتتحرك ' + mv + ' متر عن المكان المتسجّل، والبصمة هتبقى من المكان الجديد بس.\n\nمتأكد إن النقطة الجديدة صح؟')) return;
+  var s = Object.assign({}, v, { keepPoint: keep, name: $('as_name').value, lat: ll.lat, lng: ll.lng, radius: +$('as_r').value, active: $('as_act').checked, start: $('as_t1').value, end: $('as_t2').value, hoursFrom: $('as_hf') ? $('as_hf').value : '', hq: $('as_hq').checked });
   if (!s.hq && !$('as_proj').disabled) s.project = $('as_proj').value;
   busy('بحفظ الموقع…');
   ATT.call('saveSite', { site: s }).then(function (sites) { A.admin.sites = sites; S.projectsLoaded = false; A.edit = null; done(); toast('✔ اتحفظ'); attLoadMeQuiet(); attRR(); }).catch(fail);
@@ -524,18 +673,18 @@ function attLoadMeQuiet() { ATT.call('me').then(function (me) { A.me = me; }).ca
 function attEmps() {
   var ad = A.admin, h = hrTabs();
   if (A.edit && A.edit.kind === 'acc') { // حساب مش في قايمة الحضور (معفي من البصمة مثلًا)
-    h += '<div class="card"><div class="row"><h3 class="grow nt" style="margin:0">' + esc(A.edit.v.name) + '</h3><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>';
+    h += '<div class="card"><div class="row"><h3 class="grow nt" style="margin:0">' + esc(A.edit.v.name) + '</h3><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>' + attLastCard(A.edit.v.email, A.edit.v.name);
   } else if (A.edit && A.edit.kind === 'emp') {
     var e = A.edit.v;
-    if (A.edit.existing) h += '<div class="card"><div class="row"><div class="grow"><h2 class="nt" style="margin:0">' + esc(e.name) + '</h2><div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div></div><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>' + attDevCard(e.email);
+    if (A.edit.existing) h += '<div class="card"><div class="row"><div class="grow"><h2 class="nt" style="margin:0">' + esc(e.name) + '</h2><div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div></div><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>' + attLastCard(e.email, e.name) + attDevCard(e.email);
     h += '<div class="card"><h3>' + (A.edit.existing ? 'بيانات الحضور والإجازات' : 'موظف جديد') + '</h3>' +
       '<label>الاسم</label><input id="ae_name" value="' + esc(e.name || '') + '">' +
       '<label style="margin-top:8px;display:block">الإيميل</label><input id="ae_email" type="email" dir="ltr" value="' + esc(e.email || '') + '" ' + (A.edit.existing ? 'disabled' : '') + ' placeholder="name@egyrestorer.com">' +
       '<label style="margin-top:8px;display:block">الصلاحية في نظام الحضور</label><select id="ae_role"><option value="employee">موظف — يسجّل حضوره بس</option><option value="admin"' + (e.role === 'admin' ? ' selected' : '') + '>مدير — يشوف الكل ويعدّل</option></select>' +
-      '<label style="margin-top:8px;display:block">رصيد الإجازة السنوي (أيام)</label><input id="ae_annual" type="number" inputmode="numeric" value="' + (e.annual === '' || e.annual == null ? '' : e.annual) + '" placeholder="الافتراضي: ' + ad.settings.annualDays + '">' +
+      '<label style="margin-top:8px;display:block">رصيد الإجازة السنوي (أيام)</label><input id="ae_annual" type="number" inputmode="numeric" value="' + (e.annual === '' || e.annual == null ? '' : e.annual) + '" placeholder="الافتراضي: ' + attYearSt(ad.settings, A.me.now.date.slice(0, 4)).annualDays + '">' +
       '<div class="muted">سيبه فاضي علشان ياخد الرصيد الافتراضي من الإعدادات.</div>' +
       '<label style="margin-top:8px;display:block">عدد ساعات العمل في اليوم</label><input id="ae_hours" inputmode="decimal" value="' + esc(e.hours || '') + '" placeholder="مواعيد الشركة: ' + attDayMins(null, ad.settings) / 60 + '">' +
-      '<div class="muted">سيبه فاضي لو الموظف على مواعيد الشركة. اكتب رقم بس للحالات الاستثنائية، زي 8.</div>' +
+      '<div class="muted">سيبه فاضي لو الموظف على مواعيد الشركة. اكتب رقم بس للحالات الاستثنائية، زي 8.</div>' + (A.edit.existing ? attHoursNote(e) : '') +
       (!attIsGuard(e.email) && !(A.edit.existing && e.shift) ? '<div class="muted" style="margin-top:8px">الشيفتات لأفراد الأمن بس (المسمى فيه «أمن» زي «فرد أمن»). أي وقت زيادة بيتحسب إضافي.</div>' :
       '<label style="margin-top:8px;display:block">الشيفت</label><select id="ae_shift"><option value="">عادي — مواعيد الشركة</option>' +
       Object.keys(SHIFTS).map(function (k) { return '<option value="' + k + '"' + (e.shift === k ? ' selected' : '') + '>' + SHIFTS[k].label + '</option>'; }).join('') + '</select>' +
@@ -563,6 +712,26 @@ function attEmps() {
   attPnl();
   if (A.edit && A.edit.v && A.edit.v.faceRef) attLoadPhotos();
   if (!STAFF.list) staffLoad().then(function () { if ($('empList')) { var typing = $('empFlt').contains(document.activeElement); $('empFlt').innerHTML = fltHtml(A.empF, 'A.empF', 'attEmpList()'); if (typing) { var q = $('empFlt').querySelector('input'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } attEmpList(); if (!canPanel()) attPnl(); } });
+}
+/** آخر يوم عمل للموظف، أو ''. */
+function attLastOf(email) { return A.admin && A.admin.lasts && A.admin.lasts[email] || ''; }
+/** كارت آخر يوم عمل في ملف الموظف (للموارد البشرية). السيرفر القديم ما بيرجّعش lasts، فالكارت ما يظهرش معاه. */
+function attLastCard(email, name) {
+  if (!payAdmin() || !A.admin.lasts) return '';
+  var v = attLastOf(email), q = "'" + jsArg(email) + "'";
+  return '<div class="card"><h3>آخر يوم عمل</h3>' + (v ? '<div class="alert warn" style="margin-top:0"><span>آخر يوم عمل متسجّل</span>: <b>' + fmtD(v) + '</b></div>' : '') +
+    '<div class="muted">لو الموظف ساب الشغل: الحضور والغياب والمرتب بيقفوا بعد اليوم ده، والمرتب بيتحسب لحده. سيبه فاضي لو لسه شغال.</div><input id="ae_last" type="date" aria-label="آخر يوم عمل" value="' + esc(v) + '">' +
+    '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attSaveLast(' + q + ',\'' + jsArg(name || email) + '\')">حفظ آخر يوم عمل</button>' + (v ? '<button class="btn ghost" onclick="$(\'ae_last\').value=\'\';attSaveLast(' + q + ',\'' + jsArg(name || email) + '\')">لسه شغال</button>' : '') + '</div></div>';
+}
+function attSaveLast(email, name) {
+  var d = $('ae_last').value, was = attLastOf(email); if (d === was) return toast('مفيش تغيير.', 2500);
+  askBox({ icon: 'warn', title: d ? 'آخر يوم عمل ' + fmtD(d) + '؟' : 'تشيل آخر يوم عمل؟', text: name + ': ' + (d ? 'مفيش حضور ولا غياب ولا مرتب بعد اليوم ده، والبصمة هتقف بعده.' : 'الموظف هيرجع يتحسب عادي، والأيام اللي ما حضرهاش بعد التاريخ القديم هتتحسب غياب.'), ok: 'حفظ', cancel: 'رجوع', warn: true }).then(function (y) {
+    if (!y) return; busy('بحفظ…');
+    ATT.call('saveLast', { email: email, date: d }).then(function (r) {
+      A.admin.employees = r.employees; A.admin.lasts = r.lasts; if (A.edit && A.edit.kind === 'emp') { var e = r.employees.filter(function (x) { return x.email === email; })[0]; if (e) A.edit.v = Object.assign({}, e); }
+      A.day = null; SH.data = null; A.rep = null; LV.data = null; done(); toast('✔ اتحفظ'); attRR();
+    }).catch(fail);
+  });
 }
 function attPnl() {
   var el = $('empPnl'), e = A.edit; if (!el) return;
@@ -646,7 +815,7 @@ function attEmpList() {
   l.forEach(function (e) {
     h += '<div class="list-item" onclick="attEditEmp(\'' + jsArg(e.email) + '\')"' + (e.active === false ? ' style="opacity:.55"' : '') + '><div class="grow"><b>' + esc(e.name) + '</b>' +
       '<div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div>' + staffLine(e.email) + '</div>' +
-      (e.hours ? '<span class="chip">' + e.hours + ' ساعات</span>' : '') + (SHIFTS[e.shift] ? '<span class="chip">شيفت ' + SHIFTS[e.shift].name + (e.shiftFrom && e.shiftFrom > A.me.now.date ? ' من ' + esc(e.shiftFrom) : '') + '</span>' : '') + (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + attDevChip(e.email) + '</div>';
+      (e.hours ? '<span class="chip">' + e.hours + ' ساعات</span>' : '') + (SHIFTS[e.shift] ? '<span class="chip">شيفت ' + SHIFTS[e.shift].name + (e.shiftFrom && e.shiftFrom > A.me.now.date ? ' من ' + esc(e.shiftFrom) : '') + '</span>' : '') + (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + (attLastOf(e.email) ? '<span class="chip stage-during">آخر يوم ' + fmtD(attLastOf(e.email)) + '</span>' : '') + attDevChip(e.email) + '</div>';
   });
   // حسابات موجودة بس مش في قايمة الحضور، وليه
   var out = (STAFF.list || []).filter(function (u) { return !have[String(u.email).toLowerCase()] && fltHit(A.empF, u.email, u.full_name); });
@@ -733,21 +902,55 @@ function attBulkSave() {
 // ---------- الإعدادات ----------
 function attSettingsTab() {
   var st = A.admin.settings, wk = attWeekend(st);
-  var h = '<div class="card"><h3>مواعيد العمل</h3><div class="row"><div class="grow"><label>الحضور</label><input id="at_start" type="time" value="' + esc(st.start) + '"></div>' +
+  var h = attHistAlert(A.admin) + '<div class="card"><h3>مواعيد العمل</h3><div class="row"><div class="grow"><label>الحضور</label><input id="at_start" type="time" value="' + esc(st.start) + '"></div>' +
     '<div class="grow"><label>الانصراف</label><input id="at_end" type="time" value="' + esc(st.end) + '"></div></div>' +
     '<label style="margin-top:8px;display:block">دقايق السماح قبل ما يتحسب تأخير</label><input id="at_grace" type="number" inputmode="numeric" value="' + st.grace + '">' +
     '<div class="muted">مثلًا 15: اللي يسجّل 08:14 مش متأخر، واللي يسجّل 08:20 متأخر 20 دقيقة.</div>' +
     '<label style="margin-top:8px;display:block">أيام الإجازة</label><div>' + ATT_DOW.map(function (d, i) {
       return '<label class="chip tog' + (wk.indexOf(i) >= 0 ? ' sel' : '') + '"><input type="checkbox" class="at_wk hide" value="' + i + '" ' + (wk.indexOf(i) >= 0 ? 'checked' : '') + ' onchange="this.parentNode.classList.toggle(\'sel\',this.checked)">' + d + '</label>';
-    }).join('') + '</div>' +
+    }).join('') + '</div>' + attHistNote(st) +
     '<label style="margin-top:8px;display:block">أقصى خطأ مقبول في الـ GPS (متر)</label><input id="at_acc" type="number" inputmode="numeric" value="' + st.maxAcc + '">' +
     '<div class="muted">لو دقة الموبايل أسوأ من كده التسجيل يترفض. 100 مناسب؛ ارفعه لو المواقع مقفولة والإشارة ضعيفة.</div>' +
     '<h3 style="margin-top:16px">الإجازات</h3>' +
     '<div class="row"><div class="grow"><label>الرصيد السنوي الافتراضي (أيام)</label><input id="at_annual" type="number" inputmode="numeric" value="' + st.annualDays + '"></div>' +
     '<div class="grow"><label>أقصى عارضة في السنة</label><input id="at_casual" type="number" inputmode="numeric" value="' + st.casualMax + '"></div></div>' +
-    '<div class="muted">الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من «إدارة ملفات الموظفين والعمالة».</div>' +
+    '<div class="muted">الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من «إدارة ملفات الموظفين والعمالة».</div>' + attYearNote(st, +A.me.now.date.slice(0, 4)) +
     '<button class="btn block" style="margin-top:12px" onclick="attSaveSettings()">حفظ الإعدادات</button></div>';
   $('attBody').innerHTML = h;
+}
+/** التغييرات اللي فيها مواعيد أو سماح أو أيام إجازة، من غير اللي في الرصيد بس. */
+function attHistHours(st) {
+  var k = function (x) { return [x.start, x.end, x.grace, attWeekend(x).sort()].join('|'); };
+  return (st.hist || []).filter(function (x, i, l) { return k(x) !== k(l[i - 1] || st); });
+}
+/** تغيير المواعيد بيبدأ من النهارده. السيرفر القديم ما بيرجّعش hist، فالكلام ده ما يظهرش معاه. */
+function attHistNote(st) {
+  if (!Array.isArray(st.hist)) return '';
+  var l = attHistHours(st)[0];
+  return '<div class="muted" style="margin-top:8px"><span>تغيير المواعيد أو السماح أو أيام الإجازة بيبدأ من النهارده، والأيام اللي فاتت بتفضل محسوبة على القديم. يوم التغيير نفسه بيتحسب لكل موظف بالأسهل من القديم والجديد.</span>' +
+    (l ? ' <span>آخر تغيير من</span> ' + fmtD(l.to) + '، <span>وقبله</span> ' + esc(l.start) + ' ← ' + esc(l.end) + '، <span>السماح</span> ' + l.grace + '.' : '') + '</div>';
+}
+/** الرصيد الافتراضي والعارضة: التغيير من أول السنة الجاية، ولو فيه تغيير مستني بيظهر. */
+function attYearNote(st, y) {
+  if (!Array.isArray(st.hist)) return '';
+  var a = attYearSt(st, y), v = function (x) { return x.annualDays + ' <span>يوم، وأقصى عارضة</span> ' + x.casualMax; };
+  return '<div class="muted" style="margin-top:8px"><span>تغيير الرصيد السنوي أو أقصى عارضة بيبدأ من أول السنة الجاية، والسنة دي بتفضل زي ما هي.</span>' +
+    (a.annualDays !== st.annualDays || a.casualMax !== st.casualMax ? ' <b><span>السنة دي</span> ' + y + ': ' + v(a) + '. <span>مستني من</span> 1/1/' + (y + 1) + ': ' + v(st) + '.</b>' : '') + '</div>';
+}
+/** تنبيه للإدارة: خانة تاريخ في الشيت مش مقرية، فالأيام القديمة ممكن تتحسب على المواعيد الحالية. ad = {settings, employees}. */
+function attHistAlert(ad) {
+  if (!ad) return '';
+  var bad = (ad.employees || []).filter(attHoursBad), h = '';
+  if (ad.settings && ad.settings.histBad) h += '<div class="alert err no-print"><b>تاريخ المواعيد القديمة في شيت الحضور بايظ</b><br><span>خانة hist في شيت الإعدادات مش مقرية كلها، فالشهور القديمة ممكن تتحسب على المواعيد الحالية. حفظ الإعدادات واقف لحد ما ترجع من سجل نسخ الشيت. البصمة شغالة عادي، وما تطبعش مرتبات قبلها.</span></div>';
+  if (bad.length) h += '<div class="alert err no-print"><b>تاريخ ساعات العمل بايظ عند:</b> <span class="nt">' + bad.map(function (e) { return esc(e.name || e.email); }).join('، ') + '</span><br><span>خانة «ساعات العمل قبل كل تغيير» في شيت الموظفين مش مقرية. ساعاتهم ما بتتغيّرش لحد ما الخانة ترجع من سجل نسخ الشيت، وما تطبعش مرتباتهم قبلها.</span></div>';
+  return h;
+}
+/** ساعات الموظف الخاصة: من النهارده. السيرفر القديم ما بيرجّعش hoursHist. */
+function attHoursNote(e) {
+  if (e.hoursHist === undefined) return '';
+  var l = attHoursHist(e)[0];
+  return attHistAlert({ employees: [e] }) + '<div class="muted"><span>تغيير الساعات بيبدأ من النهارده، والأيام اللي فاتت بتفضل محسوبة على القديم. يوم التغيير نفسه بيتحسب بالأسهل من القديم والجديد.</span>' +
+    (l ? ' <span>آخر تغيير من</span> ' + fmtD(l.to) + '، <span>وقبله</span> ' + (l.hours ? l.hours + ' <span>ساعات</span>' : '<span>مواعيد الشركة</span>') + '.' : '') + '</div>';
 }
 function attSaveSettings() {
   var o = { start: $('at_start').value, end: $('at_end').value, grace: normDigits($('at_grace').value), maxAcc: normDigits($('at_acc').value),
@@ -858,7 +1061,7 @@ function lvType() {
   $('lv_rule').textContent = t === 'annual' ? 'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح: ' + fmtDayAr(first)
     : t === 'sick' ? 'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.'
     : t === 'excuse' ? 'لو اتأخرت لظرف طارئ: اختار اليوم واكتب السبب. لو اتوافق عليه، التأخير ده ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك.'
-    : t === 'mission' ? 'لو طالع مأمورية شغل ومش رايح موقع: اختار اليوم (أو الأيام) واكتب المأمورية فين وليه. اطلبها قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام. لو اتوافق عليها، اليوم ما بيتحسبش غياب ولا بيتخصم من رصيدك، ولو رحت موقع بعدها التأخير ما بيتحسبش.' : '';
+    : t === 'mission' ? 'لو طالع مأمورية شغل ومش رايح موقع: اختار اليوم (أو الأيام) واكتب المأمورية فين وليه. اطلبها قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام. لو اتوافق عليها، اليوم ما بيتحسبش غياب ولا بيتخصم من رصيدك، ولو رحت موقع بعدها التأخير ما بيتحسبش. ولو عندك نص يوم إجازة في نفس اليوم، المأمورية بتتحسب في النص التاني.' : '';
   lvCount();
 }
 function lvPick(input) {
@@ -1050,6 +1253,8 @@ var AttMock = {
       saveSettings: function (o) { Object.assign(d.settings, o); },
       voids: function () { return JSON.parse(JSON.stringify(d.voids || [])); },
       saveVoid: function (v) { d.voids = d.voids || []; var i = d.voids.map(function (x) { return x.email + '|' + x.date; }).indexOf(v.email + '|' + v.date); if (i >= 0) d.voids[i] = v; else d.voids.push(v); },
+      fixes: function () { return JSON.parse(JSON.stringify(d.fixes || [])); },
+      saveFix: function (v) { (d.fixes = d.fixes || []).push(v); },
       leaves: function () { return JSON.parse(JSON.stringify(d.leaves)); },
       saveLeave: function (l) { var i = d.leaves.map(function (x) { return x.id; }).indexOf(l.id); if (i >= 0) d.leaves[i] = l; else d.leaves.push(l); },
       saveSelfie: function (b64) { var id = 'mock' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); d.photos[id] = b64.length < 120000 ? b64 : ''; return id; },

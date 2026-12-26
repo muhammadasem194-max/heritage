@@ -8,14 +8,14 @@ var LETTERHEAD = { address: '', phone: '', email: '', web: 'www.egyrestorer.com'
 
 // ================= التبويبات اللي فوق الشاشات =================
 /** الشاشة دي تبع أنهي خانة في القايمة؟ */
-function navView() { return S.view === 'prep' ? 'teams' : S.view === 'hrsheet' || S.view === 'hrpay' || S.view === 'labor' && S.from === 'hr' ? 'hrday' : S.view === 'workers' || S.view === 'hrdev' ? 'hremps' : S.view; }
+function navView() { return S.view === 'prep' ? 'teams' : S.view === 'hrsheet' || S.view === 'hrpay' || S.view === 'hrfix' || S.view === 'labor' && S.from === 'hr' ? 'hrday' : S.view === 'workers' || S.view === 'hrdev' ? 'hremps' : S.view; }
 function hrTabRow(l) { return '<div class="tabs no-print">' + l.map(function (t) { return '<button class="' + (t[2] ? 'on' : '') + '" onclick="go(\'' + t[0] + '\')">' + t[1] + '</button>'; }).join('') + '</div>'; }
 /** كشفات الحضور: الموظفين (اليوم والشيت الشهري) والعمال. وملفات الموظفين والعمال. */
 function hrTabs() {
   var v = S.view, h = '';
   if (navView() === 'hrday') {
     if (hrAdmin() && canLabor()) h += hrTabRow([['hrday', 'الموظفين', v !== 'labor'], ['labor', 'العمال', v === 'labor']]);
-    if (v !== 'labor') h += hrTabRow([['hrday', 'حضور اليوم', v === 'hrday'], ['hrsheet', 'الشيت الشهري', v === 'hrsheet']].concat(payAdmin() ? [['hrpay', 'المرتبات', v === 'hrpay']] : []));
+    if (v !== 'labor') h += hrTabRow([['hrday', 'حضور اليوم', v === 'hrday'], ['hrsheet', 'الشيت الشهري', v === 'hrsheet']].concat(payAdmin() ? [['hrfix', 'تصحيح الانصراف', v === 'hrfix'], ['hrpay', 'المرتبات', v === 'hrpay']] : []));
   } else if (navView() === 'hremps' && hrAdmin()) {
     var dn = attDevPend();
     h += hrTabRow([['hremps', 'الموظفين', v === 'hremps']].concat(SB.signedIn() && canTitles() ? [['workers', 'العمال', v === 'workers']] : []).concat([['hrdev', 'طلبات تغيير الموبايل' + (dn ? ' (' + dn + ')' : ''), v === 'hrdev']]));
@@ -66,14 +66,14 @@ function shLoad() {
 function shIsEng(email) { var u = staffOf(email); return !!u && u.departments.some(isEng); }
 /** أيام الموظف في خطة السبت المعتمدة للشهر، أو undefined لو مفيش خطة أو مش في الفريق. */
 function shSat(email) { var s = SH.sat; if (!s || s.month !== SH.month || s.status !== 'معتمد') return undefined; var t = (s.team || []).filter(function (x) { return x.email === email; })[0]; return t ? (s.days[t.id] || []) : undefined; }
-function shCalc(e) { return attSheet(e, SH.month, A.me.now.date, SH.data.settings, { eng: shIsEng(e.email), sat: shSat(e.email), toBalance: SH.toBal, balance: SH.bal[e.email] || 0 }); }
+function shCalc(e) { return attSheet(e, SH.month, A.me.now.date, SH.data.settings, { eng: shIsEng(e.email), sat: shSat(e.email), toBalance: SH.toBal, balance: SH.bal[e.email] || 0, hire: (staffOf(e.email) || {}).hire_date || '' }); }
 function shList() { return SH.data.employees.filter(function (e) { return !(e.since && e.since.slice(0, 7) > SH.month) && fltHit(SH, e.email, e.name); }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); }); }
 function shPick(m) { if (!/^\d{4}-\d{2}$/.test(m || '') || m > A.me.now.date.slice(0, 7)) m = A.me.now.date.slice(0, 7); SH.month = m; SH.data = null; SH.open = ''; PY.open = ''; attRR(); }
 /** الشهر والفلتر فوق الشيت والمرتبات. draw = اللي بيرسم تحتهم. */
 function shCtl(title, draw) {
   var now = A.me.now.date.slice(0, 7), last = attDateAdd(now + '-01', -1).slice(0, 7);
   if (!SH.month) SH.month = now;
-  var h = hrTabs() + '<div class="card no-print"><h3 style="margin-top:0">' + title + '</h3><input type="month" aria-label="الشهر" data-q max="' + now + '" value="' + SH.month + '" onchange="shPick(this.value)">' +
+  var h = hrTabs() + attHistAlert(A.admin) + '<div class="card no-print"><h3 style="margin-top:0">' + title + '</h3><input type="month" aria-label="الشهر" data-q max="' + now + '" value="' + SH.month + '" onchange="shPick(this.value)">' +
     '<div style="margin-top:6px">' + [[now, 'الشهر ده'], [last, 'الشهر اللي فات']].map(function (x) { return '<button class="chip tog' + (SH.month === x[0] ? ' sel' : '') + '" onclick="shPick(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>' +
     (SH.month + '-01' >= ATT_RULES_FROM ? '<div class="muted" style="margin:8px 0">الغياب من غير إذن: كل يوم بيوم من الراتب ويوم من رصيد الإجازات. لو الرصيد خلص، يومين من الراتب.</div>' :
     '<label class="post-ck"><input type="checkbox" data-q ' + (SH.toBal ? 'checked ' : '') + 'onchange="SH.toBal=this.checked;attRR()"><span><b>اخصم الغياب من رصيد الإجازات</b><br><small class="muted">' + (SH.toBal ? 'الغياب من غير إجازة معتمدة بيتخصم من الرصيد، ولو الرصيد خلص بيتخصم من الراتب.' : 'القاعدة العامة: الغياب من غير إجازة معتمدة بيتخصم من الراتب.') + '</small></span></label>') +
@@ -98,9 +98,9 @@ function shDraw() {
   h += '<div class="card no-print">' + (cur ? '<div class="alert warn" style="margin-top:0">الشهر لسه ما خلصش. الحساب لحد آخر يوم خلص.</div>' : '') +
     '<div class="row"><button class="btn grow" onclick="shPrint()"' + (l.length ? '' : ' disabled') + '>🖨 <span>طباعة / PDF للكل</span> (' + l.length + ')</button><button class="btn secondary grow" onclick="shXlsx()"' + (l.length ? '' : ' disabled') + '>⬇ <span>Excel للكل</span></button></div>' +
     (SH.toBal || owed ? '<div class="acc-box"><b>تسجيل الخصم في الأرصدة</b><div class="muted">الشيت بيعرض الخصم بس. لما تتأكد منه، سجّله علشان رصيد الموظفين ينقص فعلًا.</div><button class="btn small" style="margin-top:8px" onclick="shCommit()"' + (owed ? '' : ' disabled') + '><span>سجّل خصم الأيام دي</span> (' + owed + ')</button></div>' : '') + '</div>';
-  h += l.length ? '<div class="table-wrap sh-sum" style="max-height:none"><table><tr><th>الموظف</th><th>المستهدف</th><th>الفعلي</th><th>إضافي</th><th>عجز</th><th>من الرصيد</th><th>من الراتب</th><th>اشتغل في إجازة</th></tr>' + rows.map(function (x) {
+  h += l.length ? '<div class="table-wrap sh-sum" style="max-height:none"><table><tr><th>الموظف</th><th>المستهدف</th><th>الفعلي</th><th>إضافي</th><th>عجز</th><th>من الرصيد</th><th>من الراتب</th><th>نسيان الانصراف</th><th>اشتغل في إجازة</th></tr>' + rows.map(function (x) {
     var s = x.s;
-    return '<tr onclick="SH.open=\'' + jsArg(x.e.email) + '\';shDraw();window.scrollTo(0,0)"><td><button class="sh-nm nt">' + esc(x.e.name) + '</button>' + (x.e.active === false ? ' <span class="chip">موقوف</span>' : '') + '</td><td>' + shTime(s.target) + '</td><td>' + shTime(s.actual) + '</td><td' + (s.over ? ' style="color:var(--ok)"' : '') + '>' + (s.over ? shTime(s.over) : '—') + '</td><td' + (s.short ? ' style="color:var(--err)"' : '') + '>' + (s.short ? shTime(s.short) : '—') + '</td><td>' + (s.balance || '—') + '</td><td>' + (s.salary || '—') + '</td><td>' + (s.extra || '—') + '</td></tr>';
+    return '<tr onclick="SH.open=\'' + jsArg(x.e.email) + '\';shDraw();window.scrollTo(0,0)"><td><button class="sh-nm nt">' + esc(x.e.name) + '</button>' + (x.e.last ? ' <span class="chip">آخر يوم ' + fmtD(x.e.last) + '</span>' : x.e.active === false ? ' <span class="chip">موقوف</span>' : '') + '</td><td>' + shTime(s.target) + '</td><td>' + shTime(s.actual) + '</td><td' + (s.over ? ' style="color:var(--ok)"' : '') + '>' + (s.over ? shTime(s.over) : '—') + '</td><td' + (s.short ? ' style="color:var(--err)"' : '') + '>' + (s.short ? shTime(s.short) : '—') + '</td><td>' + (s.balance || '—') + '</td><td>' + (s.salary || '—') + '</td><td>' + (s.forgot ? s.forgot + (s.forgotCut ? ' <span style="color:var(--err)">(خصم ' + attDaysAr(s.forgotCut) + ')</span>' : '') : '—') + '</td><td>' + (s.extra || '—') + '</td></tr>';
   }).join('') + '</table></div><div class="muted no-print" style="margin:8px 4px">دوس على اسم الموظف علشان تشوف الشيت بتاعه.</div>' : '<div class="empty">مفيش موظف بالبحث ده.</div>';
   el.innerHTML = h;
 }
@@ -149,7 +149,7 @@ function shPage(e) {
     }).join('') + '</table>' +
     '<table class="lh-tot"><tr><th rowspan="2">الساعات المستهدفة</th><th colspan="4">الإجازات والغياب (يوم)</th><th rowspan="2">الساعات الفعلية</th><th rowspan="2">الإضافي</th><th rowspan="2">العجز</th><th rowspan="2">أيام إجازة اشتغلها</th></tr><tr><th>رسمية وأسبوعية</th><th>من الرصيد السنوي</th><th>من الراتب</th><th>بدون خصم</th></tr>' +
     '<tr><td>' + shTime(s.target) + '</td><td>' + s.official + '</td><td>' + (s.balance || '-') + '</td><td>' + (s.salary || '-') + '</td><td>' + (s.free || '-') + '</td><td>' + shTime(s.actual) + '</td><td class="ok">' + (s.over ? shTime(s.over) : '-') + '</td><td class="er">' + (s.short ? shTime(s.short) : '-') + '</td><td>' + (s.extra || '-') + '</td></tr></table>' +
-    '<div class="lh-note">مستهدف الشهر كامل: ' + shTime(s.full) + ' ساعة. المستهدف المحسوب من غير أيام الإجازات والغياب' + (s.upto ? '، ولحد ' + fmtD(s.upto) : '') + '. كل يوم إجازة اشتغله الموظف بيتحسب يوم زيادة، وساعاته مش داخلة في الإضافي.</div>' + lhSign());
+    '<div class="lh-note">مستهدف الشهر كامل: ' + shTime(s.full) + ' ساعة. المستهدف المحسوب من غير أيام الإجازات والغياب' + (s.upto ? '، ولحد ' + fmtD(s.upto) : '') + '. كل يوم إجازة اشتغله الموظف بيتحسب يوم زيادة، وساعاته مش داخلة في الإضافي.' + (s.forgot ? ' نسيان تسجيل الانصراف: ' + s.forgot + ' مرة في الشهر' + (s.forgotCut ? '، والخصم ' + attDaysAr(s.forgotCut) + ' (من ضمن «من الراتب»).' : '، من غير خصم.') : '') + '</div>' + lhSign());
 }
 function shPrint(email) {
   var l = email ? SH.data.employees.filter(function (e) { return e.email === email; }) : shList(); if (!l.length) return;
@@ -186,7 +186,7 @@ function shSheet(e, img, used) {
   s.rows.forEach(function (r, k) {
     var x = r.weekend || r.holiday ? 'Off' : '', q = R + 1 + k, one = r.pairs < 2;
     rows.push([c(k + 1, 'cell' + x), c((+r.date.slice(8)) + '/' + (+r.date.slice(5, 7)), 'cell' + x), c(r.dow, 'cell' + x), c(r.in ? D(attMins(r.in)) : '', 'time' + x), c(r.out ? D(attMins(r.out)) : '', 'time' + x),
-      one ? c(D(r.mins), 'time' + x, 'IF(OR(D' + q + '="",E' + q + '=""),0,E' + q + '-D' + q + ')') : c(D(r.mins), 'time' + x), c(r.target ? D(r.target) : '', 'time' + x), c(r.note.join(' · '), 'cell' + x)]);
+      one ? c(D(r.mins), 'time' + x, 'IF(OR(D' + q + '="",E' + q + '=""),0,E' + q + '-D' + q + (r.in && r.out && attMins(r.out) < attMins(r.in) ? '+1' : '') + ')') : c(D(r.mins), 'time' + x), c(r.target ? D(r.target) : '', 'time' + x), c(r.note.join(' · '), 'cell' + x)]);
   });
   var T = 'G' + a + ':G' + z, H = 'F' + a + ':F' + z, q = z + 3;
   rows.push([], ['الساعات المستهدفة', '', 'رسمية وأسبوعية', 'من الرصيد السنوي', 'من الراتب', 'الساعات الفعلية', 'الإضافي', 'العجز'].map(function (t) { return c(t, 'label'); }),
@@ -202,10 +202,10 @@ function shXlsx(email) {
   busy('بجهّز ملف Excel…');
   fetch('lh-top.jpg').then(function (r) { return r.ok ? r.arrayBuffer() : null; }, function () { return null; }).then(function (b) {
     var img = b ? new Uint8Array(b) : null, t = function (m) { return { v: m / 1440, s: 'time' }; }, n = function (v) { return { v: v, s: 'cell' }; };
-    var sum = [[{ v: 'ملخص الشيت الشهري — ' + shMonthAr(SH.month), s: 'title' }], [], ['الموظف', 'الإدارة', 'ساعات اليوم', 'المستهدف', 'الفعلي', 'الإضافي', 'العجز', 'من الرصيد', 'من الراتب', 'بدون خصم', 'أيام إجازة اشتغلها', 'مرات التأخير'].map(function (x) { return { v: x, s: 'head' }; })];
-    l.forEach(function (e) { var s = shCalc(e); sum.push([n(e.name), n(shInfo(e).dept), t(s.day), t(s.target), t(s.actual), t(s.over), t(s.short), n(s.balance), n(s.salary), n(s.free), n(s.extra), n(e.lateDays)]); });
+    var sum = [[{ v: 'ملخص الشيت الشهري — ' + shMonthAr(SH.month), s: 'title' }], [], ['الموظف', 'الإدارة', 'ساعات اليوم', 'المستهدف', 'الفعلي', 'الإضافي', 'العجز', 'من الرصيد', 'من الراتب', 'بدون خصم', 'أيام إجازة اشتغلها', 'مرات التأخير', 'نسيان الانصراف', 'خصم نسيان الانصراف (يوم)'].map(function (x) { return { v: x, s: 'head' }; })];
+    l.forEach(function (e) { var s = shCalc(e); sum.push([n(e.name), n(shInfo(e).dept), t(s.day), t(s.target), t(s.actual), t(s.over), t(s.short), n(s.balance), n(s.salary), n(s.free), n(s.extra), n(e.lateDays), n(s.forgot), n(s.forgotCut)]); });
     var sheets = l.map(function (e) { return shSheet(e, img, used); });
-    if (!email) sheets.unshift({ name: 'الملخص', rows: sum, widths: [28, 30, 12, 12, 12, 11, 11, 11, 11, 11, 16, 12], merges: ['A1:L1'], heights: { 0: 26, 2: 32 }, fit: true, wide: true });
+    if (!email) sheets.unshift({ name: 'الملخص', rows: sum, widths: [28, 30, 12, 12, 12, 11, 11, 11, 11, 11, 16, 12, 12, 16], merges: ['A1:N1'], heights: { 0: 26, 2: 32 }, fit: true, wide: true });
     saveFile(xlsxBlob(sheets), safeFile('الشيت الشهري ' + SH.month + (email ? ' ' + l[0].name : '')) + '.xlsx'); done(); toast('✔ الملف اتحمّل', 3000);
   }).catch(fail);
 }
