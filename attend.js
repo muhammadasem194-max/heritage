@@ -300,6 +300,10 @@ function attPosAgain(pos) {
   busy('أول قراية طلعت برّه النطاق. باخد قراية تانية للتأكيد…');
   return attGetPos().then(function (p) { return p.acc <= attMaxAcc() ? p : pos; }, function () { return pos; });
 }
+/** الموبايل هو اللي رفض (مكان قديم، مفيش GPS، مكان تقريبي): بيتسجّل في «محاولات مرفوضة». السيرفر القديم بيتجاهله، وأي عطل هنا ما بيبانش للموظف. */
+function attTellRefused(type, e) {
+  var p = e.pos; ATT.call('punchRefused', { type: type, why: e.why, pos: p ? { lat: p.lat, lng: p.lng, acc: p.acc } : null }).catch(function () { });
+}
 function attPunch(type, input) {
   var file = input.files && input.files[0];
   input.value = '';
@@ -326,7 +330,7 @@ function attPunch(type, input) {
   }).then(function (pos) {
     return attPosAge(pos) > ATT_POS_USE ? attPosFresh(pos) : pos;
   }).then(function (pos) {
-    if (pos.acc >= ATT_COARSE) throw new Error(attCoarseMsg(pos.acc));
+    if (pos.acc >= ATT_COARSE) throw Object.assign(new Error(attCoarseMsg(pos.acc)), { why: 'coarse', pos: pos });
     if (!attLooksOut(pos)) return pos;
     again = true;
     return attPosAgain(pos);
@@ -338,6 +342,7 @@ function attPunch(type, input) {
     done();
     var msg = e && e.message || String(e);
     if (/^AUTH:/.test(msg)) return fail(e);
+    if (e && e.why) attTellRefused(type, e);
     if (used && ATT_OUT.test(msg)) msg += '\n\nدقة القراية: ±' + used.acc + ' متر\nوقت القراية: ' + attPosTime(used);
     alert('ما اتسجّلش:\n' + msg);
   });
