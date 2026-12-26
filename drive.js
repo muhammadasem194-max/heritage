@@ -13,7 +13,7 @@ var CATS = [
   { kind: 'FL', name: 'FL - الأرضيات' },
   { kind: 'CL', name: 'CL - الأسقف' }
 ];
-var KIND_NAMES = { space: 'فراغ', zone: 'زون', WL: 'وجه حائط', D: 'باب', W: 'شباك', FL: 'أرضية', CL: 'سقف' };
+var KIND_NAMES = { space: 'فراغ', zone: 'زون', WL: 'وجه حائط', D: 'باب', W: 'شباك', FL: 'أرضية', CL: 'سقف', SKYLIGHT: 'سكاي لايت' };
 var FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 /** الملفات على OneDrive: الوصول عن طريق سيرفر الشركة بس، ودخول جوجل القديم ما بيفتحش المشروعات. */
@@ -309,17 +309,18 @@ var D = /[?&]mock=1/.test(location.search) ? DriveMock : (function () {
 
 // ================= مكان التوثيق أثناء الأعمال: الفراغ والعنصر =================
 var ELEMS = [['WL', 'حائط'], ['D', 'باب'], ['W', 'شباك'], ['FL', 'أرضية'], ['CL', 'سقف'], ['OT', 'عنصر تاني']];
-function elemAr(k) { var m = ELEMS.filter(function (x) { return x[0] === k; })[0]; return m ? m[1] : ''; }
+function elemAr(k) { var m = ELEMS.filter(function (x) { return x[0] === k; })[0]; return m ? m[1] : k === 'SKYLIGHT' ? KIND_NAMES[k] : ''; }
 function entryRows(p, e) { return (e.codes || []).map(function (c) { return p.rows.filter(function (r) { return r.code === c; })[0]; }).filter(Boolean); }
 /** اسم الفراغ: من التكويد، أو اللي الموظف كتبه. */
 function entrySpace(p, e) {
   if (e.place) return e.place;
   var r = entryRows(p, e)[0]; if (!r) return '';
   var c = r.kind === 'space' ? r.code : r.space, s = p.rows.filter(function (x) { return x.kind === 'space' && x.code === c; })[0];
-  return c + (s && s.usage ? ' - ' + s.usage : '');
+  if (!c) return r.level ? 'الدور ' + r.level : ''; // عنصر على الدور من غير فراغ (سكاي لايت)
+  return c + (isProposed_(s) ? ' (مقترح)' : '') + (s && s.usage ? ' - ' + s.usage : '');
 }
 function entryElem(p, e) {
-  var l = entryRows(p, e).filter(function (r) { return r.kind !== 'space' && r.kind !== 'zone'; }).map(function (r) { return elemAr(r.kind) + ' ' + r.code; });
+  var l = entryRows(p, e).filter(function (r) { return r.kind !== 'space' && r.kind !== 'zone'; }).map(function (r) { return elemAr(r.kind) + ' ' + r.code + (isProposed_(r) ? ' (مقترح)' : ''); });
   if (e.elem) l.push(e.elem === 'OT' && e.elemNote ? e.elemNote : elemAr(e.elem) + (e.elemNote ? ' ' + e.elemNote : ''));
   return l.join(' ، ');
 }
@@ -347,7 +348,7 @@ function batchLevelNames_(batch) {
 function addBatchLevels_(p, batch) {
   var names = batchLevelNames_(batch);
   p.rows.forEach(function (r) {
-    if (r.kind === 'space' && r.level && !p.levels.some(function (l) { return l.code === r.level; })) p.levels.push({ code: r.level, name: names[r.level] || (r.level === 'ST' ? 'السلالم' : ''), plans: [] });
+    if ((r.kind === 'space' || p.verbatim) && r.level && !p.levels.some(function (l) { return l.code === r.level; })) p.levels.push({ code: r.level, name: names[r.level] || (r.level === 'ST' ? 'السلالم' : ''), plans: [] });
   });
   p.levels.forEach(function (l) { if (!l.name && names[l.code]) l.name = names[l.code]; });
 }
@@ -356,7 +357,7 @@ function batchLevelSummary_(was, p, results) {
   var out = {}, byId = {}, spLevel = {};
   p.rows.forEach(function (r) { byId[r.id] = r; if (r.kind === 'space' && r.code) spLevel[r.code] = r.level; });
   results.forEach(function (x) {
-    var r = byId[x.id] || {}, lv = r.kind === 'space' ? r.level : spLevel[r.space] || '';
+    var r = byId[x.id] || {}, lv = r.kind === 'space' ? r.level : p.verbatim && r.level || spLevel[r.space] || '';
     if (!lv) return;
     var o = out[lv] = out[lv] || { code: lv, spNew: 0, spUpd: 0, other: 0 };
     if (r.kind === 'space') { if (x.status === 'جديد') o.spNew++; else o.spUpd++; } else o.other++;
@@ -549,22 +550,25 @@ var SERVER = (function () {
   /** have: فولدرات موجودة فعلًا على الدرايف (من محاولة استيراد ما كملتش) — بنستخدمها بدل ما نكررها. */
   function elementFolder(p, row, have) {
     var entry = p.folders.spaces[row.space], sp = findRowByCode_(p, row.space);
+    if (onLevel(p, row)) return levelFolders(p).then(function () { return put(p.folders.levels[row.level]); });
     if (!sp || !row.space) return Promise.reject(new Error('العنصر ده مربوط بفراغ لسه ملوش كود (' + (row.space || '؟') + '). كوّد الفراغ الأول.'));
     var ready = entry && entry.cats[row.kind] ? Promise.resolve(entry) : spaceFolders(p, sp);
-    return ready.then(function (entry) {
+    return ready.then(function (entry) { return put(entry.cats[row.kind] || entry.id); }); // السكاي لايت ملوش فولدر نوع: جوه فولدر الفراغ على طول
+    function put(parent) {
       var name = row.code || ('معلّق - ' + (row.label || row.id));
       var fid = p.folders.elements[row.id];
-      if (fid) return ensureName(p, fid, name);
-      return (have ? have(entry.cats[row.kind]) : Promise.resolve({})).then(function (m) {
+      return (fid ? ensureName(p, fid, name) : (have ? have(parent) : Promise.resolve({})).then(function (m) {
         if (!m[name]) return null;
         var f = m[name]; delete m[name];
         p.folders.names[f] = name; return (p.folders.elements[row.id] = f);
-      }).then(function (f) { return f || mkFolder(p, name, entry.cats[row.kind]).then(function (fid) { p.folders.elements[row.id] = fid; return fid; }); });
-    }).then(function (fid) { row.folderUrl = folderUrl(fid); return fid; });
+      }).then(function (f) { return f || mkFolder(p, name, parent).then(function (fid) { p.folders.elements[row.id] = fid; return fid; }); })).then(function (fid) { row.folderUrl = folderUrl(fid); return fid; });
+    }
   }
+  /** عنصر بكود على الدور كله من غير فراغ (أكواد البلان بس). */
+  function onLevel(p, row) { return !!(p.verbatim && row.code && !row.space && p.levels.some(function (l) { return l.code === row.level; })); }
 
   function movePhotos(p, row, fileIds) {
-    if (!row.space) return Promise.resolve();
+    if (!row.space && !onLevel(p, row)) return Promise.resolve();
     return elementFolder(p, row).then(function (folder) {
       row.photos = row.photos || [];
       fileIds.forEach(function (fid) { if (row.photos.indexOf(fid) < 0) row.photos.push(fid); });
@@ -593,19 +597,20 @@ var SERVER = (function () {
     ['folderUrl', 'فولدر الصور'], ['updated', 'آخر تحديث']
   ];
   function registerCsv(p) {
-    var order = { space: 0, zone: 1, WL: 2, D: 3, W: 4, FL: 5, CL: 6 };
+    var order = { space: 0, zone: 1, WL: 2, D: 3, W: 4, FL: 5, CL: 6, SKYLIGHT: 7 };
+    var cols = p.rows.some(isProposed_) ? SHEET_COLS.concat([['status', 'حالة الكود']]) : SHEET_COLS;
     var rows = p.rows.slice().sort(function (a, b) {
       var sa = (a.kind === 'space' ? a.code : a.space) || '', sb = (b.kind === 'space' ? b.code : b.space) || '';
       if (sa !== sb) return sa < sb ? -1 : 1;
       if (order[a.kind] !== order[b.kind]) return order[a.kind] - order[b.kind];
       return (a.code || '') < (b.code || '') ? -1 : 1;
     });
-    var out = [SHEET_COLS.map(function (c) { return c[1]; })];
+    var out = [cols.map(function (c) { return c[1]; })];
     rows.forEach(function (r) {
-      out.push(SHEET_COLS.map(function (c) {
+      out.push(cols.map(function (c) {
         if (c[0] === 'kind') return KIND_NAMES[r.kind] || r.kind;
         if (c[0] === 'photosCount') return (r.photos || []).length;
-        if (c[0] === 'level') return r.level || (r.space ? r.space.replace(/\d+$/, '') : '');
+        if (c[0] === 'level') return r.level || (p.verbatim && (findRowByCode_(p, r.space) || {}).level) || (r.space ? r.space.replace(/\d+$/, '') : '');
         var v = r[c[0]];
         return v === undefined || v === null ? '' : v;
       }));
@@ -733,7 +738,7 @@ var SERVER = (function () {
         var code = String(level.code || oldCode).toUpperCase().trim(), name = String(level.name || '').trim();
         if (!/^[A-Z0-9]+$/.test(code)) throw new Error('رمز الدور لازم حروف إنجليزي وأرقام بس');
         if (code !== oldCode) {
-          if (p.rows.some(function (r) { return r.kind === 'space' && r.level === oldCode; }))
+          if (p.rows.some(function (r) { return (r.kind === 'space' || p.verbatim) && r.level === oldCode; }))
             throw new Error('الدور ده فيه فراغات متكودة، فرمزه مش هينفع يتغير (كل الأكواد مبنية عليه). تقدر تغيّر الاسم بس.');
           if (p.levels.some(function (l) { return l.code === code; })) throw new Error('فيه دور تاني بالرمز ده');
         }
@@ -884,7 +889,10 @@ var SERVER = (function () {
         draft.sources = (draft.sources || []).concat(fileIds.map(function (f) { return 'photo:' + f; }));
         var isNewType = (draft.kind === 'W' || draft.kind === 'D') && draft.type &&
           !(p.types[draft.kind] || []).some(function (t) { return t.type === draft.type; });
-        if (!draft.id && (draft.kind === 'WL' || draft.kind === 'FL' || draft.kind === 'CL')) {
+        if (p.verbatim) {
+          var twin = !draft.id && !draft.code && !draft.pending && twinRow_(p, draft);
+          if (twin) { draft.id = twin.id; delete draft.sources; }
+        } else if (!draft.id && (draft.kind === 'WL' || draft.kind === 'FL' || draft.kind === 'CL')) {
           var loc = draft.space + (draft.zone || '');
           var probe = draft.kind === 'WL' ? 'WL' + pad_(draft.number, 2) + '-' + loc : (draft.kind === 'FL' && draft.number ? 'FL' + pad_(draft.number, 2) + '-' + loc : draft.kind + '-' + loc);
           var existing = findRowByCode_(p, probe);
@@ -957,7 +965,7 @@ var SERVER = (function () {
         return levelFolders(p)
           .then(function () { return pool(p.rows.filter(function (r) { return r.kind === 'space' && r.code; }), 3, function (r) { return soft(spaceFolders(p, r)); }); })
           .then(function () {
-            return pool(p.rows.filter(function (r) { return r.kind !== 'space' && r.kind !== 'zone' && findRowByCode_(p, r.space || '-'); }), 5, function (r) {
+            return pool(p.rows.filter(function (r) { return r.kind !== 'space' && r.kind !== 'zone' && (findRowByCode_(p, r.space || '-') || onLevel(p, r)); }), 5, function (r) {
               return soft(elementFolder(p, r, have).then(function () { return r.photos && r.photos.length ? movePhotos(p, r, []) : null; }));
             });
           })
@@ -1001,6 +1009,15 @@ var SERVER = (function () {
         if (p.during) info.during = true;
         if (p.onlyDuring) info.onlyDuring = true;
         return D.patch(p.id, { description: JSON.stringify(info) }).then(function () { return clientView(p); });
+      });
+    },
+
+    /** «أكواد البلان زي ما هي»: الكود بيتاخد بالنص من ملف التكويد من غير ترقيم. */
+    setVerbatim: function (id, val) {
+      return mutate(id, function (p) {
+        if (!val && p.verbatim && !canLeaveVerbatim_(p)) throw new Error('المشروع فيه أكواد متسجلة بنص البلان، فمش هينفع يرجع للترقيم التلقائي.');
+        if (val) p.verbatim = true; else delete p.verbatim;
+        return clientView(p);
       });
     },
 
@@ -1199,7 +1216,7 @@ var SERVER = (function () {
 
     exportRegisterJson: function (id) {
       return loadProject(id).then(function (e) {
-        return JSON.stringify({ building: e.p.building, rules: { count: 'building', zones: 'all', surface_number: false }, rows: e.p.rows }, null, 2);
+        return JSON.stringify({ building: e.p.building, codes: e.p.verbatim ? 'verbatim' : undefined, rules: { count: 'building', zones: 'all', surface_number: false }, rows: e.p.rows }, null, 2);
       });
     }
   };

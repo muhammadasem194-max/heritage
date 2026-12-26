@@ -113,6 +113,7 @@ function editWork(id) {
   var e = entryById(id); if (!e || !entryOpen(id)) return;
   if (W && !W.edit && (W.photos.length || W.note) && !confirm('فيه توثيق جديد لسه ما اتحفظش. تسيبه وتفتح التعديل؟')) return;
   var r = entryRows(S.project, e)[0], sp = r ? (r.kind === 'space' ? r.code : r.space) : null, row = sp && rowByCode(sp);
+  if (r && r.kind !== 'space' && levelEls(r.level).indexOf(r) >= 0) { sp = LEVEL_SP; row = r; } // عنصر على الدور من غير فراغ
   W = newWork();
   Object.assign(W, { edit: id, date: e.date, boq: e.boq, stage: e.stage, percent: e.percent == null ? '' : e.percent, note: e.note || '', level: e.level || row && row.level || W.level, space: e.place ? null : sp, free: !!e.place, place: e.place || '',
     codes: e.codes.filter(function (c) { var x = rowByCode(c); return x && x.kind !== 'space'; }), elem: e.elem || '', elemNote: e.elemNote || '' });

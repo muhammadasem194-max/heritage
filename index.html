@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
 <script>try { if (localStorage.getItem('hc_night')) document.documentElement.classList.add('night'); } catch (e) { }</script>
-<script src="i18n.js?v=39"></script>
-<script src="icons.js?v=39"></script>
+<script src="i18n.js?v=40"></script>
+<script src="icons.js?v=40"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -506,35 +506,35 @@ html.night{--side-bg:#261e19;--side-ink:#dccdbd;--side-on:#4a382d;--side-line:#4
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 
 <!-- ?v= لازم يتغيّر مع كل نسخة علشان المتصفح ما يحمّلش ملف قديم مع index جديد -->
-<script src="config.js?v=39"></script>
-<script src="coding.js?v=39"></script>
-<script src="drive.js?v=39"></script>
-<script src="attend-core.js?v=39"></script>
-<script src="attend.js?v=39"></script>
-<script src="sb.js?v=39"></script>
-<script src="accounts.js?v=39"></script>
-<script src="sector.js?v=39"></script>
-<script src="push.js?v=39"></script>
-<script src="chat.js?v=39"></script>
-<script src="refresh.js?v=39"></script>
-<script src="upload.js?v=39"></script>
-<script src="xlsx.js?v=39"></script>
-<script src="pdf.js?v=39"></script>
-<script src="plan.js?v=39"></script>
-<script src="boq.js?v=39"></script>
-<script src="photos.js?v=39"></script>
-<script src="labor.js?v=39"></script>
-<script src="safety.js?v=39"></script>
-<script src="posts.js?v=39"></script>
-<script src="sheets.js?v=39"></script>
-<script src="payroll.js?v=39"></script>
-<script src="projrep.js?v=39"></script>
-<script src="ui.js?v=39"></script>
+<script src="config.js?v=40"></script>
+<script src="coding.js?v=40"></script>
+<script src="drive.js?v=40"></script>
+<script src="attend-core.js?v=40"></script>
+<script src="attend.js?v=40"></script>
+<script src="sb.js?v=40"></script>
+<script src="accounts.js?v=40"></script>
+<script src="sector.js?v=40"></script>
+<script src="push.js?v=40"></script>
+<script src="chat.js?v=40"></script>
+<script src="refresh.js?v=40"></script>
+<script src="upload.js?v=40"></script>
+<script src="xlsx.js?v=40"></script>
+<script src="pdf.js?v=40"></script>
+<script src="plan.js?v=40"></script>
+<script src="boq.js?v=40"></script>
+<script src="photos.js?v=40"></script>
+<script src="labor.js?v=40"></script>
+<script src="safety.js?v=40"></script>
+<script src="posts.js?v=40"></script>
+<script src="sheets.js?v=40"></script>
+<script src="payroll.js?v=40"></script>
+<script src="projrep.js?v=40"></script>
+<script src="ui.js?v=40"></script>
 <script>
 // ================= الاتصال بالدرايف =================
 // تسجيل التوثيق قبل الأعمال: للي يقدر يسجّل فيه بس (canBefore).
 // التكويد والمساقط والأدوار: موظفين الإدارة الهندسية ومجلس الإدارة بس (canCode).
-var API_BEFORE = ['addPhotos', 'inboxFolder', 'replaceRowPhoto', 'saveElement', 'setLeaves', 'deletePhoto'], API_CODE = ['applySpaces', 'uploadPlan', 'deletePlan', 'importBatch', 'importFolders', 'addLevel', 'editLevel', 'deleteLevel', 'setOnlyDuring'];
+var API_BEFORE = ['addPhotos', 'inboxFolder', 'replaceRowPhoto', 'saveElement', 'setLeaves', 'deletePhoto'], API_CODE = ['applySpaces', 'uploadPlan', 'deletePlan', 'importBatch', 'importFolders', 'addLevel', 'editLevel', 'deleteLevel', 'setOnlyDuring', 'setVerbatim'];
 function api(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
   if (API_CODE.indexOf(fn) >= 0 && !canCode()) return Promise.reject(new Error('التكويد والمساقط لموظفين الإدارة الهندسية بس.'));
@@ -568,7 +568,9 @@ function fail(e) {
   alert('حصلت مشكلة:\n' + msg);
 }
 
-var KIND_AR = { space: 'فراغ', zone: 'زون', WL: 'وجه حائط', D: 'باب', W: 'شباك', FL: 'أرضية', CL: 'سقف' };
+var KIND_AR = { space: 'فراغ', zone: 'زون', WL: 'وجه حائط', D: 'باب', W: 'شباك', FL: 'أرضية', CL: 'سقف', SKYLIGHT: 'سكاي لايت' };
+/** علامة جنب الكود اللي لسه اقتراح. */
+function propBadge(r) { return isProposed_(r) ? ' <span class="chip warn">مقترح</span>' : ''; }
 
 // ================= التنقل =================
 // الشاشات: home (الشركة) ← docs ← list/new/project. att (الحضور) و leaves (الإجازات) لكل الموظفين، بره الإدارات
@@ -778,10 +780,11 @@ function renderProject() {
   p.rows.forEach(function (r) {
     if (r.kind === 'space') counts.spaces++; else if (r.kind !== 'zone') counts.elements++;
     if (r.pending) counts.pending++;
+    if (isProposed_(r)) counts.proposed = (counts.proposed || 0) + 1;
     counts.photos += (r.photos || []).length;
   });
   var h = '<div class="card"><div class="row"><div class="grow"><b>' + esc(p.name) + '</b> <span class="chip code">' + esc(p.building) + '</span>' +
-    '<div class="muted">' + counts.spaces + ' فراغ · ' + counts.elements + ' عنصر · ' + counts.photos + ' صورة' + (counts.pending ? ' · <span style="color:var(--warn)">' + counts.pending + ' معلّق</span>' : '') + '</div></div>' +
+    '<div class="muted">' + counts.spaces + ' فراغ · ' + counts.elements + ' عنصر · ' + counts.photos + ' صورة' + (counts.pending ? ' · <span style="color:var(--warn)">' + counts.pending + ' معلّق</span>' : '') + (counts.proposed ? ' · <span style="color:var(--warn)">' + counts.proposed + ' مقترح</span>' : '') + '</div></div>' +
     '<a class="btn secondary small" target="_blank" href="' + p.folderUrl + '">فولدر الدرايف</a>' +
     (p.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + p.sheetUrl + '">السجل</a>' : '') + '</div>' +
     '<div style="margin-top:10px">' + (p.during
@@ -806,10 +809,11 @@ function renderCoding(counts) {
   if (S.tab !== 'register') S.tab = 'plans';
   if (!S.level || !levelObj()) S.level = p.levels[0] && p.levels[0].code;
   var h = '<div class="card"><div class="row"><div class="grow"><b>📐 التكويد والمساقط</b> <span class="chip code">' + esc(p.building) + '</span>' +
-    '<div class="muted">' + p.levels.length + ' دور · ' + counts.spaces + ' فراغ · ' + counts.elements + ' عنصر' + (counts.pending ? ' · <span style="color:var(--warn)">' + counts.pending + ' معلّق</span>' : '') + '</div></div>' +
+    '<div class="muted">' + p.levels.length + ' دور · ' + counts.spaces + ' فراغ · ' + counts.elements + ' عنصر' + (counts.pending ? ' · <span style="color:var(--warn)">' + counts.pending + ' معلّق</span>' : '') + (counts.proposed ? ' · <span style="color:var(--warn)">' + counts.proposed + ' مقترح</span>' : '') + '</div></div>' +
     '<a class="btn secondary small" target="_blank" href="' + p.folderUrl + '">فولدر الدرايف</a></div>' +
     '<div class="muted" style="margin-top:6px">التكويد ده واحد للتوثيق قبل الأعمال وأثناء الأعمال: أي فراغ أو عنصر بيتكود هنا بيظهر في الاتنين وانت بتصوّر.</div>' +
-    '<label class="row" style="margin:8px 0 0;gap:8px;font-weight:normal"><input type="checkbox" style="width:auto"' + (p.onlyDuring ? ' checked' : '') + ' onchange="setOnlyDuring(this.checked)"> المشروع ده «أثناء الأعمال» بس — ما يظهرش في قائمة «قبل الأعمال»</label></div>';
+    '<label class="row" style="margin:8px 0 0;gap:8px;font-weight:normal"><input type="checkbox" style="width:auto"' + (p.onlyDuring ? ' checked' : '') + ' onchange="setOnlyDuring(this.checked)"> المشروع ده «أثناء الأعمال» بس — ما يظهرش في قائمة «قبل الأعمال»</label>' +
+    '<label class="row" style="margin:8px 0 0;gap:8px;font-weight:normal"><input type="checkbox" id="verbatimBox" style="width:auto"' + (p.verbatim ? ' checked' : '') + ' onchange="setVerbatim(this.checked)"> أكواد البلان زي ما هي — الآب ياخد الكود المكتوب في الملف بالنص من غير إعادة ترقيم</label></div>';
   h += '<div class="tabs">' + [['plans', 'المساقط والتكويد'], ['register', 'سجل العناصر']].map(function (t) {
     return '<button class="' + (S.tab === t[0] ? 'on' : '') + '" onclick="goTab(\'' + t[0] + '\')">' + t[1] + '</button>';
   }).join('') + '</div><div id="tab"></div>';
@@ -899,7 +903,21 @@ function addLevelPrompt() {
   api('addLevel', S.project.id, { code: code, name: name }).then(function (p) { S.project = p; S.level = code.toUpperCase(); done(); render(); }).catch(fail);
 }
 function levelObj() { return S.project.levels.filter(function (l) { return l.code === S.level; })[0]; }
-function spacesOf(level) { return S.project.rows.filter(function (r) { return r.kind === 'space' && r.code && r.level === level; }).sort(function (a, b) { return a.number - b.number; }); }
+function spacesOf(level) { return S.project.rows.filter(function (r) { return r.kind === 'space' && r.code && r.level === level; }).sort(function (a, b) { return S.project.verbatim ? a.code.localeCompare(b.code, 'en', { numeric: true }) : a.number - b.number; }); }
+/** عناصر على الدور كله من غير فراغ (سكاي لايت السطح مثلًا)، في مشروع بأكواد البلان. LEVEL_SP مكان كود الفراغ في الاختيار. */
+var LEVEL_SP = '*';
+function levelEls(level) {
+  var p = S.project; if (!p.verbatim) return [];
+  return p.rows.filter(function (r) {
+    if (!r.code || r.kind === 'space' || r.kind === 'zone' || r.level !== level) return false;
+    var s = r.space && rowByCode(r.space);
+    return !s || s.level !== level;
+  });
+}
+function levelSpBtn(level, on, fn) {
+  var n = levelEls(level).length;
+  return n ? '<button class="space-btn' + (on ? ' on' : '') + '" onclick="' + fn + '(LEVEL_SP)"><span>عناصر الدور</span><small>' + n + '</small></button>' : '';
+}
 
 // ================= تبويب المساقط =================
 var editSpaces = null; // نسخة قابلة للتعديل من اقتراح التحليل
@@ -927,8 +945,10 @@ function renderPlans() {
   if (!sp.length) h += '<div class="muted">لسه مفيش فراغات معتمدة في الدور ده.</div>';
   sp.forEach(function (s) {
     var n = S.project.rows.filter(function (r) { return r.space === s.code && r.kind !== 'zone'; }).length;
-    h += '<span class="chip"><span class="code">' + s.code + '</span> ' + esc(s.usage || '') + ' · ' + n + '</span>';
+    h += '<span class="chip"><span class="code">' + s.code + '</span>' + propBadge(s) + ' ' + esc(s.usage || '') + ' · ' + n + '</span>';
   });
+  var lvEls = levelEls(lv.code);
+  if (lvEls.length) h += '<h3 style="margin:10px 0 4px">عناصر على الدور من غير فراغ</h3>' + lvEls.map(function (r) { return '<span class="chip"><span class="code">' + r.code + '</span>' + propBadge(r) + ' <span>' + KIND_AR[r.kind] + '</span></span>'; }).join('');
   if (sp.length) {
     var pl = planSvg(lv.code, null, 'Boolean');
     var miss = sp.filter(function (s) { return !validPoly(s.poly); }).length;
@@ -971,16 +991,19 @@ function renderImportCard() {
   var pv = IMP.preview;
   if (pv) {
     pv.errors.forEach(function (e) { h += '<div class="alert err">✕ ' + esc(e) + '</div>'; });
+    if (pv.dups && !S.project.verbatim) h += '<div class="alert warn">⚠ <span>أكواد اتكررت في الملف، والصفوف اللي بنفس الكود هتتدمج في عنصر واحد:</span> ' + pv.dups.map(function (d) { return '<span class="code">' + esc(d.code) + '</span> × ' + d.n; }).join(' · ') + '</div>';
     if (pv.levels && pv.levels.length) h += '<h3 style="margin:10px 0 4px">الأدوار</h3><div class="table-wrap"><table><tr><th>الدور</th><th>الحالة</th><th>فراغات جديدة</th><th>فراغات هتتحدث</th><th>عناصر تانية</th><th>المسقط</th></tr>' + pv.levels.map(function (l) {
       var img = impPlanFor(l.code);
       return '<tr><td><b class="code">' + esc(l.code) + '</b>' + (l.name ? ' — ' + esc(l.name) : ' <small class="muted">(من غير اسم)</small>') + '</td><td>' + (l.isNew ? '<span class="chip sel">دور جديد</span>' : 'موجود') + '</td><td>' + l.spNew + '</td><td>' + l.spUpd + '</td><td>' + l.other + '</td><td>' +
         (img ? '<span class="chip stage-after">هيترفع: <span dir="ltr">' + esc(img.name) + '</span></span>' : l.hasPlan ? 'مرفوع' : '<span class="chip warn">مفيش مسقط</span>') + '</td></tr>';
     }).join('') + '</table></div>';
-    var cnt = { جديد: 0, تحديث: 0, pending: 0 };
-    pv.results.forEach(function (r) { cnt[r.status]++; if (r.pending) cnt.pending++; });
+    var cnt = { جديد: 0, تحديث: 0, pending: 0, proposed: 0 };
+    pv.results.forEach(function (r) { cnt[r.status]++; if (r.pending) cnt.pending++; if (r.proposed) cnt.proposed++; });
+    var kinds = {}; pv.results.forEach(function (r) { kinds[r.kind] = (kinds[r.kind] || 0) + 1; });
+    h += '<div id="impKinds" style="margin-top:8px">' + Object.keys(KIND_AR).filter(function (k) { return kinds[k]; }).map(function (k) { return '<span class="chip"><span>' + KIND_AR[k] + '</span>: ' + kinds[k] + '</span>'; }).join('') + (cnt.proposed ? '<span class="chip warn"><span>مقترح</span>: ' + cnt.proposed + '</span>' : '') + '</div>';
     h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '">' + cnt['جديد'] + ' جديد · ' + cnt['تحديث'] + ' تحديث · ' + cnt.pending + ' معلّق' + (pv.errors.length ? ' · ' + pv.errors.length + ' خطأ — صححهم في Claude والصق تاني' : '') + '</div>';
     h += '<div class="table-wrap" style="max-height:40vh"><table><tr><th>الكود</th><th>المرجع</th><th>الفئة</th><th>الحالة</th></tr>' + pv.results.map(function (r) {
-      return '<tr><td class="code">' + esc(r.code || '—') + '</td><td>' + esc(r.label) + (r.pending ? ' <span class="chip warn">⚠ ' + esc(r.pending) + '</span>' : '') + '</td><td>' + KIND_AR[r.kind] + '</td><td>' + r.status + '</td></tr>';
+      return '<tr><td class="code">' + esc(r.code || '—') + (r.proposed ? ' <span class="chip warn">مقترح</span>' : '') + '</td><td>' + esc(r.label) + (r.pending ? ' <span class="chip warn">⚠ ' + esc(r.pending) + '</span>' : '') + '</td><td>' + KIND_AR[r.kind] + '</td><td>' + r.status + '</td></tr>';
     }).join('') + '</table></div>';
     if (!pv.errors.length) h += '<button class="btn block" style="margin-top:10px" onclick="applyImport()">✔ اعتماد وإنشاء الفولدرات على الدرايف</button>';
   }
@@ -1022,7 +1045,7 @@ function applyImport() {
   }).catch(fail);
 }
 function copyRegisterForClaude() {
-  var text = JSON.stringify({ building: S.project.building, rules: { count: 'building', zones: 'all', surface_number: false },
+  var text = JSON.stringify({ building: S.project.building, codes: S.project.verbatim ? 'verbatim' : undefined, rules: { count: 'building', zones: 'all', surface_number: false },
     rows: S.project.rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { if (['photos', 'folderUrl', 'planOpenings'].indexOf(k) < 0) o[k] = r[k]; }); o.photos_count = (r.photos || []).length; return o; }) });
   var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
   var ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
@@ -1128,11 +1151,11 @@ function renderSite() {
   var h = levelSelect('S.space=null;S.zone=\'\';S.capture=null;render()');
   var sp = spacesOf(S.level);
   h += planBtn();
-  if (!sp.length) { $('tab').innerHTML = h + '<div class="empty">مفيش فراغات معتمدة في الدور ده. الإدارة الهندسية بتضيفها من خانة «التكويد والمساقط».</div>'; return; }
+  if (!sp.length && !levelEls(S.level).length) { $('tab').innerHTML = h + '<div class="empty">مفيش فراغات معتمدة في الدور ده. الإدارة الهندسية بتضيفها من خانة «التكويد والمساقط».</div>'; return; }
   var plan = planSvg(S.level, S.space, 'pickSpace');
   h += '<div class="card"><h2>اختار الفراغ</h2>' + (plan ? '<div class="muted">دوس على الفراغ اللي إنت فيه في المسقط، أو اختاره من تحت:</div>' + plan : '') + '<div class="grid"' + (plan ? ' style="margin-top:8px"' : '') + '>' + sp.map(function (s) {
-    return '<button class="space-btn' + (S.space === s.code ? ' on' : '') + '" onclick="pickSpace(\'' + s.code + '\')"><span class="code">' + s.code + '</span><small>' + esc(s.usage || '—') + '</small></button>';
-  }).join('') + '</div></div>';
+    return '<button class="space-btn' + (S.space === s.code ? ' on' : '') + '" onclick="pickSpace(\'' + s.code + '\')"><span class="code">' + s.code + '</span>' + propBadge(s) + '<small>' + esc(s.usage || '—') + '</small></button>';
+  }).join('') + levelSpBtn(S.level, S.space === LEVEL_SP, 'pickSpace') + '</div></div>';
   if (S.space) h += renderSpacePanel();
   $('tab').innerHTML = h;
   if (S.showPhotos) setTimeout(loadImages, 0);
@@ -1141,12 +1164,12 @@ function pickSpace(code) { S.space = code; S.zone = ''; S.capture = null; render
 function zonesOf(space) { return S.project.rows.filter(function (r) { return r.kind === 'zone' && r.space === space; }).map(function (r) { return r.zone; }); }
 
 function renderSpacePanel() {
-  var s = S.project.rows.filter(function (r) { return r.code === S.space; })[0];
+  var onLv = S.space === LEVEL_SP, s = onLv ? {} : S.project.rows.filter(function (r) { return r.code === S.space; })[0];
   var zones = zonesOf(S.space);
-  var h = '<div class="card" id="spacePanel"><h2><span class="code">' + S.space + '</span> ' + esc(s.usage || '') + '</h2>';
+  var h = '<div class="card" id="spacePanel"><h2>' + (onLv ? '<span>عناصر الدور</span> ' : '') + '<span class="code">' + (onLv ? S.level : S.space) + '</span>' + propBadge(s) + ' ' + esc(s.usage || '') + '</h2>';
   if (zones.length) {
     h += '<label>الزون</label><div class="row">' + zones.map(function (z) {
-      return '<button class="btn small ' + (S.zone === z ? '' : 'ghost') + '" onclick="S.zone=\'' + z + '\';S.capture=null;render()">' + S.space + z + '</button>';
+      return '<button class="btn small ' + (S.zone === z ? '' : 'ghost') + '" onclick="S.zone=\'' + z + '\';S.capture=null;render()">' + locCode_(S.project, S.space, z) + '</button>';
     }).join('') + '</div>';
     if (!S.zone) return h + '<div class="alert warn">الفراغ ده متقسم لزونات — اختار الزون الأول.</div></div>';
   }
@@ -1157,12 +1180,12 @@ function renderSpacePanel() {
   }
   h += '</div>';
 
-  var order = { WL: 0, D: 1, W: 2, FL: 3, CL: 4 };
+  var order = { WL: 0, D: 1, W: 2, FL: 3, CL: 4, SKYLIGHT: 5 };
   var els = spaceEls();
   h += '<div class="card"><h2 id="shotCount">' + shotText() + '</h2>';
   if (!els.length) h += '<div class="muted">مفيش عناصر متكودة في الفراغ ده. الإدارة الهندسية بتستورد التكويد من خانة «التكويد والمساقط».</div>';
   els.sort(function (a, b) { return (order[a.kind] - order[b.kind]) || ((a.code || a.label || 'z') < (b.code || b.label || 'z') ? -1 : 1); }).forEach(function (r) {
-    h += '<div class="list-item" style="cursor:default' + (rowShot(r) ? ';background:var(--shot)' : '') + '"><div class="grow"><span class="code">' + esc(r.code || 'معلّق') + '</span>' +
+    h += '<div class="list-item" style="cursor:default' + (rowShot(r) ? ';background:var(--shot)' : '') + '"><div class="grow"><span class="code">' + esc(r.code || 'معلّق') + '</span>' + propBadge(r) +
       (r.label ? ' <b>' + esc(r.label) + '</b>' : '') +
       ' <span class="muted">' + KIND_AR[r.kind] + (r.orientation ? ' — ' + esc(r.orientation) : '') + (r.description ? ' — ' + esc(r.description) : '') + '</span>' +
       (r.pending ? '<div><span class="chip warn">⚠ ' + esc(r.pending) + '</span></div>' : '') +
@@ -1177,7 +1200,7 @@ function renderSpacePanel() {
   return h;
 }
 
-function spaceEls() { return S.project.rows.filter(function (r) { return r.space === S.space && r.kind !== 'zone' && (!S.zone || r.zone === S.zone); }); }
+function spaceEls() { if (S.space === LEVEL_SP) return levelEls(S.level); return S.project.rows.filter(function (r) { return r.space === S.space && r.kind !== 'zone' && (!S.zone || r.zone === S.zone); }); }
 /** صور العنصر اللي لسه بتترفع في الخلفية. */
 function rowQueued(r) { return upFor(S.project.id, r.id).reduce(function (n, j) { return n + j.n; }, 0); }
 function rowShot(r) { return (r.photos || []).length > 0 || rowQueued(r) > 0; }
@@ -1257,6 +1280,7 @@ function pickPhotos(input) {
 
 function hintsLocal() {
   var p = S.project, loc = S.space + (S.zone || '');
+  if (p.verbatim) return { nextWall: nextWallNumber_(p, S.space, S.zone), nextTypeW: nextTypeNumber_(p, 'W'), nextTypeD: nextTypeNumber_(p, 'D') };
   var maxW = 0; p.rows.forEach(function (r) { if (r.kind === 'WL' && r.code && r.code.split('-')[1] === loc) maxW = Math.max(maxW, r.number || 0); });
   function nextType(k) { var m = 0; (p.types[k] || []).forEach(function (t) { m = Math.max(m, t.type); }); p.rows.forEach(function (r) { if (r.kind === k && r.type) m = Math.max(m, r.type); }); return m + 1; }
   return { nextWall: maxW + 1, nextTypeW: nextType('W'), nextTypeD: nextType('D') };
@@ -1266,8 +1290,11 @@ function draftFromSuggestion(sug) {
   var hints = sug.hints || hintsLocal();
   var kind = sug.kind === 'UNKNOWN' ? 'WL' : sug.kind;
   var d = { kind: kind, space: S.space, zone: S.zone, description: sug.description || '', material: sug.material || '', condition: sug.condition || '', pending: sug.pending || '', new_type_description: sug.new_type_description || '' };
-  if (kind === 'W' || kind === 'D') d.type = sug.type_match > 0 ? sug.type_match : (kind === 'W' ? hints.nextTypeW : hints.nextTypeD);
-  if (kind === 'D') { d.opens_into = S.space + (S.zone || ''); d.adjacent = ''; }
+  if (S.project.verbatim) {
+    if (S.space === LEVEL_SP) { d.kind = kind = 'SKYLIGHT'; d.space = ''; }
+    if (kind === 'SKYLIGHT' || !d.space) d.level = S.level;
+  } else if (kind === 'W' || kind === 'D') d.type = sug.type_match > 0 ? sug.type_match : (kind === 'W' ? hints.nextTypeW : hints.nextTypeD);
+  if (kind === 'D') { d.opens_into = locCode_(S.project, S.space, S.zone); d.adjacent = ''; }
   if (kind === 'WL') {
     var walls = wallsHere();
     var guess = sug.wall_orientation_guess && walls.filter(function (w) { return w.orientation && sug.wall_orientation_guess.indexOf(w.orientation) >= 0; })[0];
@@ -1281,6 +1308,7 @@ function manualCapture() {
   render(); updatePreview();
 }
 function wallsHere() { return S.project.rows.filter(function (r) { return r.kind === 'WL' && r.space === S.space && (r.zone || '') === (S.zone || ''); }).sort(function (a, b) { return a.number - b.number; }); }
+function propText(code) { return isProposed_(rowByCode(code)) ? ' (مقترح)' : ''; }
 function allLocations() {
   return S.project.rows.filter(function (r) { return (r.kind === 'space' && !zonesOf(r.code).length) || r.kind === 'zone'; })
     .map(function (r) { return r.code; }).sort();
@@ -1293,35 +1321,38 @@ function renderDraftForm() {
     h += '<div class="alert ' + (ai.confidence === 'low' ? 'warn' : 'ok') + '">اقتراح الذكاء الاصطناعي: <b>' + (KIND_AR[ai.kind] || 'غير واضح') + '</b> · الثقة: ' + ({ high: 'عالية', medium: 'متوسطة', low: 'ضعيفة' }[ai.confidence] || '') +
       (ai.notes ? '<div class="muted">' + esc(ai.notes) + '</div>' : '') + (ai.door_swing_hint ? '<div class="muted">اتجاه الفتح: ' + esc(ai.door_swing_hint) + '</div>' : '') + '</div>';
   }
-  h += '<label>نوع العنصر</label><select onchange="setKind(this.value)">' + ['WL', 'D', 'W', 'FL', 'CL'].map(function (k) {
+  var vb = !!S.project.verbatim;
+  h += '<label>نوع العنصر</label><select onchange="setKind(this.value)">' + (!vb ? ['WL', 'D', 'W', 'FL', 'CL'] : S.space === LEVEL_SP ? ['SKYLIGHT', 'D', 'W'] : ['WL', 'D', 'W', 'FL', 'CL', 'SKYLIGHT']).map(function (k) {
     return '<option value="' + k + '"' + (d.kind === k ? ' selected' : '') + '>' + k + ' — ' + KIND_AR[k] + '</option>';
   }).join('') + '</select>';
 
   if (d.kind === 'WL') {
     var walls = wallsHere();
     h += '<label>وجه الحائط</label><select onchange="S.capture.draft.number=+this.value;updatePreview()">' + walls.map(function (w) {
-      return '<option value="' + w.number + '"' + (d.number === w.number ? ' selected' : '') + '>' + w.code + ' — ' + esc(w.orientation || '') + '</option>';
+      return '<option value="' + w.number + '"' + (d.number === w.number ? ' selected' : '') + '>' + w.code + propText(w.code) + ' — ' + esc(w.orientation || '') + '</option>';
     }).join('') + '<option value="' + hints.nextWall + '"' + (d.number === hints.nextWall ? ' selected' : '') + '>وجه جديد WL' + pad(hints.nextWall, 2) + '</option></select>';
   }
   if (d.kind === 'W' || d.kind === 'D') {
     var types = S.project.types[d.kind] || [], next = d.kind === 'W' ? hints.nextTypeW : hints.nextTypeD;
-    h += '<label>النوع (دليل الأنواع)</label><select onchange="S.capture.draft.type=+this.value;render();updatePreview()">' + types.map(function (t) {
+    h += '<label>النوع (دليل الأنواع)</label><select onchange="S.capture.draft.type=+this.value||undefined;render();updatePreview()">' + (vb ? '<option value="0">— من غير نوع —</option>' : '') + types.map(function (t) {
       return '<option value="' + t.type + '"' + (d.type === t.type ? ' selected' : '') + '>' + d.kind + pad(t.type, 2) + ' — ' + esc((t.description || '').slice(0, 60)) + '</option>';
     }).join('') + '<option value="' + next + '"' + (d.type === next ? ' selected' : '') + '>نوع جديد ' + d.kind + pad(next, 2) + '</option></select>';
     if (d.type === next) h += '<label>خصائص تمييز النوع الجديد</label><textarea oninput="S.capture.draft.new_type_description=this.value">' + esc(d.new_type_description) + '</textarea>';
   }
   if (d.kind === 'D') {
     var locs = allLocations();
-    h += '<label>الباب بيفتح لجوه أنهي فراغ؟ (الباب بيتنسب له)</label><select onchange="S.capture.draft.opens_into=this.value;updatePreview()">' + locs.map(function (l) {
-      return '<option' + (d.opens_into === l ? ' selected' : '') + '>' + l + '</option>';
+    h += '<label>الباب بيفتح لجوه أنهي فراغ؟ (الباب بيتنسب له)</label><select onchange="S.capture.draft.opens_into=this.value;updatePreview()">' + (vb ? '<option value="">— غير محدد —</option>' : '') + locs.map(function (l) {
+      return '<option value="' + l + '"' + (d.opens_into === l ? ' selected' : '') + '>' + l + propText(l) + '</option>';
     }).join('') + '</select>' +
       '<label>الفراغ المجاور (الناحية التانية)</label><select onchange="S.capture.draft.adjacent=this.value;updatePreview()"><option value="">— خارج المبنى / غير معروف —</option>' + locs.map(function (l) {
-        return '<option' + (d.adjacent === l ? ' selected' : '') + '>' + l + '</option>';
+        return '<option value="' + l + '"' + (d.adjacent === l ? ' selected' : '') + '>' + l + propText(l) + '</option>';
       }).join('') + '</select>';
   }
   if (d.kind === 'FL') {
     h += '<label>رقم تكوين الأرضية (سيبه فاضي لو تكوين واحد بس)</label><input type="number" min="1" value="' + (d.number || '') + '" oninput="S.capture.draft.number=this.value?+this.value:undefined;updatePreview()">';
   }
+  if (vb) h += '<label>الكود زي ما هو على البلان (سيبه فاضي والآب يقترح كود)</label><input id="draftCode" dir="ltr" maxlength="60" value="' + esc(d.code || '') + '" oninput="S.capture.draft.code=this.value.trim();updatePreview()">' +
+    '<label class="row" style="gap:8px;font-weight:normal"><input type="checkbox" style="width:auto"' + (isProposed_(d) ? ' checked' : '') + ' onchange="S.capture.draft.status=this.checked?\'مقترح\':\'\'"> الكود ده مقترح ولسه محتاج اعتماد</label>';
   h += '<label>الوصف</label><textarea oninput="S.capture.draft.description=this.value">' + esc(d.description) + '</textarea>' +
     '<div class="row"><div class="grow"><label>الخامة</label><input value="' + esc(d.material) + '" oninput="S.capture.draft.material=this.value"></div>' +
     '<div class="grow"><label>الحالة</label><input value="' + esc(d.condition) + '" oninput="S.capture.draft.condition=this.value"></div></div>' +
@@ -1333,8 +1364,12 @@ function renderDraftForm() {
 function setKind(k) {
   var d = S.capture.draft, hints = hintsLocal();
   d.kind = k; delete d.type; delete d.number; delete d.opens_into; delete d.adjacent;
-  if (k === 'W') d.type = (S.project.types.W[0] || {}).type || hints.nextTypeW;
-  if (k === 'D') { d.type = (S.project.types.D[0] || {}).type || hints.nextTypeD; d.opens_into = S.space + (S.zone || ''); d.adjacent = ''; }
+  if (S.project.verbatim) {
+    delete d.code; delete d.level;
+    if (k === 'SKYLIGHT' || !d.space) d.level = S.level;
+    if (k === 'D') { d.opens_into = d.space ? locCode_(S.project, S.space, S.zone) : ''; d.adjacent = ''; }
+  } else if (k === 'W') d.type = (S.project.types.W[0] || {}).type || hints.nextTypeW;
+  if (k === 'D' && !S.project.verbatim) { d.type = (S.project.types.D[0] || {}).type || hints.nextTypeD; d.opens_into = S.space + (S.zone || ''); d.adjacent = ''; }
   if (k === 'WL') { var w = wallsHere(); d.number = w[0] ? w[0].number : 1; }
   render(); updatePreview();
 }
@@ -1353,7 +1388,7 @@ function updatePreview() {
     }).catch(function (e) {
       // الحوائط والأسقف والأرضيات الموجودة من المسقط: الصور بتتضاف عليها
       var m = /مستخدم قبل كده: (\S+)/.exec(e.message);
-      if (m && ['WL', 'FL', 'CL'].indexOf(d.kind) >= 0) { el.textContent = m[1]; el.title = 'العنصر موجود — الصور هتتضاف عليه'; return; }
+      if (m && !d.code && ['WL', 'FL', 'CL'].indexOf(d.kind) >= 0) { el.textContent = m[1]; el.title = 'العنصر موجود — الصور هتتضاف عليه'; return; }
       el.textContent = '⚠ ' + e.message; el.style.color = '#f3b39f';
     });
   }, 250);
@@ -1383,6 +1418,7 @@ function addPhotosTo(rowId, input) {
 function resolvePending(rowId) {
   var r = S.project.rows.filter(function (x) { return x.id === rowId; })[0];
   S.capture = { photos: [], ai: null, draft: { id: r.id, kind: r.kind, space: r.space, zone: r.zone || '', type: r.type || hintsLocal().nextTypeD, opens_into: r.space + (r.zone || ''), adjacent: r.adjacent || '', description: r.description || '', material: r.material || '', condition: r.condition || '', pending: '' } };
+  if (S.project.verbatim) Object.assign(S.capture.draft, { type: r.type, opens_into: r.opens_into || locCode_(S.project, r.space || '', r.zone) });
   render(); updatePreview();
 }
 
@@ -1396,7 +1432,7 @@ function renderRegister() {
   var h = '<div class="card"><div class="row"><input class="grow" placeholder="بحث بالكود أو الوصف…" value="' + esc(regFilter) + '" oninput="regFilter=this.value;clearTimeout(window._rf);window._rf=setTimeout(renderRegister,300)">' +
     '<button class="btn secondary small" onclick="downloadCsv()">CSV ⬇</button><button class="btn secondary small" onclick="downloadJson()">JSON ⬇</button></div></div>';
   h += '<div class="table-wrap"><table><tr><th>الكود</th><th>الفئة</th><th>الفراغ</th><th>الوصف</th><th>📷</th></tr>' + rows.map(function (r) {
-    return '<tr' + (r.kind === 'space' ? ' style="background:var(--soft)"' : '') + '><td class="code">' + esc(r.code || '—') + '</td><td>' + KIND_AR[r.kind] + '</td><td class="code">' + esc(r.space || '') + '</td><td>' +
+    return '<tr' + (r.kind === 'space' ? ' style="background:var(--soft)"' : '') + '><td class="code">' + esc(r.code || '—') + propBadge(r) + '</td><td>' + KIND_AR[r.kind] + '</td><td class="code">' + esc(r.space || (S.project.verbatim && r.kind !== 'space' && r.level) || '') + '</td><td>' +
       esc(r.kind === 'space' ? r.usage : [r.orientation, r.description, leavesText(r)].filter(Boolean).join(' — ')) + (r.pending ? ' <span class="chip warn">⚠ ' + esc(r.pending) + '</span>' : '') + '</td><td>' +
       (r.folderUrl ? '<a target="_blank" href="' + r.folderUrl + '">' + (r.photos || []).length + '</a>' : ((r.photos || []).length || '')) + '</td></tr>';
   }).join('') + '</table></div>';
@@ -1409,14 +1445,14 @@ function download(name, text, type) {
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }
 function downloadCsv() {
-  var cols = ['code', 'kind', 'space', 'zone', 'type', 'serial', 'number', 'orientation', 'usage', 'description', 'material', 'condition', 'opens_into', 'adjacent', 'leaves', 'leaves_moving', 'leaves_fixed', 'pending', 'id'];
+  var cols = ['code', 'kind', 'space', 'zone', 'type', 'serial', 'number', 'orientation', 'usage', 'description', 'material', 'condition', 'opens_into', 'adjacent', 'leaves', 'leaves_moving', 'leaves_fixed', 'pending', 'id'].concat(S.project.verbatim || S.project.rows.some(isProposed_) ? ['level', 'status'] : []);
   var lines = [cols.join(',')].concat(S.project.rows.map(function (r) {
     return cols.map(function (c) { var v = r[c] == null ? '' : String(r[c]); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',');
   }));
   download('schedule_' + S.project.building + '.csv', '﻿' + lines.join('\n'), 'text/csv');
 }
 function downloadJson() {
-  download('register_' + S.project.building + '.json', JSON.stringify({ building: S.project.building, rules: { count: 'building', zones: 'all', surface_number: false }, rows: S.project.rows }, null, 2), 'application/json');
+  download('register_' + S.project.building + '.json', JSON.stringify({ building: S.project.building, codes: S.project.verbatim ? 'verbatim' : undefined, rules: { count: 'building', zones: 'all', surface_number: false }, rows: S.project.rows }, null, 2), 'application/json');
 }
 
 // ================= توثيق أثناء الأعمال =================
@@ -1474,6 +1510,12 @@ function renderDuring() {
 function goDTab(t) {
   if (t === 'boq' ? !vBoqEd(S.project.id) : t === 'coding') return;
   S.dtab = t; render();
+}
+function setVerbatim(v) {
+  var had = S.project.rows.some(function (r) { return r.code; });
+  if (v && !confirm('تشغيل «أكواد البلان زي ما هي»؟\nالآب هياخد الكود من الملف بالنص، ومش هيرقّم بطريقته.' + (had ? '\nالمشروع ده فيه أكواد متسجلة: هتفضل زي ما هي، والجديد بس هيدخل بنص البلان.' : ''))) return render();
+  busy();
+  api('setVerbatim', S.project.id, v).then(function (p) { S.project = p; IMP.preview = null; done(); toast(v ? '✔ المشروع بقى بأكواد البلان زي ما هي' : '✔ المشروع رجع للترقيم التلقائي', 3500); render(); }).catch(function (e) { fail(e); render(); });
 }
 function setOnlyDuring(v) {
   busy();
@@ -1534,18 +1576,19 @@ function renderWorkForm() {
     return '<option value="' + l.code + '"' + (l.code === W.level ? ' selected' : '') + '>' + l.code + (l.name ? ' — ' + esc(l.name) : '') + '</option>';
   }).join('') + '</select>';
   h += planBtn();
-  var coded = spacesOf(W.level), els = [];
-  if (coded.length) {
+  var coded = spacesOf(W.level), els = [], onLv = levelEls(W.level);
+  if (coded.length || onLv.length) {
     var plan = W.free ? '' : planSvg(W.level, W.space, 'pickWorkSpace');
     if (plan) h += '<div class="muted" style="margin-top:6px">دوس على الفراغ اللي إنت فيه في المسقط:</div>' + plan;
     h += '<div class="grid" style="margin-top:8px">' + coded.map(function (s) {
-      return '<button class="space-btn' + (!W.free && W.space === s.code ? ' on' : '') + '" onclick="pickWorkSpace(\'' + s.code + '\')"><span class="code">' + s.code + '</span><small>' + esc(s.usage || '—') + '</small></button>';
-    }).join('') + '<button class="space-btn' + (W.free ? ' on' : '') + '" onclick="W.free=true;W.space=null;W.codes=[];rr();$(\'workPlace\').focus()">✎<small>فراغ تاني</small></button></div>';
+      return '<button class="space-btn' + (!W.free && W.space === s.code ? ' on' : '') + '" onclick="pickWorkSpace(\'' + s.code + '\')"><span class="code">' + s.code + '</span>' + propBadge(s) + '<small>' + esc(s.usage || '—') + '</small></button>';
+    }).join('') + levelSpBtn(W.level, !W.free && W.space === LEVEL_SP, 'pickWorkSpace') + '<button class="space-btn' + (W.free ? ' on' : '') + '" onclick="W.free=true;W.space=null;W.codes=[];rr();$(\'workPlace\').focus()">✎<small>فراغ تاني</small></button></div>';
     if (W.space) {
-      var order = { zone: 1, WL: 2, D: 3, W: 4, FL: 5, CL: 6 }, sp = rowByCode(W.space) || {};
-      els = S.project.rows.filter(function (r) { return r.code && r.kind !== 'space' && r.space === W.space; })
+      var order = { zone: 1, WL: 2, D: 3, W: 4, FL: 5, CL: 6, SKYLIGHT: 7 }, sp = rowByCode(W.space) || {}, allLv = W.space === LEVEL_SP;
+      els = (allLv ? onLv : S.project.rows.filter(function (r) { return r.code && r.kind !== 'space' && r.space === W.space; }))
         .sort(function (a, b) { return (order[a.kind] - order[b.kind]) || (a.code < b.code ? -1 : 1); });
-      h += '<div class="alert ok" style="margin-top:8px">الفراغ: <b class="code">' + esc(W.space) + '</b> ' + esc(sp.usage || '') + '</div>';
+      if (allLv) h += '<div class="alert ok" style="margin-top:8px">اختار العنصر من تحت: العناصر دي على الدور كله من غير فراغ.</div>';
+      else h += '<div class="alert ok" style="margin-top:8px">الفراغ: <b class="code">' + esc(W.space) + '</b>' + propBadge(sp) + ' ' + esc(sp.usage || '') + '</div>';
     }
   }
   if (workFree()) {
@@ -1556,7 +1599,7 @@ function renderWorkForm() {
   h += '<label>3) العنصر المعماري (اختياري — لو مختارتش هيتسجل على الفراغ كله)</label>';
   if (els.length) h += '<div>' + els.map(function (r) {
     var tip = KIND_AR[r.kind] + (r.orientation ? ' — ' + r.orientation : '') + (r.label ? ' — ' + r.label : '');
-    return '<span class="chip tog' + (W.codes.indexOf(r.code) >= 0 ? ' on' : '') + '" title="' + esc(tip) + '" onclick="toggleCode(\'' + r.code + '\')"><span class="code">' + esc(r.code) + '</span> <small>' + esc(KIND_AR[r.kind] || '') + '</small></span>';
+    return '<span class="chip tog' + (W.codes.indexOf(r.code) >= 0 ? ' on' : '') + '" title="' + esc(tip) + '" onclick="toggleCode(\'' + r.code + '\')"><span class="code">' + esc(r.code) + '</span>' + propBadge(r) + ' <small>' + esc(KIND_AR[r.kind] || '') + '</small></span>';
   }).join('') + '</div><div class="muted" style="margin-top:4px">أو نوع العنصر، لو مش متكوّد:</div>';
   h += '<div>' + ELEMS.map(function (x) { return '<button class="chip tog' + (W.elem === x[0] ? ' on' : '') + '" onclick="W.elem=W.elem===\'' + x[0] + '\'?\'\':\'' + x[0] + '\';rr()">' + x[1] + '</button>'; }).join('') + '</div>';
   if (W.elem) h += '<input id="workElem" style="margin-top:6px" maxlength="80" placeholder="' + (W.elem === 'OT' ? 'اكتب اسم العنصر، مثال: كرنيش' : 'رقم أو وصف العنصر (اختياري)، مثال: الشمالي') + '" value="' + esc(W.elemNote) + '" oninput="W.elemNote=this.value">';
@@ -1576,7 +1619,7 @@ function renderWorkForm() {
 function toggleCode(c) { var i = W.codes.indexOf(c); if (i >= 0) W.codes.splice(i, 1); else W.codes.push(c); rr(); }
 function pickWorkSpace(code) { if (W.space !== code) W.codes = []; W.space = code; W.free = false; rr(); }
 /** الفراغ بيتكتب بالاسم: مفيش فراغات متكودة في الدور، أو الموظف اختار «فراغ تاني». */
-function workFree() { return W.free || !spacesOf(W.level).length; }
+function workFree() { return W.free || !spacesOf(W.level).length && !levelEls(W.level).length; }
 
 /**
  * المسقط المرسوم: كل فراغ ليه poly (نقط [x,y] من ملف التكويد) — بيترسم ويتداس عليه.
@@ -1604,7 +1647,7 @@ function planSvg(level, selected, onPick) {
   sp.forEach(function (s) {
     var c = center(s.poly), on = s.code === selected;
     h += '<g class="plan-sp' + (on ? ' on' : '') + '" onclick="' + onPick + '(\'' + s.code + '\')"><polygon points="' + pts(s.poly) + '" vector-effect="non-scaling-stroke"></polygon>' +
-      '<text x="' + c[0] + '" y="' + c[1] + '" font-size="' + fs + '" text-anchor="middle" dominant-baseline="middle">' + esc(s.code) + '</text>' +
+      '<text x="' + c[0] + '" y="' + c[1] + '" font-size="' + fs + '" text-anchor="middle" dominant-baseline="middle">' + esc(s.code + propText(s.code)) + '</text>' +
       (s.usage ? '<text x="' + c[0] + '" y="' + (c[1] + fs * 1.15) + '" font-size="' + (fs * 0.7) + '" text-anchor="middle" dominant-baseline="middle" class="u">' + esc(s.usage) + '</text>' : '') + '</g>';
   });
   zones.forEach(function (z) {
@@ -1631,7 +1674,8 @@ function saveWork() {
   if (free && !place) return alert('اكتب اسم الفراغ المعماري اللي الصورة فيه');
   if (!free && !W.space) return alert('اختار الفراغ المعماري اللي الصورة فيه');
   if (W.elem === 'OT' && !note) return alert('اكتب اسم العنصر المعماري');
-  var inSpace = free ? [] : W.codes.filter(function (c) { var r = rowByCode(c); return r && r.space === W.space; });
+  var inSpace = free ? [] : W.codes.filter(function (c) { var r = rowByCode(c); return r && (W.space === LEVEL_SP ? levelEls(W.level).indexOf(r) >= 0 : r.space === W.space); });
+  if (!free && W.space === LEVEL_SP && !inSpace.length) return alert('اختار العنصر اللي الصورة ليه');
   var pct = W.percent === '' ? '' : +W.percent;
   if (pct !== '' && (isNaN(pct) || pct < 0 || pct > 100)) return alert('نسبة التنفيذ لازم تكون من 0 لـ 100');
   var t = new Date(), entry = {
@@ -2023,14 +2067,14 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   });
 }
 </script>
-<script src="v36-core.js?v=39"></script>
-<script src="v36-ui.js?v=39"></script>
-<script src="v36-hr.js?v=39"></script>
-<script src="v36-proj.js?v=39"></script>
-<script src="v36-proc.js?v=39"></script>
-<script src="v36-perm.js?v=39"></script>
-<script src="v36-ext.js?v=39"></script>
-<script src="v36-org.js?v=39"></script>
+<script src="v36-core.js?v=40"></script>
+<script src="v36-ui.js?v=40"></script>
+<script src="v36-hr.js?v=40"></script>
+<script src="v36-proj.js?v=40"></script>
+<script src="v36-proc.js?v=40"></script>
+<script src="v36-perm.js?v=40"></script>
+<script src="v36-ext.js?v=40"></script>
+<script src="v36-org.js?v=40"></script>
 <script>vBoot();</script>
 </body>
 </html>

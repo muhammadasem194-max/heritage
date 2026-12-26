@@ -64,8 +64,8 @@ function planList() {
   var q = PV.q.trim().toLowerCase(), all = spacesOf(PV.level), sel = pvForm() ? W.space : S.space;
   var m = all.filter(function (s) { return !q || (s.code + ' ' + (s.usage || '')).toLowerCase().indexOf(q) >= 0; });
   $('pvList').innerHTML = m.map(function (s) {
-    return '<button class="space-btn' + (s.code === sel ? ' on' : '') + '" onclick="planPick(\'' + s.code + '\')"><span class="code">' + s.code + '</span><small style="white-space:normal">' + esc(s.usage || '—') + '</small></button>';
-  }).join('') || '<div class="muted" style="grid-column:1/-1">' + (all.length ? 'مفيش فراغ بالبحث ده.' : 'الدور ده لسه ما اتكوّدش.') + '</div>';
+    return '<button class="space-btn' + (s.code === sel ? ' on' : '') + '" onclick="planPick(\'' + s.code + '\')"><span class="code">' + s.code + '</span>' + propBadge(s) + '<small style="white-space:normal">' + esc(s.usage || '—') + '</small></button>';
+  }).join('') + (q ? '' : levelSpBtn(PV.level, sel === LEVEL_SP, 'planPick')) || '<div class="muted" style="grid-column:1/-1">' + (all.length ? 'مفيش فراغ بالبحث ده.' : 'الدور ده لسه ما اتكوّدش.') + '</div>';
 }
 function planPick(code) {
   closePlan();

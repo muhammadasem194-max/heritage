@@ -366,6 +366,12 @@
     // ===== التكويد =====
     'الفراغ': 'Space', 'فراغ': 'Space', 'الزون': 'Zone', 'زون': 'Zone', 'المجاور': 'Adjacent', 'الاتجاه': 'Direction',
     'الاستخدام': 'Use', 'الخامة': 'Material', 'العنصر مش موجود': 'Element not found', 'سجل العناصر': 'Element register',
+    'مقترح': 'Proposed', '(مقترح)': '(proposed)', 'سكاي لايت': 'Skylight', 'عناصر الدور': 'Level elements', 'عناصر على الدور من غير فراغ': 'Elements on the level without a space',
+    'أكواد البلان زي ما هي — الآب ياخد الكود المكتوب في الملف بالنص من غير إعادة ترقيم': 'Plan codes as written — the app takes the code in the file as is, with no renumbering',
+    'أكواد اتكررت في الملف، والصفوف اللي بنفس الكود هتتدمج في عنصر واحد:': 'Codes repeated in the file; rows with the same code will be merged into one element:',
+    'الكود زي ما هو على البلان (سيبه فاضي والآب يقترح كود)': 'Code exactly as on the plan (leave empty and the app suggests one)', 'الكود ده مقترح ولسه محتاج اعتماد': 'This code is proposed and still needs approval',
+    '— من غير نوع —': '— No type —', '— غير محدد —': '— Not set —', 'اختار العنصر من تحت: العناصر دي على الدور كله من غير فراغ.': 'Pick the element below: these are on the level itself, without a space.', 'اختار العنصر اللي الصورة ليه': 'Pick the element shown in the photo',
+    '✔ المشروع بقى بأكواد البلان زي ما هي': '✔ The project now uses the plan codes as written', '✔ المشروع رجع للترقيم التلقائي': '✔ The project is back to automatic numbering',
     'باب': 'Door', 'شباك': 'Window', 'سقف': 'Ceiling', 'أرضية': 'Floor', 'وجه حائط': 'Wall face',
     'D - الأبواب': 'D - Doors', 'W - الشبابيك': 'W - Windows', 'WL - الحوائط': 'WL - Walls', 'CL - الأسقف': 'CL - Ceilings', 'FL - الأرضيات': 'FL - Floors',
     'ضلف ثابتة': 'Fixed leaves', 'ضلف متحركة': 'Operable leaves', 'عدد الضلف': 'Number of leaves',
