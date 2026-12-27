@@ -196,7 +196,7 @@ V.P.hist = function () {
 function vBoot() {
   vTopBar();
   // خروج أو دخول بحساب تاني: بيانات الحساب القديم بتتشال من الذاكرة
-  var out0 = signOutNow; signOutNow = function () { V.d = null; V.perm = null; V.dp = null; V.ready = false; V.err = ''; V.ppl = null; V.prj = null; V.files = {}; V.lab = {}; V.pay = {}; V.c = null; V.stack = []; out0(); };
+  var out0 = signOutNow; signOutNow = function () { V.d = null; V.perm = null; V.permOk = false; V.dp = null; V.ready = false; V.err = ''; V.ppl = null; V.prj = null; V.files = {}; V.lab = {}; V.pay = {}; V.c = null; V.stack = []; out0(); };
   var p = sessionStorage.getItem('v36_p');
   if (p && SB.signedIn()) return loadProfile().then(function () { drawAcct(); V.p = p; S.view = 'x'; render(); }).catch(function () { start(); });
   start();

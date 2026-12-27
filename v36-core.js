@@ -13,18 +13,27 @@ function vDb() { return V.d || (V.d = vEmptyDb()); }
 /** الكاش بس. الحفظ نفسه بيروح للسيرفر (vDo). */
 function vSave() { V.c = null; }
 function vRpc(fn, a) { return SB.rpc(fn, a || {}); }
+/** صلاحيات الإدارات للحساب ده. null = السيرفر ما فيهوش النظام ده (404)، أو اترجع عنه (403): القواعد القديمة.
+ * أي غلطة تانية (نت أو تأخير) مش معناها «القواعد القديمة»: بنكمّل بآخر صلاحيات اتحمّلت، ولو دي أول مرة التحميل كله بيفشل ويتعاد. */
+function vPermGet() {
+  return vRpc('my_perms').then(function (x) { return x || null; }, function (e) {
+    if (MOCK || e.status === 404 || e.status === 403) return null;
+    if (V.permOk && !/^AUTH:/.test(e.message)) return V.perm;
+    throw e;
+  });
+}
 /** fresh = بعد حفظ: لو فيه تحميل شغال من قبل الحفظ، بنستناه ونحمّل تاني علشان نجيب آخر بيانات. */
 function vLoad(fresh) {
   if (V.loading) return fresh ? V.loading.catch(function () { }).then(function () { return vLoad(); }) : V.loading;
   var me = vMe(), bqE = '';
   // الكميات الفعلية والمنفذة: لو ما اتحمّلتش بنكمّل بالباقي، بس بنحفظ الغلطة (V.bqErr) علشان نحذّر ونمنع رفع التقارير بأرقام ناقصة
-  V.loading = Promise.all([vRpc('v36_load'), vRpc('v36_people'), vRpc('v36_proj_list'), vRpc('v36_bq_all').catch(function (e) { bqE = e && e.message || 'خطأ'; return {}; }), vRpc('my_perms').catch(function () { return null; })]).then(function (x) {
+  V.loading = Promise.all([vRpc('v36_load'), vRpc('v36_people'), vRpc('v36_proj_list'), vRpc('v36_bq_all').catch(function (e) { bqE = e && e.message || 'خطأ'; return {}; }), vPermGet()]).then(function (x) {
     var L = x[0] || {}, s = L.settings || {}, d = vEmptyDb();
     d.flow = s.flow || {}; d.rdef = s.rdef || {}; d.dopen = s.dopen || {}; d.npl = (s.np || {}).ids || []; d.efum = {}; d.bwrm = {}; d.sbxm = {}; d.pins[me || 'x'] = s['pins:' + me] || [];
     Object.keys(s).forEach(function (k) { if (k.indexOf('pdef:') === 0) d.pdef[k.slice(5)] = s[k]; else if (k.indexOf('mgacc:') === 0) d.mgacc[k.slice(6)] = s[k]; else if (k.indexOf('efu:') === 0) { d.efum[k.slice(4)] = s[k].u || ''; d.bwrm[k.slice(4)] = s[k].b || []; } else if (k.indexOf('sbx:') === 0) d.sbxm[k.slice(4)] = s[k].u; });
     (L.access || []).forEach(function (a) { var k = a.project + ':' + a.user; d.prole[k] = a.role; if (a.acc && Object.keys(a.acc).length) d.pacc[k] = a.acc; });
     (L.records || []).forEach(function (r) { (d[r._k] = d[r._k] || []).push(r); });
-    d.bqm = x[3] || {}; V.perm = x[4] || null; V.bqErr = bqE; V.d = d; V.ppl = x[1] || { users: [], workers: [] }; V.prj = x[2] || []; V.ready = true; V.err = ''; V.c = null; V.lab = {}; V.pay = {};
+    d.bqm = x[3] || {}; V.perm = x[4]; V.permOk = true; V.bqErr = bqE; V.d = d; V.ppl = x[1] || { users: [], workers: [] }; V.prj = x[2] || []; V.ready = true; V.err = ''; V.c = null; V.lab = {}; V.pay = {};
     if (typeof STAFF !== 'undefined') STAFF.list = null; if (typeof CW !== 'undefined') CW.list = null;
     if (typeof vOrgSync === 'function') vOrgSync();
   });

@@ -93,10 +93,16 @@ function vDpCat(k) { return V.dp.d.cat.filter(function (c) { return c.key === k;
 function vDpLv(c, l, a) { return VLV[l] + (c.can_a && a ? ' + يعتمد' : ''); }
 function vDpRow(role, k) { var o = V.dp.d.rows.filter(function (r) { return r.role === role && r.key === k; })[0]; return V.dp.ch[role + '|' + k] || o; }
 function vDpRpc(fn, a, ok) { busy('بحمّل…'); vRpc(fn, a).then(function (x) { done(); ok(x); }, function (e) { done(); if (/^AUTH:/.test(e.message)) return fail(e); toast(e.message, 5000); }); }
-function vDpGot(d) { V.dp = { d: d, ch: {} }; }
+/** keep = اختيارات لسه ما اتحفظتش: بتفضل، ما عدا اللي بقت زي المحفوظ. */
+function vDpGot(d, keep) {
+  V.dp = { d: d, ch: {} };
+  Object.keys(keep || {}).forEach(function (x) { var o = keep[x], r = vDpRow(o.role, o.key); if (r && (r.l !== o.l || r.a !== o.a)) V.dp.ch[x] = o; });
+}
+/** استثناء أو تغيير وضع وفيه اختيارات ما اتحفظتش: لازم تتحفظ أو تتلغي الأول. */
+function vDpBusy() { if (!Object.keys(V.dp.ch).length) return false; toast('احفظ التغييرات أو الغيها الأول.', 3500); return true; }
 /** بعد الحفظ: صلاحيات الحساب نفسه بتتحمّل تاني، والشاشة بتترسم في مكانها. */
-function vDpSave(p) { vDo(p, function (d) { vDpGot(d); toast('✔ اتحفظ', 1500); vKeepY(function () { }); }, function () { vDpLoad(); }); }
-function vDpLoad() { vRpc('perm_screen', { p_dept: VDPD }).then(function (d) { vDpGot(d); vLater(); }, function (e) { V.dp = { err: e.message }; vLater(); }); }
+function vDpSave(p) { vDo(p, function (d) { vDpGot(d); toast('✔ اتحفظ', 1500); vKeepY(function () { }); }, function () { vDpLoad(V.dp && V.dp.ch); }); }
+function vDpLoad(keep) { vRpc('perm_screen', { p_dept: VDPD }).then(function (d) { vDpGot(d, keep); vLater();}, function (e) { if (!keep) V.dp = { err: e.message }; vLater(); }); }
 V.P.dperm = function () {
   if (!V.perm || !V.perm.owner) return vDeny(); V.title = 'صلاحيات الإدارات'; V.crumb = [['الرئيسية', 'home'], ['صلاحيات الإدارات']];
   var top = vHero('صلاحيات الإدارات', DEPT_AR[VDPD] + ' — كل صلاحية للمدير والموظفين، والاستثناءات بالاسم. محدش يفتح الشاشة دي غيرك.');
@@ -121,7 +127,7 @@ V.P.dperm = function () {
     '<p class="muted">عضو مجلس الإدارة معاه كل الصلاحيات دايمًا. واللي سجّل الأمر أو الفاتورة ما يعتمدهاش بنفسه.</p>' +
     vSec('استثناءات لأشخاص', d.exc.length ? d.exc.map(function (x) {
       var c = vDpCat(x.key);
-      return vPRow(esc((d.people.filter(function (p) { return p.id === x.user; })[0] || {}).n || vPName(x.user)), esc(c.name) + ': ' + vDpLv(c, x.l, x.a) + ' · ' + (x.over ? 'انتهى' : x.until ? 'لحد ' + vDate(x.until) : 'من غير نهاية') + ' · السبب: ' + esc(x.reason), vBtn('شيل', 'vDpAsk([{user:\'' + jsArgP(x.user) + '\',key:\'' + x.key + '\',clear:true}])', 'x'));
+      return vPRow(esc((d.people.filter(function (p) { return p.id === x.user; })[0] || {}).n || vPName(x.user)), esc(c.name) + ': ' + vDpLv(c, x.l, x.a) + ' · ' + (x.over ? 'انتهى' : x.until ? 'لحد ' + vDate(x.until) : 'من غير نهاية') + ' · السبب: ' + esc(x.reason), vBtn('شيل', 'vDpDel([{user:\'' + jsArgP(x.user) + '\',key:\'' + x.key + '\',clear:true}])', 'x'));
     }).join('') : vEmpty('مفيش استثناءات. كل واحد ماشي على صلاحيات دوره.'), vBtn('استثناء جديد', 'vDpEx()', 'plus')) +
     vSec('مين يقدر يعمل إيه', vTable(['الاسم'].concat(d.cat.map(function (c) { return esc(c.name); })), who)) +
     vSec('آخر التغييرات', d.log.length ? vTable(['الوقت', 'مين', 'التغيير'], d.log.map(function (g) { return { c: ['<span class="nt vn" dir="ltr">' + esc(vAt(g.at)) + '</span>', '<span class="nt">' + esc(g.by || '—') + '</span>', vDpLog(g)] }; })) : vEmpty('مفيش تغييرات لسه.'), vBtn('رجّع قيم البداية', 'vDpReset()', 'refresh'));
@@ -130,7 +136,6 @@ function vDpLog(g) {
   var x = g.d || {};
   if (g.action === 'perm_mode') return (VDPM[x.from] || [''])[0] + ' ← ' + (VDPM[x.to] || [''])[0];
   if (g.action === 'perm_exception_removed') return 'استثناءات <span class="nt">' + esc(vPName(x.user)) + '</span> اتشالت لأنه ساب الإدارة أو دوره اتغيّر';
-  if (g.action === 'perm_q4') return 'الموظف بيجهّز، والمدير بيعتمد ويدفع';
   return (x.changes || []).map(function (c) { var k = vDpCat(c.key); return (c.user ? '<span class="nt">' + esc(vPName(c.user)) + '</span>' : c.role === 'admin' ? 'المدير' : 'الموظفين') + ' — ' + (k ? esc(k.name) + ': ' + (c.clear ? 'الاستثناء اتشال' : vDpLv(k, c.l, c.a)) : ''); }).join('<br>');
 }
 /** اختيار لسه ما اتحفظش. لو رجع زي المحفوظ بيتشال من القايمة. */
@@ -154,8 +159,10 @@ function vDpAsk(ch) {
       '<button class="btn" onclick="vDpGo()">' + ic('check') + '<span>احفظ</span></button>');
   });
 }
+function vDpDel(ch) { if (!vDpBusy()) vDpAsk(ch); }
 function vDpGo() { var ch = V.dp.ask; vClose(); vDpSave(vRpc('perm_apply', { p_dept: VDPD, p_changes: ch, p_ver: V.dp.d.ver })); }
 function vDpEx() {
+  if (vDpBusy()) return;
   var d = V.dp.d, l = d.people.filter(function (p) { return p.on && !p.sup; }); if (!l.length) return toast('مفيش موظفين في الإدارة دي.', 3000);
   vModal('استثناء جديد', '<label for="dx_u">الموظف</label><select id="dx_u">' + l.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.n) + '</option>'; }).join('') + '</select><label for="dx_k">الصلاحية</label><select id="dx_k" onchange="vDpExK()">' + d.cat.map(function (c) { return '<option value="' + c.key + '">' + esc(c.name) + '</option>'; }).join('') + '</select><label for="dx_l">المستوى</label><span id="dx_v"></span>' +
     '<label for="dx_r">السبب <span class="vq">*</span></label><textarea id="dx_r" maxlength="300"></textarea><label for="dx_d">آخر يوم (اختياري)</label><input type="date" id="dx_d" min="' + today() + '"><div id="v_err"></div>', '<button class="btn" onclick="vDpExOk()">' + ic('check') + '<span>التالي</span></button>');
@@ -169,15 +176,15 @@ function vDpExOk() {
 }
 /** المقارنة: القواعد القديمة قصاد الجدول لكل الحسابات. on = بعدها يسأل على التشغيل. */
 function vDpCheck(on) {
-  if (on && Object.keys(V.dp.ch).length) return toast('احفظ التغييرات أو الغيها الأول.', 3500);
-  vDpRpc('perm_check', { p_dept: VDPD }, function (l) {
-    V.dp.n = l.length;
+  if (on && vDpBusy()) return;
+  vDpRpc('perm_check', { p_dept: VDPD }, function (r) {
+    var l = r.l; V.dp.h = r.h;
     vModal('القديم قصاد الجديد', l.length ? '<div class="alert warn">' + l.length + ' فرق بين القواعد القديمة والجدول:</div>' + vTable(['الاسم', 'الشغل', 'القديم', 'الجديد'], l.map(function (x) { return { c: ['<b class="nt">' + esc(x.n) + '</b>', esc(x.what), x.old ? 'أيوه' : 'لأ', x.new ? 'أيوه' : 'لأ'] }; })) : '<div class="alert ok">مفيش أي فرق: كل حساب يقدر يعمل نفس اللي بيعمله النهارده.</div>',
       on ? '<button class="btn" onclick="vClose();vDpSet1(\'new\')">' + ic('check') + '<span>شغّل النظام الجديد</span></button>' : V.dp.d.mode === 'old' ? '<button class="btn" onclick="vClose();vDpSet1(\'compare\')"><span>خلّيها على وضع المقارنة</span></button>' : '');
   });
 }
-function vDpMode(m) { askBox({ icon: 'refresh', title: 'ترجع للنظام القديم؟', text: 'المشتريات هترجع للقواعد القديمة على طول. اختياراتك في الجدول بتفضل محفوظة.', ok: 'ارجع', cancel: 'إلغاء' }).then(function (y) { if (y) vDpSet1(m); }); }
-function vDpSet1(m) { vDpSave(vRpc('perm_set_mode', { p_dept: VDPD, p_mode: m, p_ver: V.dp.d.ver, p_expect: m === 'new' ? V.dp.n : null })); }
+function vDpMode(m) { if (vDpBusy()) return; askBox({ icon: 'refresh', title: 'ترجع للنظام القديم؟', text: 'المشتريات هترجع للقواعد القديمة على طول. اختياراتك في الجدول بتفضل محفوظة.', ok: 'ارجع', cancel: 'إلغاء' }).then(function (y) { if (y) vDpSet1(m); }); }
+function vDpSet1(m) { if (!vDpBusy()) vDpSave(vRpc('perm_set_mode', { p_dept: VDPD, p_mode: m, p_ver: V.dp.d.ver, p_expect: m === 'new' ? V.dp.h : null })); }
 
 // ================= التعيين على المشروع بالدور =================
 /** اختيارات الدور في شاشات التعيين: member:الدور. */
