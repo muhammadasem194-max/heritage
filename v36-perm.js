@@ -102,7 +102,7 @@ function vDpGot(d, keep) {
 function vDpBusy() { if (!Object.keys(V.dp.ch).length) return false; toast('احفظ التغييرات أو الغيها الأول.', 3500); return true; }
 /** بعد الحفظ: صلاحيات الحساب نفسه بتتحمّل تاني، والشاشة بتترسم في مكانها. */
 function vDpSave(p) { vDo(p, function (d) { vDpGot(d); toast('✔ اتحفظ', 1500); vKeepY(function () { }); }, function () { vDpLoad(V.dp && V.dp.ch); }); }
-function vDpLoad(keep) { vRpc('perm_screen', { p_dept: VDPD }).then(function (d) { vDpGot(d, keep); vLater();}, function (e) { if (!keep) V.dp = { err: e.message }; vLater(); }); }
+function vDpLoad(keep) { vRpc('perm_screen', { d: VDPD }).then(function (d) { vDpGot(d, keep); vLater();}, function (e) { if (!keep) V.dp = { err: e.message }; vLater(); }); }
 V.P.dperm = function () {
   if (!V.perm || !V.perm.owner) return vDeny(); V.title = 'صلاحيات الإدارات'; V.crumb = [['الرئيسية', 'home'], ['صلاحيات الإدارات']];
   var top = vHero('صلاحيات الإدارات', DEPT_AR[VDPD] + ' — كل صلاحية للمدير والموظفين، والاستثناءات بالاسم. محدش يفتح الشاشة دي غيرك.');
@@ -177,7 +177,7 @@ function vDpExOk() {
 /** المقارنة: القواعد القديمة قصاد الجدول لكل الحسابات. on = بعدها يسأل على التشغيل. */
 function vDpCheck(on) {
   if (on && vDpBusy()) return;
-  vDpRpc('perm_check', { p_dept: VDPD }, function (r) {
+  vDpRpc('perm_check', { d: VDPD }, function (r) {
     var l = r.l; V.dp.h = r.h;
     vModal('القديم قصاد الجديد', l.length ? '<div class="alert warn">' + l.length + ' فرق بين القواعد القديمة والجدول:</div>' + vTable(['الاسم', 'الشغل', 'القديم', 'الجديد'], l.map(function (x) { return { c: ['<b class="nt">' + esc(x.n) + '</b>', esc(x.what), x.old ? 'أيوه' : 'لأ', x.new ? 'أيوه' : 'لأ'] }; })) : '<div class="alert ok">مفيش أي فرق: كل حساب يقدر يعمل نفس اللي بيعمله النهارده.</div>',
       on ? '<button class="btn" onclick="vClose();vDpSet1(\'new\')">' + ic('check') + '<span>شغّل النظام الجديد</span></button>' : V.dp.d.mode === 'old' ? '<button class="btn" onclick="vClose();vDpSet1(\'compare\')"><span>خلّيها على وضع المقارنة</span></button>' : '');
