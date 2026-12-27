@@ -18,13 +18,13 @@ function vLoad(fresh) {
   if (V.loading) return fresh ? V.loading.catch(function () { }).then(function () { return vLoad(); }) : V.loading;
   var me = vMe(), bqE = '';
   // الكميات الفعلية والمنفذة: لو ما اتحمّلتش بنكمّل بالباقي، بس بنحفظ الغلطة (V.bqErr) علشان نحذّر ونمنع رفع التقارير بأرقام ناقصة
-  V.loading = Promise.all([vRpc('v36_load'), vRpc('v36_people'), vRpc('v36_proj_list'), vRpc('v36_bq_all').catch(function (e) { bqE = e && e.message || 'خطأ'; return {}; })]).then(function (x) {
+  V.loading = Promise.all([vRpc('v36_load'), vRpc('v36_people'), vRpc('v36_proj_list'), vRpc('v36_bq_all').catch(function (e) { bqE = e && e.message || 'خطأ'; return {}; }), vRpc('my_perms').catch(function () { return null; })]).then(function (x) {
     var L = x[0] || {}, s = L.settings || {}, d = vEmptyDb();
     d.flow = s.flow || {}; d.rdef = s.rdef || {}; d.dopen = s.dopen || {}; d.npl = (s.np || {}).ids || []; d.efum = {}; d.bwrm = {}; d.sbxm = {}; d.pins[me || 'x'] = s['pins:' + me] || [];
     Object.keys(s).forEach(function (k) { if (k.indexOf('pdef:') === 0) d.pdef[k.slice(5)] = s[k]; else if (k.indexOf('mgacc:') === 0) d.mgacc[k.slice(6)] = s[k]; else if (k.indexOf('efu:') === 0) { d.efum[k.slice(4)] = s[k].u || ''; d.bwrm[k.slice(4)] = s[k].b || []; } else if (k.indexOf('sbx:') === 0) d.sbxm[k.slice(4)] = s[k].u; });
     (L.access || []).forEach(function (a) { var k = a.project + ':' + a.user; d.prole[k] = a.role; if (a.acc && Object.keys(a.acc).length) d.pacc[k] = a.acc; });
     (L.records || []).forEach(function (r) { (d[r._k] = d[r._k] || []).push(r); });
-    d.bqm = x[3] || {}; V.bqErr = bqE; V.d = d; V.ppl = x[1] || { users: [], workers: [] }; V.prj = x[2] || []; V.ready = true; V.err = ''; V.c = null; V.lab = {}; V.pay = {};
+    d.bqm = x[3] || {}; V.perm = x[4] || null; V.bqErr = bqE; V.d = d; V.ppl = x[1] || { users: [], workers: [] }; V.prj = x[2] || []; V.ready = true; V.err = ''; V.c = null; V.lab = {}; V.pay = {};
     if (typeof STAFF !== 'undefined') STAFF.list = null; if (typeof CW !== 'undefined') CW.list = null;
     if (typeof vOrgSync === 'function') vOrgSync();
   });
@@ -142,6 +142,15 @@ var vR = {
   /** عمل الميزانية وتعديلها: المالية، ولو المالية مقفولة رئيس القطاع. */
   budEd: function () { return vFinOn() ? vR.fin() : vR.head(); },
   proc: function () { return memberOf('procurement'); },
+  /** المشتريات على «صلاحيات الإدارات»؟ قبل كده (أو لو السيرفر لسه ما فيهوش النظام ده) القواعد القديمة هي اللي شغالة. */
+  pcNew: function () { return !!V.perm && (V.perm.modes || {}).procurement === 'new'; },
+  /** صلاحية مشتريات: k = mat, price, po, rec, inv, pay. n = 1 يشوف، 2 يشوف ويسجّل. زي السيرفر. */
+  pc: function (k, n) { return vR.pcNew() ? ((V.perm.p || {})['pc.' + k] || [0])[0] >= n : k === 'pay' && n > 1 ? vR.adm('procurement') : vR.proc(); },
+  /** يعتمد أمر الشراء (po) أو الفاتورة (inv). */
+  pcA: function (k) { return vR.pcNew() ? ((V.perm.p || {})['pc.' + k] || [0, 0])[1] === 1 : vR.adm('procurement'); },
+  inv: function (n) { return vFinOn() && vR.fin() || vR.pc('inv', n); },
+  payV: function () { return vFinOn() ? vR.fin() : vR.pc('pay', 1); },
+  payE: function () { return vFinOn() ? vR.finA() : vR.pc('pay', 2); },
   head: function () { return isSuper() || sectorHead(); },
   eng: function () { return canEng(); },
   mgr: function (pid) { return !!pid && (PROF && PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; }); },
@@ -157,11 +166,11 @@ var vR = {
   /** التكاليف والميزانية والمصروفات: رئيس القطاع والمالية، ومدير المشروع لو مش مقفولة عليه. */
   cost: function (pid) { return vR.tab(pid, 'cost') > 0; },
   /** أسعار الشراء: زي التكاليف، ومعاهم المشتريات. */
-  price: function (pid) { return isSuper() || vR.fin() || vR.proc() || vR.head() || (VCOSTOFF ? vMgPrice(pid) : vR.cost(pid)); },
+  price: function (pid) { return isSuper() || vFinOn() && vR.fin() || vR.pc('price', 1) || vR.head() || (VCOSTOFF ? vMgPrice(pid) : vR.cost(pid)); },
   /** يشوف المشتريات (الأسعار لوحدها في price). */
   buys: function (pid) { return vR.tab(pid, 'buy') > 0; },
   mayReq: function (pid) { return pid ? vR.head() || vR.mgr(pid) && vMgAcc(pid).buy > 0 || !!vMyAcc(pid).req : vR.sup() || vProjects(true).some(function (p) { return vR.mayReq(p.id); }); },
-  mayRec: function (pid) { return pid ? vR.head() || vR.mgr(pid) && vMgAcc(pid).buy > 0 || vR.proc() || !!vMyAcc(pid).rec : vR.sup() || vR.proc() || vProjects(true).some(function (p) { return vR.mayRec(p.id); }); },
+  mayRec: function (pid) { return pid ? vR.head() || vR.mgr(pid) && vMgAcc(pid).buy > 0 || vR.pc('rec', 2) || !!vMyAcc(pid).rec : vR.sup() || vR.pc('rec', 2) || vProjects(true).some(function (p) { return vR.mayRec(p.id); }); },
   stk: function (pid) { return vR.buys(pid) || vR.mayRec(pid); },
   runs: function (pid) { return isSuper() || vR.head() || vR.mgr(pid); },
   /** مستخلصات مقاولين الباطن: رئيس القطاع، والشخص اللي حدده للمشروع ده (v36_subx). */
@@ -248,12 +257,13 @@ var VFLOW = [['req', 'اعتماد طلب الاحتياج', 'mgr'], ['po', 'ا�
 function vFlow(k) { var d = VFLOW.filter(function (x) { return x[0] === k; })[0], r = vDb().flow[k] || d && d[2] || 'sup'; return r === 'fin' && !vFinOn() ? (k === 'adv2' || k === 'pays' ? 'hr' : 'proc') : r; }
 function vMay(k, pid) {
   if (vR.sup()) return true; var r = vFlow(k);
-  return r === 'mgr' ? vR.mgr(pid) && vMgOk(k, pid) || vR.head() : r === 'head' ? vR.head() : r === 'proc' ? vR.adm('procurement') : r === 'fin' ? vR.adm('finance') : r === 'hr' ? vR.adm('hr') : false;
+  return r === 'mgr' ? vR.mgr(pid) && vMgOk(k, pid) || vR.head() : r === 'head' ? vR.head() : r === 'proc' ? (k === 'po' || k === 'inv' ? vR.pcA(k) : vR.adm('procurement')) : r === 'fin' ? vR.adm('finance') : r === 'hr' ? vR.adm('hr') : false;
 }
 /** مين لازم يتبلّغ لما سجل يستنى الموافقة دي. */
 function vWho(k, pid) {
   var r = vFlow(k), dep = { head: 'projects', proc: 'procurement', fin: 'finance', hr: 'hr' }[r];
   var l = r === 'mgr' && vMgr(pid) && vMgOk(k, pid) ? [vMgr(pid)] : vPeople().filter(function (p) { return p.k === 'emp' && p.deps.some(function (d) { return d.id === (dep || 'projects') && d.role === 'admin'; }); });
+  if (r === 'proc' && (k === 'po' || k === 'inv') && vR.pcNew()) { var ids = (V.perm.who || {})['pc.' + k] || []; l = vPeople().filter(function (p) { return ids.indexOf(p.id) >= 0; }); }
   if (!l.length || r === 'sup') l = vPeople().filter(function (p) { return p.sup; });
   return l.map(function (p) { return p.id; });
 }
@@ -278,6 +288,7 @@ function vCan(path) {
   if (k === 'projects') return canDept('projects') || vR.fin() || vR.proc();
   if (k === 'sector' || k === 'dep' || k === 'prreports') return canDept('projects');
   if (k === 'pdef') return vR.head();
+  if (k === 'dperm') return !!V.perm && !!V.perm.owner;
   if (k === 'proc') return vR.proc() || vR.fin();
   if (k === 'fin') return vFinOn() && vR.fin();
   if (k === 'org') return vR.sup() || vR.hr();
