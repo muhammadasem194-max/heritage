@@ -9,6 +9,17 @@
   if (!app && !/[?&]go=/.test(q) && !location.hash) { try { window.stop(); } catch (e) { } return location.replace('light.html' + q); } // stop: باقي الصفحة دي ما ينزلش
   if (!app) history.replaceState(null, '', location.pathname + (q ? q + '&' : '?') + 'app=1' + location.hash); // علشان التحديث يفضل في التطبيق الكامل
 })();
+// ملف من التطبيق ما نزلش (النت ضعيف): رسالة وزرار تحديث، بدل شاشة ناقصة
+window.addEventListener('error', function (e) {
+  var t = e.target;
+  if (window.NOFILE || !t || t.tagName !== 'SCRIPT' || !/^[\w-]+\.js\?v=/.test(t.getAttribute('src') || '')) return;
+  window.NOFILE = true;
+  var en = false; try { en = localStorage.getItem('hc_lang') === 'en'; } catch (x) { }
+  var d = document.createElement('div'); d.id = 'noFiles'; d.className = 'nt'; d.setAttribute('role', 'alertdialog');
+  d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#faf7f2;color:#382b24;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;font-size:17px;line-height:1.8';
+  d.innerHTML = '<div>' + (en ? 'Connection problem: part of the app did not load.<br>Check your internet and reload.' : 'مشكلة في الاتصال: جزء من التطبيق ما نزلش.<br>اتأكد من النت ودوس «تحديث».') + '</div><button onclick="location.reload()" style="font:inherit;font-weight:600;padding:12px 34px;border:0;border-radius:15px;background:#694936;color:#fff">' + (en ? 'Reload' : 'تحديث') + '</button>';
+  (document.body || document.documentElement).appendChild(d);
+}, true);
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>المرمم المصري</title>
@@ -520,6 +531,7 @@ html.night{--side-bg:#261e19;--side-ink:#dccdbd;--side-on:#4a382d;--side-line:#4
 <script src="drive.js?v=49"></script>
 <script src="attend-core.js?v=49"></script>
 <script src="attend-me.js?v=49"></script>
+<script src="attend-leaves.js?v=49"></script>
 <script src="attend.js?v=49"></script>
 <script src="sb.js?v=49"></script>
 <script src="accounts.js?v=49"></script>
@@ -571,7 +583,6 @@ function propBadge(r) { return isProposed_(r) ? ' <span class="chip warn">مقت
 // الشاشات: home (الشركة) ← docs ← list/new/project. att (الحضور) و leaves (الإجازات) لكل الموظفين، بره الإدارات
 // كل الإدارات ظاهرة للكل، والدخول حسب الحساب: canDept() في sector.js
 // docs (الإدارة الهندسية) ← list (قسم التراث) / arch (القسم المعماري). projects (قطاع المشروعات) ← teams (المشروعات) / restoration / siteeng / techoffice. hr ← assign (التعيين) — في sector.js
-var DEPT_AR = { projects: 'قطاع المشروعات', engineering: 'الإدارة الهندسية', eng_heritage: 'قسم التراث', eng_arch: 'القسم المعماري', restoration: 'إدارة الترميم والصيانة', siteeng: 'إدارة التنفيذ والإشراف', techoffice: 'المكتب الفني', hr: 'إدارة الموارد البشرية', finance: 'الإدارة المالية', procurement: 'إدارة المشتريات', stores: 'إدارة المخازن', qhse: 'إدارة الجودة والسلامة', legal: 'الشؤون القانونية والعقود', adminaff: 'الشؤون الإدارية', it: 'تكنولوجيا المعلومات' };
 var DEPT_IC = { docs: '🏢', eng_arch: '📏', hr: '👥', finance: '💰', procurement: '🛒', projects: '📋' };
 function render() {
   if (!signedIn()) S.view = 'home';
@@ -1993,6 +2004,7 @@ function canDocs() { return MOCK ? (!MOCK_OUT && !SB.signedIn() && !/[?&]staff=1
 /** داخل بإيميل الشركة ومن موظفين قطاع المشروعات؟ بيشتغل على المشاريع عن طريق السيرفر (المتعيّن عليها بس، إلا لو من الإدارة الهندسية أو مدير). */
 function sbDocs() { return sectorMember(); }
 function start() {
+  if (window.NOFILE) return; // رسالة الاتصال ظاهرة
   // راجع من لينك في الإيميل (تأكيد الحساب / باسورد جديد)؟
   var hr = SB.enabled() ? SB.consumeHash() : null;
   if (hr && hr.error) return showSignIn(hr.error);

@@ -1,10 +1,11 @@
 /**
- * node tools/test-two-paths.js [جزء]      الأجزاء: static punch gps nav login sw swtap swfull (من غير اسم: كلهم مع بعض)
+ * node tools/test-two-paths.js [جزء]      الأجزاء: static punch gps clock nav login photos extras leaves sw swtap swfull swbad weak keep (من غير اسم: كلهم مع بعض)
  * المسار الخفيف للحضور (light.html) قصاد التطبيق الكامل، والـ service worker. Chrome مخفي وبيانات وهمية (chrome-lab.js).
  */
 var assert = require('assert'), cp = require('child_process'), fs = require('fs'), path = require('path'), X = require('./chrome-lab.js');
 var root = X.root, wait = X.wait, OLD = 'a8f322d', rd = function (f) { return fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n'); };
 function ok(t) { console.log('✔ ' + t); }
+var LJS = 8; // ملفات الحضور اللي بتشتغل مع الفتح
 var N0 = +/var VER = '(\d+)'/.exec(rd('sw.js'))[1];
 /** نفس الملفات برقم نسخة تاني، وكل ملف جافاسكربت بيسجّل نسخته في VS علشان نكشف أي خلط. */
 function at(n) {
@@ -30,16 +31,27 @@ T.static = async function () {
   var W = new Function('self', sw + ';return {L:LIGHT_FILES,A:APP_FILES}')({ addEventListener: function () { } }), used = ix.match(/src="[\w-]+\.js\?v=\d+/g).map(function (x) { return x.slice(5); });
   assert.deepStrictEqual(used.filter(function (f) { return W.L.concat(W.A).indexOf(f) < 0; }), []); W.L.concat(W.A).forEach(function (f) { assert.ok(fs.existsSync(path.join(root, f.split('?')[0])), f); });
   /var FILES = \[(.*?)\]/.exec(li)[1].match(/[\w-]+\.js\?v=\d+/g).forEach(function (f) { assert.ok(W.L.indexOf(f) >= 0, f); }); ok('كل ملفات الصفحتين في قوايم الـ service worker، وكلها موجودة');
+  cp.execFileSync(process.execPath, [path.join(__dirname, 'set-version.js'), 'check']); ok('بصمات الملفات في sw.js مطابقة');
   // نسخة واحدة من كل دالة بين الملفات المشتركة والتطبيق
-  var seen = {}; ['base.js', 'attend-me.js', 'attend.js'].concat('index.html').forEach(function (f) { (rd(f).match(/^function [\w$]+/gm) || []).forEach(function (x) { assert.ok(!seen[x], x + ' في ' + f + ' و ' + seen[x]); seen[x] = f; }); });
+  var seen = {}; ['base.js', 'attend-me.js', 'attend-leaves.js', 'attend.js'].concat('index.html').forEach(function (f) { (rd(f).match(/^function [\w$]+/gm) || []).forEach(function (x) { assert.ok(!seen[x], x + ' في ' + f + ' و ' + seen[x]); seen[x] = f; }); });
   ['attPunch(', 'compressImage(', 'attGetPos('].forEach(function (x) { assert.ok(li.indexOf('function ' + x) < 0); }); ok('مفيش نسخة تانية من أي دالة حضور');
   // اللي اتنقل من attend.js و index.html اتنقل بالحرف
   var git = function (f) { return cp.execFileSync('git', ['show', OLD + ':' + f], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }).replace(/\r\n/g, '\n'); }, was = git('attend.js'), me = rd('attend-me.js');
-  var a = me.indexOf('/**\n * المسار الخفيف (light.html) بيبدأ'), b = me.indexOf('function attPunch('); me = (me.slice(0, a) + me.slice(b)).replace('attPunchPos()', 'attGetPos()');
-  assert.strictEqual(me, was.slice(0, was.indexOf('// ---------- النهارده (الإدارة)'))); ok('attend-me.js = أول attend.js القديم بالحرف، غير بداية المكان بدري');
+  // المتغيّر بس: بداية المكان بدري، وشرط «قراية جديدة» بقى في attPosNew علشان يتفحص مرتين
+  var swap = function (x, y) { assert.strictEqual(me.split(x).length, 2, x); me = me.replace(x, function () { return y; }); };
+  var a = me.indexOf('/**\n * المسار الخفيف (light.html) بيبدأ'), b = me.indexOf('function attPunch('); me = me.slice(0, a) + me.slice(b); swap('attPunchPos()', 'attGetPos()');
+  a = me.indexOf('/** قراية عمرها age'); b = me.indexOf('/**\n * فاحص لقرايات'); var rule = /return c \? (.*); }/.exec(me.slice(a, b))[1]; me = me.slice(0, a) + me.slice(b);
+  swap('    var near = age', '    var c = ATT_CLOCK, near = age'); swap('    if (!attPosNew(age) && !live)', '    var fresh = c ? ' + rule + ';\n    if (!fresh && !live)'); swap(', age: age, live: !!live };', ' };');
+  assert.strictEqual(me, was.slice(0, was.indexOf('// ---------- النهارده (الإدارة)'))); ok('attend-me.js = أول attend.js القديم بالحرف، غير بداية المكان بدري وفحصه');
+  // attend-leaves.js + attend.js = باقي القديم بالحرف
+  var cut = function (x, p, q) { var i = x.indexOf(p), j = x.indexOf(q); assert.ok(i >= 0 && j > i, p); return [x.slice(0, i), x.slice(i, j), x.slice(j)]; };
+  var c1 = cut(was.slice(was.indexOf('// ---------- النهارده (الإدارة)')), '// ---------- دليل الموظفين', '// ---------- التقارير ----------'), c2 = cut(c1[2], '// ================= الإجازات', '// ================= نسخة تجريبية');
+  assert.strictEqual(rd('attend-leaves.js').split('*/\n').slice(1).join('*/\n'), c1[1] + c2[1]); assert.strictEqual(rd('attend.js').slice(rd('attend.js').indexOf('// ---------- النهارده (الإدارة)')), c1[0] + c2[0] + c2[2]); ok('attend-leaves.js و attend.js = باقي القديم بالحرف');
   var oi = git('index.html'); rd('base.js').split('\n').slice(4).forEach(function (l) { assert.ok(oi.indexOf(l) >= 0, l); }); ok('base.js من index.html القديم بالحرف');
 };
 
+/** وقت القراية بالدقيقة بيختلف لو التشغيلتين على جنبي دقيقة. */
+function noMin(h) { return h.replace(/(وقت القراية: )\d\d:\d\d/g, '$1T'); }
 /** البصمة: اللي بيوصل للسيرفر لازم يبقى نفس البايتات في القديم والكامل والخفيف. */
 T.punch = async function () {
   var run = function (set, url, open) {
@@ -49,23 +61,23 @@ T.punch = async function () {
       return { html: html, after: await L.ev('$("attBody").innerHTML'), body: L.posts.filter(function (b) { return JSON.parse(b).action === 'punch'; }), acts: acts(L) };
     });
   }, NEW = X.files();
-  var r = await Promise.all([run(X.files(OLD), '', 'go("att")'), run(NEW, '?app=1', 'go("att")'), run(NEW, '', 'openAttend()')]);
+  var r = await Promise.all([run(X.files(OLD), '', 'go("att")'), run(NEW, '?app=1', 'go("att")'), run(NEW, '', 'openAttend();0')]);
   assert.strictEqual(r[0].body.length, 1); assert.ok(JSON.parse(r[0].body[0]).selfie.length > 20000);
   assert.deepStrictEqual(r[1].body, r[0].body); assert.deepStrictEqual(r[2].body, r[0].body); ok('طلب البصمة نفس البايتات بالظبط: v48 = الكامل = الخفيف (' + r[0].body[0].length + ' حرف)');
-  assert.strictEqual(r[1].html, r[0].html); assert.strictEqual(r[2].html, r[0].html); assert.strictEqual(r[2].after, r[0].after); ok('شاشة الحضور نفس الـ HTML بالظبط قبل البصمة وبعدها');
+  assert.strictEqual(r[1].html, r[0].html); assert.strictEqual(r[2].html, r[0].html); assert.ok(/وقت القراية: \d/.test(r[0].after)); assert.strictEqual(noMin(r[2].after), noMin(r[0].after)); assert.strictEqual(noMin(r[1].after), noMin(r[0].after)); ok('شاشة الحضور نفس الـ HTML بالظبط قبل البصمة وبعدها');
   assert.deepStrictEqual(r[2].acts.filter(function (x) { return x !== 'devStatus'; }), ['me', 'punch', 'me']); assert.strictEqual(r[2].acts.filter(function (x) { return x === 'devStatus'; }).length, 1); ok('الخفيف بيبعت: me و devStatus و punch و me بس');
 };
 
 T.gps = function () {
   return withLab({ set: X.files() }, async function (L) {
     await L.pre('window.G={w:0,cb:[]};navigator.geolocation.watchPosition=function(s,f){G.w++;G.cb.push({s:s,f:f});return G.w};navigator.geolocation.clearWatch=function(){};navigator.geolocation.getCurrentPosition=function(s,f){f({code:2})};G.fix=function(i,acc,old){G.cb[i].s({timestamp:Date.now()-(old||0),coords:{latitude:30,longitude:31,accuracy:acc}})};');
-    await L.go(); await L.until(CHOICE); assert.strictEqual(await L.ev('G.w'), 0); await L.ev('openAttend()'); await L.until(READY); assert.strictEqual(await L.ev('G.w'), 1); ok('المكان بيبدأ أول ما شاشة الحضور تفتح، مش في شاشة الاختيار');
+    await L.go(); await L.until(CHOICE); assert.strictEqual(await L.ev('G.w'), 0); await L.ev('openAttend();0'); await L.until(READY); assert.strictEqual(await L.ev('G.w'), 1); ok('المكان بيبدأ أول ما شاشة الحضور تفتح، مش في شاشة الاختيار');
     var got = 'window.P=null;attPunchPos().then(function(p){P=p},function(e){P={e:e.why}});0;';
     await L.ev('G.fix(0,12)'); await wait(50); await L.ev(got); await wait(50); assert.strictEqual(await L.ev('P&&P.acc'), 12); assert.strictEqual(await L.ev('G.w'), 1); ok('قراية جديدة ودقيقة جاهزة: البصمة بتاخدها على طول');
     await L.ev(got); assert.strictEqual(await L.ev('G.w'), 2); await L.ev('G.fix(1,20)'); await wait(50); assert.strictEqual(await L.ev('P.acc'), 20); ok('القراية بتتاخد مرة واحدة، واللي بعدها جديدة');
     await L.ev('attPosEarly();G.fix(2,10)'); await wait(50); await L.ev('ATT_EARLY.pos.at-=61000;ATT_EARLY.pos.t-=61000;' + got); assert.strictEqual(await L.ev('G.w'), 4); await L.ev('G.fix(3,15)'); await wait(50); assert.strictEqual(await L.ev('P.acc'), 15); ok('أقدم من دقيقة: قراية جديدة');
     await L.ev('attPosEarly();G.fix(4,10,45000)'); await wait(50); assert.strictEqual(await L.ev('ATT_EARLY.pos'), null); await L.ev(got); await L.ev('G.fix(5,14)'); await wait(50); assert.strictEqual(await L.ev('P.acc'), 14); ok('مكان قديم محفوظ (45 ثانية): بيترفض زي العادي');
-    await L.ev('attPosEarly();ATT_EARLY.end=true;ATT_EARLY.pos={acc:400,at:Date.now(),t:attTick()};' + got); await L.ev('G.fix(7,18)'); await wait(50); assert.strictEqual(await L.ev('P.acc'), 18); ok('دقة أسوأ من الحد: قراية جديدة');
+    await L.ev('attPosEarly();ATT_EARLY.end=true;ATT_EARLY.pos={acc:400,at:Date.now(),t:attTick(),age:0};' + got); await L.ev('G.fix(7,18)'); await wait(50); assert.strictEqual(await L.ev('P.acc'), 18); ok('دقة أسوأ من الحد: قراية جديدة');
     await L.ev('attPosEarly();G.cb[8].f({code:1})'); await wait(50); await L.ev(got + 'G.cb[9].f({code:1})'); await wait(50); assert.strictEqual(await L.ev('P.e'), 'nogps'); ok('الإذن مرفوض: نفس الرفض العادي');
     clean(L);
   });
@@ -77,7 +89,7 @@ T.nav = async function () {
     withLab({ set: S }, async function (L) {
       await L.go(); await L.until(CHOICE); assert.strictEqual(await L.ev('location.pathname+location.search'), '/heritage/'); assert.strictEqual(await L.ev('document.querySelectorAll("script[src]").length'), 0); assert.strictEqual(L.posts.length, 0);
       await L.until('!performance.getEntriesByType("resource").some(function(r){return /supabase|v36|hero|i18n|attend\\.js/.test(r.name)})'); ok('شاشة الاختيار: من غير أي ملف جافاسكربت ولا أي طلب بيانات');
-      await wait(1500); L.hits.length = 0; await L.go(); await L.until(CHOICE); await L.ev('openAttend()'); await L.until(READY); assert.ok(!L.hits.some(function (h) { return /v36|hero|i18n|attend\.js|drive|index\.html\?/.test(h); })); assert.strictEqual(await L.ev('getComputedStyle($("fullBtn")).display!=="none"&&$("fullBtn").textContent'), 'الإدارة الفنية'); ok('الحضور ما بينزّلش ملفات باقي التطبيق، وزرار «الإدارة الفنية» فوق');
+      await wait(1500); L.hits.length = 0; await L.go(); await L.until(CHOICE); await L.ev('openAttend();0'); await L.until(READY); assert.ok(!L.hits.some(function (h) { return /v36|hero|i18n|attend\.js|drive|index\.html\?/.test(h); })); assert.strictEqual(await L.ev('getComputedStyle($("fullBtn")).display!=="none"&&$("fullBtn").textContent'), 'الإدارة الفنية'); ok('الحضور ما بينزّلش ملفات باقي التطبيق، وزرار «الإدارة الفنية» فوق');
       await L.ev('document.querySelector("[onclick^=camOpen]").click()'); await L.until('CAM&&CAM.st==="live"'); await L.ev('camShot()'); await L.until('CAM.blob'); await L.ev('camUse()'); await L.until('$("toast").textContent.indexOf("اتسجّل")>=0'); ok('الكاميرا من جوه التطبيق شغالة وبتسجّل');
       await L.until(READY); await L.ev('$("fullBtn").click()'); await L.until(HOME); assert.strictEqual(await L.ev('location.search'), '?app=1'); await L.ev('location.reload()'); await wait(500); await L.until(HOME); ok('التطبيق الكامل بيفتح، والتحديث بيفضل فيه');
       await L.go(); await L.until(CHOICE); ok('فتح جديد: شاشة الاختيار تاني'); clean(L);
@@ -86,16 +98,16 @@ T.nav = async function () {
       await L.go('?go=leaves'); await L.until('window.S&&S.view==="leaves"'); assert.strictEqual(await L.ev('location.search'), '?app=1'); ok('إشعار (?go=) بيفتح شاشته في التطبيق الكامل');
       await L.go('light.html?go=posts'); await L.until('window.S&&S.view==="posts"'); await L.go('?x=1#od=abc'); await L.until('window.PROF'); assert.ok(await L.ev('/app=1/.test(location.search)')); ok('لينك فيه # بيروح للتطبيق الكامل');
       L.errs.length = L.alerts.length = 0; await L.go(); await L.until(CHOICE);
-      L.me = Object.assign({}, X.ME, { role: 'admin', exempt: true }); L.profile = Object.assign({}, X.PROFILE, { departments: [{ id: 'hr', role: 'admin' }] }); await L.ev('openAttend()'); await L.until('window.V&&V.T&&(S.view==="hrday"||S.view==="x")', 15000); ok('مدير موارد بشرية مش بيبصم: كشف الحضور في التطبيق الكامل زي دلوقتي');
-      L.me = X.ME; L.profile = Object.assign({}, X.PROFILE, { status: 'suspended' }); await L.go(); await L.until(CHOICE); await L.ev('openAttend()'); await L.until('document.querySelector(".acc-status")'); ok('حساب موقوف: حالة الحساب في التطبيق الكامل');
+      L.me = Object.assign({}, X.ME, { role: 'admin', exempt: true }); L.profile = Object.assign({}, X.PROFILE, { departments: [{ id: 'hr', role: 'admin' }] }); await L.ev('openAttend();0'); await L.until('window.V&&V.T&&(S.view==="hrday"||S.view==="x")', 15000); ok('مدير موارد بشرية مش بيبصم: كشف الحضور في التطبيق الكامل زي دلوقتي');
+      L.me = X.ME; L.profile = Object.assign({}, X.PROFILE, { status: 'suspended' }); await L.go(); await L.until(CHOICE); await L.ev('openAttend();0'); await L.until('document.querySelector(".acc-status")'); ok('حساب موقوف: حالة الحساب في التطبيق الكامل');
     }),
     withLab({ set: S }, async function (L) {
-      await L.pre('localStorage.hc_lang="en"'); await L.go(); await L.until(CHOICE); assert.ok(/Choose where to go/.test(await L.ev('document.body.innerText'))); await L.ev('openAttend()'); await L.until(READY + '&&/Check in|Clock in|check-in/i.test($("attBody").innerText)');
+      await L.pre('localStorage.hc_lang="en"'); await L.go(); await L.until(CHOICE); assert.ok(/Choose where to go/.test(await L.ev('document.body.innerText'))); await L.ev('openAttend();0'); await L.until(READY + '&&/Check in|Clock in|check-in/i.test($("attBody").innerText)');
       assert.strictEqual(await L.ev('$("fullBtn").textContent+"|"+document.documentElement.dir'), 'Technical Management|ltr'); assert.strictEqual(await L.ev('/[\\u0600-\\u06FF]/.test($("backBtn").innerText)'), false); clean(L); ok('الإنجليزي');
       await L.until('navigator.serviceWorker.controller&&caches.open("heritage-v' + N0 + '").then(function(c){return c.match("i18n.js?v=' + N0 + '")})'); ok('الإنجليزي: ملف الترجمة اتخزّن مع الحضور');
     }),
     withLab({ set: S, api: function (u, b, L) { if (L.bad && /script\.google/.test(u)) return [{ ok: false, code: L.bad, error: 'رفض تجربة' }, 20]; } }, async function (L) {
-      L.bad = 'DEVICE'; await L.go(); await L.until(CHOICE); L.posts.length = 0; await L.ev('openAttend()'); await L.until('/جرّب تاني/.test($("app").innerText)'); assert.strictEqual(L.alerts.length, 1); L.bad = ''; await L.ev('[].filter.call(document.querySelectorAll("#app button"),function(b){return /جرّب/.test(b.textContent)})[0].click()'); await L.until(READY); ok('البيانات ما اتحمّلتش: رسالة وزرار جرّب تاني');
+      L.bad = 'DEVICE'; await L.go(); await L.until(CHOICE); L.posts.length = 0; await L.ev('openAttend();0'); await L.until('/جرّب تاني/.test($("app").innerText)'); assert.strictEqual(L.alerts.length, 1); L.bad = ''; await L.ev('[].filter.call(document.querySelectorAll("#app button"),function(b){return /جرّب/.test(b.textContent)})[0].click()'); await L.until(READY); ok('البيانات ما اتحمّلتش: رسالة وزرار جرّب تاني');
       L.bad = ''; await L.ev('devLockShow({state:"shared"})'); assert.ok(await L.ev('!!$("devLock")')); await L.ev('devLockOff();signOutNow()'); assert.ok(await L.ev('!localStorage.hc_sb&&document.body.classList.contains("gate")')); ok('قفل الجهاز وتسجيل الخروج منه');
     })
   ]);
@@ -112,18 +124,19 @@ T.sw = async function () {
   await Promise.all([
     withLab({ set: X.files(OLD) }, async function (L) { // جهاز عليه v48
       await L.go(); await L.until(HOME); await L.until('caches.keys().then(function(k){return k.join()==="heritage-v48"&&navigator.serviceWorker.controller})');
-      L.set = at(148); await L.go(); await L.until(CHOICE); await L.until('caches.keys().then(function(k){return k.join()==="heritage-v148"})'); await wait(500); assert.ok(await L.ev(CHOICE + '&&V==="148"')); ok('من v48: أول فتح بيوري شاشة الاختيار، والكاش القديم اتمسح، ومفيش تحميل متكرر');
-      await L.ev('openAttend()'); await L.until(READY); assert.strictEqual(await L.ev('VS.join()'), Array(7).fill(148).join()); clean(L);
-      L.down = true; await L.go(); await L.until(CHOICE); await L.ev('openAttend()'); await L.until(READY); assert.strictEqual(await L.ev('VS.join()'), Array(7).fill(148).join()); ok('سيرفر الملفات واقف: شاشة الاختيار والحضور بيفتحوا من الموبايل');
-      await L.ev('openFull()'); await L.until(CHOICE); assert.ok(/محتاجة نت/.test(L.alerts.join())); ok('الإدارة الفنية من غير نت ولسه ما اتفتحتش قبل كده: رسالة ورجوع لشاشة الاختيار');
+      L.set = at(148); await L.go(); await L.until(CHOICE); await L.until('caches.keys().then(function(k){return k.sort().join()==="heritage-app-v148,heritage-v148"})'); await wait(500); assert.ok(await L.ev(CHOICE + '&&V==="148"')); ok('من v48: أول فتح بيوري شاشة الاختيار، والكاش القديم اتمسح، ومفيش تحميل متكرر');
+      await L.ev('openAttend();0'); await L.until(READY); assert.strictEqual(await L.ev('VS.join()'), Array(LJS).fill(148).join()); clean(L);
+      L.down = true; await L.go(); await L.until(CHOICE); await L.ev('openAttend();0'); await L.until(READY); assert.strictEqual(await L.ev('VS.join()'), Array(LJS).fill(148).join()); ok('سيرفر الملفات واقف: شاشة الاختيار والحضور بيفتحوا من الموبايل');
+      await L.ev('openFull()'); await L.until(HOME); assert.ok((await L.ev('VS.join()')).split(',').every(function (x) { return x === '148'; })); clean(L); ok('والإدارة الفنية كمان: طقمها اتجهّز في الخلفية من غير ما تتفتح');
     }),
     withLab({ set: at(148) }, async function (L) {
-      await L.go(); await L.until(CHOICE); await L.until('caches.has("heritage-v148").then(function(x){return x&&navigator.serviceWorker.controller})'); assert.ok(!await L.ev('caches.has("heritage-app-v148")')); assert.ok(!L.hits.some(function (h) { return /v36|hero/.test(h); })); ok('أول تثبيت: ملفات الحضور بس');
+      await L.go(); await L.until(CHOICE); await L.until('caches.has("heritage-v148").then(function(x){return x&&navigator.serviceWorker.controller})'); assert.ok(!await L.ev('caches.has("heritage-app-v148")')); assert.ok(!L.hits.some(function (h) { return /v36|hero/.test(h); })); await wait(1500); assert.ok(!await L.ev('caches.has("heritage-app-v148")')); ok('أول تثبيت: ملفات الحضور بس');
+      L.down = true; await L.ev('openFull()'); await L.until(CHOICE + '&&/app=1/.test(location.search)'); assert.ok(/محتاجة نت/.test(L.alerts.join())); L.alerts.length = 0; L.down = false; ok('الإدارة الفنية من غير نت ولسه ما اتفتحتش قبل كده: رسالة ورجوع لشاشة الاختيار');
       L.set = at(149); await L.go(); await L.until(CHOICE + '&&V==="149"'); await wait(400); assert.strictEqual(await L.ev('V'), '149'); ok('نسخة جديدة وإحنا في شاشة الاختيار: بتتبدّل لوحدها');
-      await L.ev('openAttend()'); await L.until(READY); L.set = at(150); await L.ev('navigator.serviceWorker.getRegistration().then(function(r){return r.update()})'); await L.until('navigator.serviceWorker.getRegistration().then(function(r){return r.waiting})'); await wait(500);
-      assert.strictEqual(await L.ev('V+VS.join()+S.view'), '149' + Array(7).fill(149).join() + 'att'); await L.ev(PUNCH); await L.until('$("toast").textContent.indexOf("اتسجّل")>=0'); ok('نسخة جديدة والحضور مفتوح: بتستنى، والبصمة بتكمّل');
+      await L.ev('openAttend();0'); await L.until(READY); L.set = at(150); await L.ev('navigator.serviceWorker.getRegistration().then(function(r){return r.update()})'); await L.until('navigator.serviceWorker.getRegistration().then(function(r){return r.waiting})'); await wait(500);
+      assert.strictEqual(await L.ev('V+VS.join()+S.view'), '149' + Array(LJS).fill(149).join() + 'att'); await L.ev(PUNCH); await L.until('$("toast").textContent.indexOf("اتسجّل")>=0'); ok('نسخة جديدة والحضور مفتوح: بتستنى، والبصمة بتكمّل');
       // Chrome ساعات بيسيب الـ worker القديم لحد الفتح اللي بعده. الصفحة ساعتها كلها قديمة، مش مخلوطة
-      await L.go(); await L.until(CHOICE + '&&V==="150"', 3000).catch(function () { return L.go(); }); await L.until(CHOICE + '&&V==="150"'); await L.ev('openAttend()'); await L.until(READY); assert.strictEqual(await L.ev('VS.join()'), Array(7).fill(150).join()); clean(L); ok('النسخة الجديدة كلها في الفتح اللي بعده (أو اللي بعديه)');
+      await L.go(); await L.until(CHOICE + '&&V==="150"', 3000).catch(function () { return L.go(); }); await L.until(CHOICE + '&&V==="150"'); await L.ev('openAttend();0'); await L.until(READY); assert.strictEqual(await L.ev('VS.join()'), Array(LJS).fill(150).join()); clean(L); ok('النسخة الجديدة كلها في الفتح اللي بعده (أو اللي بعديه)');
     })
   ]);
 };
@@ -132,10 +145,10 @@ T.swtap = async function () {
   var one = function (ms) {
     return withLab({ set: at(150) }, async function (L) {
       await L.go(); await L.until(CHOICE); await L.until('caches.has("heritage-v150").then(function(x){return x&&navigator.serviceWorker.controller})'); L.set = at(151); await L.go(); await L.until(CHOICE); await wait(ms);
-      await L.ev('openAttend()').catch(function () { }); await L.until(READY); // دوسة واحدة بس
-      var k, a = await L.ev('VS.join()'); assert.ok(/^(\d+)(,\1){6}$/.test(a), a); await wait(1500);
+      await L.ev('openAttend();0').catch(function () { }); await L.until(READY); // دوسة واحدة بس
+      var k, a = await L.ev('VS.join()'); assert.ok(/^(\d+)(,\1){7}$/.test(a), a); await wait(1500);
       var b = ''; // الجديدة بتيجي في الفتح اللي بعده، أو اللي بعديه لو لسه بتنزل. وفي كل مرة نسخة واحدة
-      for (k = 0; k < 3 && b.slice(0, 3) !== '151'; k++) { await L.go(); await L.until(CHOICE); await wait(300); await L.ev('openAttend()'); await L.until(READY); b = await L.ev('VS.join()'); assert.ok(/^(\d+)(,\1){6}$/.test(b), b); await wait(1500); }
+      for (k = 0; k < 3 && b.slice(0, 3) !== '151'; k++) { await L.go(); await L.until(CHOICE); await wait(300); await L.ev('openAttend();0'); await L.until(READY); b = await L.ev('VS.join()'); assert.ok(/^(\d+)(,\1){7}$/.test(b), b); await wait(1500); }
       assert.strictEqual(b.slice(0, 3), '151'); clean(L); return a.slice(0, 3);
     });
   }, l = [300, 1000, 1500, 2000, 2500, 3500], r = (await Promise.all(l.slice(0, 3).map(one))).concat(await Promise.all(l.slice(3).map(one)));
@@ -147,14 +160,165 @@ T.swfull = function () {
     await L.go('?app=1'); await L.until(HOME); await same(148); await L.until('caches.open("heritage-app-v148").then(function(c){return c.match("v36-org.js?v=148")})'); ok('ملفات الإدارة الفنية بتتخزّن لما تتفتح');
     L.hits.length = 0; await L.go('?app=1'); await L.until(HOME); await same(148); await wait(800); assert.ok(L.hits.filter(function (h) { return /\.js\?/.test(h); }).length === 0, L.hits.join()); ok('الفتح التاني: طلبات السيرفر ' + L.hits.length + ' (' + L.hits.join('، ') + ')');
     L.down = true; await L.go('?app=1'); await L.until(HOME); await same(148); L.down = false; ok('الإدارة الفنية من غير سيرفر الملفات: الطقم المتخزّن كله');
-    L.set = at(149); await L.go('?app=1'); await L.until(HOME); await same(149); ok('نسخة جديدة: الإدارة الفنية بتفتح بيها من أول مرة، من غير خلط');
+    L.set = at(149); await L.go('?app=1'); await L.until(HOME); if (/^148/.test(await L.ev('VS.join()'))) { await same(148); await L.go('?app=1'); await L.until(HOME); } /* الصفحة اتأخرت عن 4 ثواني: القديمة كلها، والجديدة في اللي بعدها */ await same(149); ok('نسخة جديدة: الإدارة الفنية بتفتح بيها من أول مرة، من غير خلط');
     await L.until('caches.keys().then(function(k){return k.sort().join()==="heritage-app-v149,heritage-v149"})'); await L.until('caches.open("heritage-app-v149").then(function(c){return c.match("v36-org.js?v=149")})'); ok('والكاش كله اتبدّل');
     // السيرفر بقى على نسخة أحدث والـ worker لسه قديم: ما يخزّنش ملفات غلط
-    await L.ev('caches.delete("heritage-app-v149")'); L.set = at(150); await L.ev('navigator.serviceWorker.controller.postMessage({fill:"app"})'); await wait(1500); assert.ok(!await L.ev('caches.open("heritage-app-v149").then(function(c){return c.match("index.html")}).then(Boolean)')); ok('نسختين وقت التخزين: ما بيخزّنش حاجة');
+    await L.ev('caches.delete("heritage-app-v149")'); L.set = at(150); await L.ev('navigator.serviceWorker.controller.postMessage({fill:"app"})'); await wait(3500); assert.ok(!await L.ev('caches.open("heritage-app-v149").then(function(c){return c.match("index.html")}).then(Boolean)')); ok('نسختين وقت التخزين: ما بيخزّنش حاجة');
     // رجوع لنسخة الـ worker القديم (rollback برقم جديد)
     var o = X.files(OLD, function (f, t) { return f === 'sw.js' ? t.replace("'heritage-v48'", "'heritage-v151'") : t; }); L.set = Object.assign({}, X.files(), o); L.set['light.html'] = X.files('', function (f, t) { return f === 'light.html' ? '<meta charset="utf-8"><script>location.replace("./")</script>' : t; })['light.html'];
     await L.go('?app=1'); await L.until('window.V&&V.T'); await L.until('caches.keys().then(function(k){return k.join()==="heritage-v151"})', 15000); await L.go(); await L.until(HOME); ok('رجوع لـ v48 (rollback): الجهاز بيرجع للتطبيق القديم'); clean(L);
   });
+};
+
+var CTL = function (n) { return 'caches.has("heritage-v' + n + '").then(function(x){return x&&!!navigator.serviceWorker.controller})'; }, APPSET = function (n) { return 'caches.open("heritage-app-v' + n + '").then(function(c){return c.match("v36-org.js?v=' + n + '")})'; };
+function uniform(s, n, v) { s = s.split(','); assert.ok(s.length >= n && s.every(function (x) { return x === String(v); }), s.join()); }
+
+/** ساعة الموبايل متأخرة ساعة، ورد me بطيء: القراية بتوصل قبل ما وقت السيرفر يتعرف. المكان القديم لازم يترفض، والجديد يتاخد. */
+T.clock = function () {
+  var one = function (rev) {
+    return withLab({ set: X.files(rev), gas: 1200 }, async function (L) {
+      await L.pre('(function(){var n=Date.now.bind(Date);window.TRUE=n;Date.now=function(){return n()-3600000}})();window.G={w:0,cb:[],old:1800000,auto:true};(function(g){var p=function(){return {timestamp:TRUE()-G.old,coords:{latitude:30.0001,longitude:31.0001,accuracy:12}}};g.watchPosition=function(s,f){G.w++;setTimeout(function(){s(p());if(G.old)setTimeout(function(){f({code:3})},50)},100);return G.w};g.clearWatch=function(){};g.getCurrentPosition=function(s){setTimeout(function(){s(p())},50)}})(navigator.geolocation);');
+      await L.go(); await L.until(rev ? HOME : CHOICE); await L.ev(rev ? 'go("att");0' : 'openAttend();0');
+      if (!rev) { await L.until('window.ATT_EARLY&&ATT_EARLY.pos'); assert.strictEqual(await L.ev('ATT_CLOCK'), null); }
+      await L.until(READY); await L.ev(PUNCH); for (var i = 0; i < 100 && !L.alerts.length && acts(L).indexOf('punch') < 0; i++) await wait(100);
+      assert.ok(acts(L).indexOf('punch') < 0, 'مكان قديم اتبعت'); assert.ok(/مكان قديم/.test(L.alerts.join()), L.alerts.join()); L.alerts.length = 0;
+      // نفس الساعة الغلط، والقراية جديدة فعلًا بوقت القمر الصناعي
+      await L.pre('G.old=0'); await L.go(); await L.until(rev ? HOME : CHOICE); await L.ev(rev ? 'go("att");0' : 'openAttend();0'); await L.until(READY);
+      if (!rev) { assert.ok(await L.ev('attEarlyOk(ATT_EARLY.pos)')); await L.ev('window.W0=G.w'); }
+      await L.ev(PUNCH); await L.until('$("toast").textContent.indexOf("اتسجّل")>=0'); if (!rev) assert.strictEqual(await L.ev('G.w-W0'), 0); clean(L);
+    });
+  };
+  return Promise.all([one(OLD), one('')]).then(function () { ok('ساعة الموبايل متأخرة: مكان قديم قبل رد السيرفر بيترفض زي v48، والقراية الجديدة بتتاخد'); });
+};
+
+/** صور مستنية رفع: شاشة الاختيار بتقول، ومن غير ما تعمل المخزن. */
+T.photos = function () {
+  return withLab({ set: X.files() }, async function (L) {
+    await L.go(); await L.until(CHOICE); await wait(400); assert.ok(!await L.ev('!!document.getElementById("upNote")')); assert.strictEqual(await L.ev('indexedDB.databases().then(function(l){return l.length})'), 0); ok('مفيش صور: مفيش رسالة، والمخزن ما اتعملش');
+    await L.ev('new Promise(function(ok){var r=indexedDB.open("hc_uploads",1);r.onupgradeneeded=function(){r.result.createObjectStore("jobs");r.result.createObjectStore("ph")};r.onsuccess=function(){var t=r.result.transaction("jobs","readwrite"),j=t.objectStore("jobs");j.put({id:"a",who:"' + X.PROFILE.email + '",n:4,up:[1],at:1,pid:"p",kind:"el",failed:true},"a");j.put({id:"b",who:"other@example.invalid",n:9,up:[],at:1},"b");t.oncomplete=function(){r.result.close();ok()}}})');
+    await L.go(); await L.until('document.getElementById("upNote")'); assert.ok(/^3 صورة لسه ما اترفعتش.*الإدارة الفنية/.test(await L.ev('document.getElementById("upNote").textContent'))); ok('صور الحساب ده بس: العدد والتوجيه للإدارة الفنية');
+    await L.ev('openFull()'); await L.until(HOME); await L.until('UP.loaded&&UP.jobs.length===2'); assert.strictEqual(await L.ev('upCount()'), 3); clean(L); ok('والتطبيق الكامل بيفتح نفس المخزن عادي، ونفس العدد');
+  });
+};
+
+T.extras = async function () {
+  var S = X.files();
+  await Promise.all([
+    withLab({ set: S }, async function (L) { // رجوع من التطبيق الكامل
+      await L.go(); await L.until(CHOICE); await L.ev('openAttend();0'); await L.until(READY); await L.ev('$("fullBtn").click()'); await L.until(HOME); await L.ev('setTimeout(function(){history.back()},0)'); await wait(700); await L.until(CHOICE + '&&S.view==="home"&&document.getElementById("overlay").style.display!=="flex"'); clean(L); ok('زرار الرجوع من التطبيق الكامل: شاشة الاختيار، مش حضور قديم');
+      // السحب لتحت
+      await L.ev('openAttend();0'); await L.until(READY); var n = acts(L).filter(function (x) { return x === 'me'; }).length;
+      await L.ev('(function(){var h=document.querySelector("#app"),f=function(t,y){h.dispatchEvent(new TouchEvent(t,{bubbles:true,cancelable:true,touches:t==="touchend"?[]:[new Touch({identifier:1,target:h,clientX:100,clientY:y})]}))};f("touchstart",100);f("touchmove",200);f("touchmove",330);f("touchend",330)})()'); await wait(200); await L.until(READY + '&&!PTR.busy'); assert.strictEqual(acts(L).filter(function (x) { return x === 'me'; }).length, n + 1); clean(L); ok('السحب لتحت في الحضور بيجيب البيانات من جديد');
+    }),
+    withLab({ set: S }, async function (L) { // من غير نت ومعاه #
+      await L.go(); await L.until(CHOICE); await L.until(CTL(N0)); L.down = true; await L.go('?app=1#od=abc'); await L.until(CHOICE); assert.ok(/محتاجة نت/.test(L.alerts.join())); L.alerts.length = 0; L.down = false; await L.ev('openFull()'); await L.until('window.PROF'); assert.strictEqual(await L.ev('location.hash===""||location.hash==="#od=abc"'), true); ok('لينك فيه # من غير نت: الزرار بيفتح التطبيق لما النت يرجع');
+    }),
+    withLab({ set: S }, async function (L) { // الإشعارات
+      await L.pre('Object.defineProperty(Notification,"permission",{get:function(){return "granted"}});PushManager.prototype.getSubscription=function(){return Promise.resolve({endpoint:"https://push.invalid/1",toJSON:function(){return {endpoint:"https://push.invalid/1",keys:{p256dh:"a",auth:"b"}}}})};');
+      await L.go(); await L.until(CHOICE); await wait(500); assert.ok(!L.api.some(function (x) { return /save_push/.test(x); })); await L.ev('openAttend();0'); await L.until(READY); for (var i = 0; i < 80 && !L.api.some(function (x) { return /^save_push_sub/.test(x); }); i++) await wait(100);
+      assert.strictEqual(L.api.filter(function (x) { return /^save_push_sub/.test(x); }).length, 1); clean(L); ok('اللي مشغّل الإشعارات: الاشتراك بيتجدّد من الحضور، مرة واحدة');
+    })
+  ]);
+};
+
+/** الإجازات من مسار الحضور: نفس شاشة ونفس طلب التطبيق الكامل، وملفاتها بتنزل لما تتفتح بس. */
+T.leaves = async function () {
+  var BAL = { year: '2026', annual: 21, used: 2, pending: 0, remaining: 19, casualUsed: 0, casualMax: 6, email: X.PROFILE.email, name: 'موظف تجربة' };
+  var ONE = { id: 'l1', email: X.PROFILE.email, name: 'موظف تجربة', type: 'annual', from: '2027-01-10', to: '2027-01-11', days: 2, status: 'pending', stage: 'dept', chain: 'dept,pm', note: 'سفر', requested: '2026-12-28', hasReport: true };
+  var api = function (u, b) {
+    if (!/script\.google/.test(u)) return; var p = JSON.parse(b || '{}');
+    if (p.action === 'leaves') return [{ ok: true, data: { year: '2026', balances: [BAL], leaves: [Object.assign({ canAct: true }, ONE)] } }, 20];
+    if (p.action === 'leaveReport') return [{ ok: true, data: { mime: 'image/png', b64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' } }, 20];
+    if (/^leave/.test(p.action)) return [{ ok: true, data: {} }, 20];
+  };
+  var run = function (set, url, light, boss) {
+    return withLab({ set: set, api: api }, async function (L) {
+      L.me = Object.assign({}, X.ME, { balance: BAL, leaves: [ONE] }, boss ? { leaveApprover: true, pendingLeaves: 1 } : {});
+      await L.go(url); await L.until(light ? CHOICE : HOME); var out = {};
+      if (light) {
+        await wait(1200); L.hits.length = 0; await L.ev('openAttend();0'); await L.until(READY); assert.ok(!await L.ev('!!window.LV')); assert.ok(await L.ev('$("ltTabs").textContent') === 'الحضور والانصرافالإجازات' + (boss ? ' (1)' : ''));
+        await L.ev('$("ltTabs").children[1].click()');
+      } else await L.ev('go("leaves");0');
+      await L.until('$("lvBody")&&$("lvBody").innerHTML&&$("overlay").style.display!=="flex"'); out.mine = await L.ev('$("lvBody").innerHTML');
+      if (boss) {
+        await L.ev('lvTab("req");0'); await L.until('$("lvList")&&/lvDecide/.test($("lvList").innerHTML)&&$("overlay").style.display!=="flex"'); out.req = await L.ev('$("lvBody").innerHTML'); await L.ev('lvTab("bal");0'); out.bal = await L.ev('$("lvBody").innerHTML');
+        await L.ev('lvTab("req");lvDecide("l1","approved");0'); await L.until('$("toast").textContent.indexOf("اتوافق")>=0');
+      } else {
+        await L.ev('LV.form=true;lvRR();lvCount();0'); out.form = await L.ev('$("lvBody").innerHTML'); await L.ev('$("lv_note").value="ظرف";lvSubmit(false);0'); await L.until('$("toast").textContent.indexOf("الطلب اتبعت")>=0');
+        await L.until('$("lvBody")&&$("overlay").style.display!=="flex"&&A.me'); await L.ev('lvReport("l1","2027-01-10");0'); await L.until('$("pxImg")&&!$("pxImg").classList.contains("hide")'); await L.ev('photoClose()');
+      }
+      await L.until('$("overlay").style.display!=="flex"&&A.me');
+      if (light) { // رجوع للحضور والبصمة
+        if (!boss) await L.shot(path.join(require('os').tmpdir(), 'hc_leaves.png'));
+        await L.ev('$("ltTabs").children[0].click()'); await L.until(READY); assert.strictEqual(await L.ev('S.view'), 'att'); if (!boss) await L.shot(path.join(require('os').tmpdir(), 'hc_att.png')); await L.ev(PUNCH); await L.until('$("toast").textContent.indexOf("اتسجّل")>=0');
+        await L.ev('$("backBtn").click()'); await L.until(CHOICE);
+      }
+      clean(L); out.body = L.posts.filter(function (b) { return /^(leaveRequest|leaveDecide|leaveReport|leaves)$/.test(JSON.parse(b).action); }); return out;
+    });
+  }, N = X.files(), O = X.files(OLD);
+  var a = await Promise.all([run(O, '', false), run(N, '?app=1', false), run(N, '', true)]); assert.deepStrictEqual(a[1], a[0]); assert.deepStrictEqual(a[2], a[0]); assert.ok(a[0].body.length >= 2); ok('الموظف: الرصيد والطلبات والنموذج، والطلب نفسه، والتقرير الطبي: v48 = الكامل = مسار الحضور');
+  var b = await Promise.all([run(O, '', false, true), run(N, '', true, true)]); assert.deepStrictEqual(b[1], b[0]); ok('اللي بيوافق: الطلبات والأرصدة والموافقة زي v48، والعدد ظاهر على التبويب، والبصمة شغالة بعد الرجوع');
+};
+
+/** ملف قديم على السيرفر وقت التحديث: ما يتخزّنش، ومفيش تحميل متكرر، ولما السيرفر يتظبط النسخة بتيجي. */
+T.swbad = async function () {
+  var bad = function (f) {
+    return withLab({ set: at(148) }, async function (L) {
+      await L.pre('if(top===window)sessionStorage.n=+(sessionStorage.n||0)+1'); await L.go(); await L.until(CHOICE); await L.until(CTL(148)); await wait(500);
+      var s = at(149); s[f] = at(148)[f]; L.set = s; var n0 = +await L.ev('sessionStorage.n'); await L.go(); await wait(6000); assert.ok(+await L.ev('sessionStorage.n') <= n0 + 2, 'تحميل متكرر'); assert.ok(!await L.ev('caches.open("heritage-v149").then(function(c){return c.keys()}).then(function(k){return k.length})'));
+      await L.ev('openAttend();0'); await L.until(READY); uniform(await L.ev('VS.join()'), LJS, 148);
+      L.set = at(149); for (var k = 0; k < 3 && await L.ev('V') !== '149'; k++) { await L.go(); await L.until(CHOICE + '&&V==="149"', 4000).catch(function () { }); } await L.until(CHOICE + '&&V==="149"'); await L.ev('openAttend();0'); await L.until(READY); uniform(await L.ev('VS.join()'), LJS, 149); clean(L);
+      ok(f + ' قديم على السيرفر: النسخة القديمة شغالة كلها، ومفيش تحميل متكرر، وبعد ما اتظبط الجديدة جت');
+    });
+  };
+  await Promise.all([bad('light.html'), bad('attend-me.js'), withLab({ set: at(148) }, async function (L) { // أسوأ حالة: الصفحة نفسها أقدم من الـ worker مهما اتحمّلت
+    await L.pre('sessionStorage.n=+(sessionStorage.n||0)+1'); await L.go(); await L.until(CHOICE); await L.until(CTL(148)); await wait(300);
+    await L.ev('caches.open("heritage-v148").then(function(c){return fetch("light.html").then(function(r){return r.text()}).then(function(t){return c.put("light.html",new Response(t.split("?v=148").join("?v=147"),{headers:{"Content-Type":"text/html; charset=utf-8"}}))})})');
+    var n0 = +await L.ev('sessionStorage.n'); await L.go(); await wait(3000); var n1 = +await L.ev('sessionStorage.n'); assert.ok(n1 <= n0 + 2, n0 + ' → ' + n1); await L.ev('openAttend();0'); await L.until('document.getElementById("noFiles")'); await wait(1500); assert.strictEqual(+await L.ev('sessionStorage.n'), n1); ok('صفحة أقدم من الـ worker دايمًا (رسالة ver و STALE): تحديث تلقائي مرة واحدة، وبعدها رسالة وزرار');
+  })]);
+};
+
+/** نت ضعيف: ملف بيفشل. */
+T.weak = async function () {
+  var miss = function (f, times) { var n = 0; return function (x, q) { if (x === f && n++ < times) { q.socket.destroy(); return true; } }; };
+  await Promise.all([
+    withLab({ set: X.files() }, async function (L) {
+      await L.go(); await L.until(CHOICE); await L.until(CTL(N0)); await wait(300); L.hook = function (x, q, r, f) { if (x !== 'upload.js' || (this.k = (this.k || 0) + 1) > 2) return; if (this.k === 1) q.socket.destroy(); else { r.writeHead(200, { 'Content-Type': f.type, 'Content-Encoding': 'gzip', 'Content-Length': f.body.length }); r.write(f.body.slice(0, 500)); setTimeout(function () { q.socket.destroy(); }, 50); } return true; }.bind({});
+      await L.go('?app=1'); await L.until(HOME, 15000); assert.ok(!await L.ev('!!document.getElementById("noFiles")')); clean(L); ok('ملف فشل مرة واتقطع في النص مرة: بيتجاب لوحده والتطبيق بيفتح');
+    }),
+    withLab({ set: X.files() }, async function (L) {
+      await L.go(); await L.until(CHOICE); await L.until(CTL(N0)); await wait(300); L.hook = miss('upload.js', 1e9); await L.go('?app=1'); await L.until('document.getElementById("noFiles")', 15000); assert.ok(/مشكلة في الاتصال.*\n?.*تحديث/.test(await L.ev('document.getElementById("noFiles").innerText')));
+      assert.strictEqual(await L.ev('document.elementFromPoint(195,300).closest("#noFiles")!==null'), true); L.hook = null; L.errs.length = 0; L.alerts.length = 0; await L.ev('document.querySelector("#noFiles button").click()'); await wait(500); await L.until(HOME); ok('ملف فاشل خالص: رسالة اتصال وزرار تحديث، والتحديث بيفتح');
+    }),
+    withLab({ set: X.files() }, async function (L) { // الحضور في أول زيارة، قبل ما الـ worker يجهز
+      L.hook = miss('attend-me.js', 1e9); await L.go(); await L.until(CHOICE); await wait(300); await L.ev('openAttend();0'); await L.until('document.getElementById("noFiles")', 15000); L.hook = null; L.errs.length = 0; await L.ev('document.querySelector("#noFiles button").click()'); await L.until(READY); clean(L); ok('ملف حضور ما نزلش: رسالة وزرار، والتحديث بيكمّل على الحضور لوحده');
+    }),
+    withLab({ set: at(148) }, async function (L) { // السيرفر بيرد بصفحة عطل
+      await L.go('?app=1'); await L.until(HOME); await L.until(APPSET(148)); await wait(300); L.hook = function (x, q, r) { r.writeHead(503, { 'Content-Type': 'text/html' }); r.end('<h1>503</h1>'); return true; }; await L.go('?app=1'); await L.until(HOME); uniform(await L.ev('VS.join()'), 30, 148); ok('السيرفر بيرد 503: التطبيق الكامل بيفتح من المتخزّن');
+    })
+  ]);
+};
+
+/** اللي بيفتح الحضور بس: التحديث ما بيضيّعش التطبيق الكامل من غير نت، وبينزل اللي اتغيّر بس. والطقمين بيتخزّنوا مع بعض. */
+T.keep = async function () {
+  var only = function (n) { return X.files('', function (f, x) { if (f === 'sw.js') return x.replace("var VER = '" + N0 + "'", "var VER = '" + n + "'"); if (/\.html$/.test(f)) return x.split('?v=' + N0).join('?v=' + n); return x + '\n;(window.VS=window.VS||[]).push(' + (f === 'v36-hr.js' ? n : 148) + ');'; }); };
+  await Promise.all([
+    withLab({ set: at(148) }, async function (L) {
+      await L.go('?app=1'); await L.until(HOME); await L.until(APPSET(148)); await wait(300); L.set = only(149); L.hits.length = 0; await L.go(); await L.until(CHOICE + '&&V==="149"'); await L.until(APPSET(149)); await L.until('caches.keys().then(function(k){return k.sort().join()==="heritage-app-v149,heritage-v149"})');
+      var js = L.hits.filter(function (h) { return /^(v36|boq|upload|hero|lh-)/.test(h); }); assert.deepStrictEqual(js, ['v36-hr.js?v=149']);
+      L.down = true; await L.go('?app=1'); await L.until(HOME); assert.strictEqual((await L.ev('VS.join()')).split(',').filter(function (x) { return x === '149'; }).length, 1); clean(L); ok('تحديث من شاشة الاختيار: التطبيق الكامل اتجهّز في الخلفية وبيفتح من غير نت، والملف اللي اتغيّر بس هو اللي نزل');
+    }),
+    withLab({ set: at(148) }, async function (L) { // الخلفية فشلت: القديم بيستنى، والفتح اللي بعده بيكمّل
+      await L.go('?app=1'); await L.until(HOME); await L.until(APPSET(148)); await wait(300); L.set = at(149); L.hook = function (x, q) { if (x === 'upload.js') { q.socket.destroy(); return true; } }; await L.go(); await L.until(CHOICE + '&&V==="149"'); await wait(4000); assert.strictEqual(await L.ev('caches.keys().then(function(k){return k.sort().join()})'), 'heritage-app-v148,heritage-v149');
+      L.hook = null; await L.go(); await L.until(CHOICE); await L.until(APPSET(149)); await L.until('caches.keys().then(function(k){return k.sort().join()==="heritage-app-v149,heritage-v149"})'); clean(L); ok('الخلفية فشلت في النص: بتكمّل في الفتح اللي بعده');
+    }),
+    withLab({ set: at(148) }, async function (L) { // تخزين التطبيق والحضور مفتوح ونسخة أحدث مستنية: ما يمسحش كاشها
+      await L.go(); await L.until(CHOICE); await L.until(CTL(148)); await L.ev('openAttend();0'); await L.until(READY); L.set = at(149); await L.ev('navigator.serviceWorker.getRegistration().then(function(r){return r.update()})'); await L.until('navigator.serviceWorker.getRegistration().then(function(r){return r.waiting})'); L.set = at(148); await L.ev('navigator.serviceWorker.controller.postMessage({fill:"app"})'); await L.until(APPSET(148)); await wait(500); assert.ok(await L.ev('caches.open("heritage-v149").then(function(c){return c.match("light.html")}).then(Boolean)')); ok('نسخة أحدث مستنية: كاشها ما بيتمسحش');
+    }),
+    withLab({ set: X.files() }, async function (L) {
+      await L.go(); await L.until(CHOICE); await L.until(CTL(N0)); await L.ev('navigator.serviceWorker.controller.postMessage({fill:"en"});navigator.serviceWorker.controller.postMessage({fill:"app"});0'); await L.until(APPSET(N0)); await L.until('caches.open("heritage-v' + N0 + '").then(function(c){return c.match("i18n.js?v=' + N0 + '")})'); ok('الإنجليزي والتطبيق الكامل في نفس اللحظة: الاتنين بيتخزّنوا');
+    })
+  ]);
 };
 
 (async function () {

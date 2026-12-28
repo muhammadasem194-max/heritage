@@ -3,6 +3,7 @@
  * Supabase وسيرفر الحضور بيترد عليهم من هنا ببيانات وهمية، وأي عنوان تاني مقفول. مفيش أي حاجة بتوصل للسيرفر الحقيقي.
  */
 var cp = require('child_process'), crypto = require('crypto'), fs = require('fs'), https = require('https'), os = require('os'), path = require('path'), zlib = require('zlib');
+var stamp = require('./set-version.js').stamp;
 var root = path.join(__dirname, '..'), EXE = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 var MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json' };
 function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -10,10 +11,17 @@ function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 /** ملفات نسخة: من الفولدر ده، أو من commit. edit(اسم، نص) بيعدّل (لتقليد نسخة جديدة). */
 function files(rev, edit) {
   var o = {}, names = rev ? cp.execFileSync('git', ['ls-tree', '--name-only', rev], { cwd: root, encoding: 'utf8' }).trim().split('\n') : fs.readdirSync(root);
+  var raw = {};
   names.forEach(function (n) {
     if (!MIME[path.extname(n)]) return;
     var b = rev ? cp.execFileSync('git', ['show', rev + ':' + n], { cwd: root, maxBuffer: 1e8 }) : fs.readFileSync(path.join(root, n));
     if (/\.(html|js)$/.test(n)) { b = b.toString('utf8').replace(/\r\n/g, '\n'); b = Buffer.from(edit ? edit(n, b) : b); }
+    raw[n] = b;
+  });
+  // البصمات بعد التعديل، زي ما set-version.js بيعمل
+  if (/^var HASH = /m.test(raw['sw.js'])) raw['sw.js'] = Buffer.from(stamp(raw['sw.js'].toString('utf8'), function (f) { return raw[f]; }));
+  Object.keys(raw).forEach(function (n) {
+    var b = raw[n];
     var gz = /\.(html|js|svg|webmanifest)$/.test(n);
     o[n] = { type: MIME[path.extname(n)], gz: gz, body: gz ? zlib.gzipSync(b) : b, tag: '"' + crypto.createHash('md5').update(b).digest('hex') + '"' };
   });
@@ -34,13 +42,14 @@ var ME = { email: PROFILE.email, name: PROFILE.full_name, role: 'employee', empl
 
 /** بيرجّع معمل شغال. o: {set, net, cpu, gps, api(url, body) → [رد، ms]} */
 async function lab(o) {
-  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-lab-')), L = { set: o.set, hits: [], posts: [], api: [], errs: [], alerts: [], down: false, wire: [] };
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hc-lab-')), L = { set: o.set, hits: [], posts: [], api: [], paused: [], errs: [], alerts: [], down: false, wire: [] };
   var pair = cert(dir), pin = crypto.createHash('sha256').update(new crypto.X509Certificate(pair.cert).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
   // الشهادة موثوقة عند Chrome ده بس. من غير كده كاش المتصفح مش بيشتغل، والقياس يطلع غلط
   var srv = https.createServer(pair, function (q, r) {
     var u = q.url.split('?'), n = decodeURIComponent(u[0]).replace(/^\/heritage\//, '') || 'index.html', f = L.set[n];
     L.hits.push(n + (u[1] ? '?' + u[1] : ''));
     if (L.down) return q.socket.destroy();
+    if (L.hook && L.hook(n, q, r, f)) return; // عطل مقصود في ملف معيّن
     if (!f) { r.writeHead(404); return r.end(); }
     var h = { 'Content-Type': f.type, ETag: f.tag, 'Cache-Control': 'max-age=600' };
     if (q.headers['if-none-match'] === f.tag) { r.writeHead(304, h); return r.end(); }
@@ -66,7 +75,7 @@ async function lab(o) {
     var c = o.api && o.api(u, body, L); if (c) return c;
     if (/script\.google/.test(u)) {
       var a = JSON.parse(body || '{}').action;
-      return [{ ok: true, data: a === 'me' ? L.me : a === 'punch' ? { time: '09:00', siteName: 'موقع التجربة', late: 0, now: { iso: new Date().toISOString() } } : a === 'admin' ? { employees: [], settings: L.me.settings, sites: L.me.sites, leaves: [], devices: [] } : { state: 'ok' } }, o.gas || 50];
+      return [{ ok: true, data: a === 'me' ? Object.assign({}, L.me, { now: Object.assign({}, L.me.now, { iso: new Date().toISOString() }) }) : a === 'punch' ? { time: '09:00', siteName: 'موقع التجربة', late: 0, now: { iso: new Date().toISOString() } } : a === 'admin' ? { employees: [], settings: L.me.settings, sites: L.me.sites, leaves: [], devices: [] } : { state: 'ok' } }, o.gas || 50];
     }
     var f = u.split('/').pop().split('?')[0];
     return [{ my_profile: L.profile, v36_load: { records: [], access: [], settings: {} }, v36_people: { users: [], workers: [] }, v36_bq_all: {}, my_perms: null }[f] || (f === 'my_perms' ? null : []), o.sb || 20];
@@ -80,7 +89,7 @@ async function lab(o) {
       send('Network.enable', {}, S); if (o.net) send('Network.emulateNetworkConditions', o.net, S);
       send('Runtime.runIfWaitingForDebugger', {}, S);
     } else if (m.method === 'Fetch.requestPaused') {
-      var q = p.request, body = q.postData || '';
+      var q = p.request, body = q.postData || ''; L.paused.push(q.method + ' ' + q.url.split('/').pop().slice(0, 16));
       if (q.method === 'OPTIONS') return send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 204, responseHeaders: CORS }, s);
       if (/script\.google/.test(q.url)) L.posts.push(body);
       var a = api(q.url, body); await wait(a[1]);
@@ -104,7 +113,7 @@ async function lab(o) {
   // مكان ثابت بقراية جديدة كل مرة (المحاكاة بتاعة Chrome المخفي ما بتبعتش قراية)
   await send('Page.addScriptToEvaluateOnNewDocument', { source: '(function(g){if(!g)return;var n=0;g.watchPosition=function(s){setTimeout(function(){s({timestamp:Date.now(),coords:{latitude:30.0001,longitude:31.0001,accuracy:12.4}})},' + (o.gps || 100) + ');return ++n};g.clearWatch=function(){}})(navigator.geolocation)' });
   L.ev = async function (x) { var r = await Promise.race([wait(15000).then(function () { throw new Error('ما ردّش: ' + x.slice(0, 120)); }), send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true, userGesture: true })]); if (r.exceptionDetails) throw new Error(x.slice(0, 120) + ' → ' + (r.exceptionDetails.exception || {}).description); return r.result && r.result.value; };
-  L.until = async function (x, ms) { var end = Date.now() + (ms || 10000); while (Date.now() < end) { try { if (await L.ev('Promise.resolve(' + x + ').then(Boolean)')) return; } catch (e) { } await wait(40); } throw new Error('ما حصلش: ' + x + ' | ' + JSON.stringify(await L.ev('(async function(){var r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration(),s=function(w){return w&&w.state};return [location.href,typeof V==="string"?V:"","sw",r&&[s(r.installing),s(r.waiting),s(r.active)].join("/"),await caches.keys(),window.S&&S.view,(document.body||{}).innerText].join(" | ").slice(0,400)})()').catch(String)) + ' ' + L.alerts.join() + L.errs.join() + ' طلبات: ' + L.hits.slice(-12).join() + ' ردود: ' + L.api.slice(-10).join()); };
+  L.until = async function (x, ms) { var end = Date.now() + (ms || 10000); while (Date.now() < end) { try { if (await Promise.race([L.ev('Promise.resolve(' + x + ').then(Boolean)'), wait(2500)])) return; /* الصفحة لو اتبدّلت في النص الرد بيضيع */ } catch (e) { } await wait(40); } throw new Error('ما حصلش: ' + x + ' | ' + JSON.stringify(await L.ev('(async function(){var r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration(),s=function(w){return w&&w.state};return [location.href,typeof V==="string"?V:"","sw",r&&[s(r.installing),s(r.waiting),s(r.active)].join("/"),await caches.keys(),window.S&&S.view,(document.body||{}).innerText].join(" | ").slice(0,400)})()').catch(String)) + ' ' + L.alerts.join() + L.errs.join() + ' طلبات: ' + L.hits.slice(-12).join() + ' ردود: ' + L.api.slice(-10).join() + ' اتمسكت: ' + L.paused.slice(-14).join() + ' مستنية: ' + Object.keys(reqs).map(function (k) { return reqs[k]; }).filter(function (x) { return !x.b && !/127\.0\.0\.1|fonts/.test(x.u); }).map(function (x) { return x.u.split('/').pop().slice(0, 20); }).slice(-8).join()); };
   L.pre = function (src) { return send('Page.addScriptToEvaluateOnNewDocument', { source: src }); };
   L.go = function (u) { return send('Page.navigate', { url: base + (u || '') }); };
   L.shot = async function (f) { fs.writeFileSync(f, Buffer.from((await send('Page.captureScreenshot')).data, 'base64')); };

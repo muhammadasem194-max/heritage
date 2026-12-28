@@ -97,6 +97,8 @@ function attClock(r, sent) {
 function attTick() { return window.performance && performance.now ? performance.now() : Date.now(); }
 /** عمر القراية من ساعة ما وصلت. بناخد الأكبر من العدّاد والساعة، لأن العدّاد ممكن يقف والموبايل نايم. */
 function attPosAge(p) { return Math.max(Date.now() - p.at, p.t == null ? 0 : attTick() - p.t); }
+/** قراية عمرها age بساعة الموبايل: جديدة؟ لو وقت السيرفر معروف بنقيس عليه كمان. */
+function attPosNew(age) { var c = ATT_CLOCK; return c ? Math.abs(age) <= ATT_POS_OLD || age + c.lo <= ATT_POS_OLD && age + c.hi >= -ATT_POS_OLD : age <= ATT_POS_OLD; }
 /**
  * فاحص لقرايات محاولة واحدة: بيرجّع {lat,lng,acc,at,t} للقراية الجديدة، وnull للقديمة.
  * وقت القراية ممكن يكون بساعة الموبايل أو بساعة القمر الصناعي، وساعة الموبايل ممكن تكون غلط. فالقراية جديدة لو وقتها قريب من
@@ -108,10 +110,9 @@ function attPosCheck() {
     var now = Date.now(), ts = +p.timestamp || now, age = now - ts, was = prev;
     prev = { ts: ts, now: now };
     var live = was && now - was.now >= 500 && ts > was.ts && Math.abs((ts - was.ts) - (now - was.now)) <= 3000;
-    var c = ATT_CLOCK, near = age >= 0 && age <= ATT_POS_OLD;
-    var fresh = c ? Math.abs(age) <= ATT_POS_OLD || age + c.lo <= ATT_POS_OLD && age + c.hi >= -ATT_POS_OLD : age <= ATT_POS_OLD;
-    if (!fresh && !live) return null;
-    return { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), at: near ? ts : now, t: attTick() - (near ? age : 0) };
+    var near = age >= 0 && age <= ATT_POS_OLD;
+    if (!attPosNew(age) && !live) return null;
+    return { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), at: near ? ts : now, t: attTick() - (near ? age : 0), age: age, live: !!live };
   };
 }
 /** مكان الموبايل: الـ GPS لحد 30 ثانية (12 لو لقى مكان)، ولو ما لقاش خالص، المكان من الواي فاي والشبكة. الاتنين بيطلبوا قراية جديدة (maximumAge 0). الخطأ فيه why للتسجيل. */
@@ -317,16 +318,18 @@ function attTellRefused(type, e) {
 /**
  * المسار الخفيف (light.html) بيبدأ يحدد المكان أول ما شاشة الحضور تفتح، بنفس attGetPos وشروطها.
  * القراية دي بتتاخد للبصمة مرة واحدة، ولو دقتها مقبولة وعمرها دقيقة أو أقل بس. غير كده قراية جديدة زي العادي.
+ * وممكن تكون اتاخدت قبل ما وقت السيرفر يوصل، فبتتفحص تاني بيه (attEarlyOk). ولو وقت السيرفر لسه مش معروف ما بتتاخدش.
  */
 var ATT_EARLY = null;
+function attEarlyOk(p) { return !!p && !!ATT_CLOCK && (p.live || attPosNew(p.age)) && p.acc <= attMaxAcc() && attPosAge(p) <= ATT_POS_USE; }
 function attPosEarly() {
   var w = ATT_EARLY;
-  if (w && (w.end ? w.pos && attPosAge(w.pos) <= ATT_POS_OLD : attTick() - w.t < 50000)) return;
+  if (w && (w.end ? attEarlyOk(w.pos) && attPosAge(w.pos) <= ATT_POS_OLD : attTick() - w.t < 50000)) return;
   w = ATT_EARLY = { t: attTick(), end: false, pos: null };
   w.p = attGetPos().then(function (p) { w.end = true; return (w.pos = p); }, function () { w.end = true; return null; });
 }
 function attPunchPos() {
-  var w = ATT_EARLY, ok = function (p) { return !!p && p.acc <= attMaxAcc() && attPosAge(p) <= ATT_POS_USE; };
+  var w = ATT_EARLY, ok = attEarlyOk;
   ATT_EARLY = null;
   if (w && ok(w.pos)) return Promise.resolve(w.pos);
   var now = attGetPos();

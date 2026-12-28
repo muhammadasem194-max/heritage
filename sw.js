@@ -5,48 +5,82 @@
 // النسخة الجديدة بتنزل في الخلفية وبتستنى. بتستلم لما الصفحة تقول (شاشة الاختيار، أو التطبيق الكامل بعد ما يحمّل) أو لما التطبيق يتقفل، فمفيش بصمة بتتقطع ولا ملفات نسختين بتتخلط.
 // أي تعديل في أي ملف لازم معاه رقم نسخة جديد: ‎node tools/set-version.js <رقم>
 var VER = '49', LIGHT = 'heritage-v' + VER, APP = 'heritage-app-v' + VER, NET_WAIT = 4000;
-var LIGHT_JS = ['base.js', 'icons.js', 'config.js', 'attend-core.js', 'attend-me.js', 'sb.js', 'accounts.js'];
+var LIGHT_JS = ['base.js', 'icons.js', 'config.js', 'attend-core.js', 'attend-me.js', 'sb.js', 'accounts.js', 'refresh.js', 'push.js', 'sector.js', 'attend-leaves.js', 'xlsx.js', 'photos.js'];
 var LIGHT_FILES = ['light.html', 'logo.svg'].concat(LIGHT_JS.map(ver));
-var APP_JS = ['i18n.js', 'coding.js', 'drive.js', 'attend.js', 'sector.js', 'push.js', 'chat.js', 'refresh.js', 'upload.js', 'xlsx.js', 'pdf.js', 'plan.js', 'boq.js', 'photos.js', 'labor.js', 'safety.js', 'posts.js', 'sheets.js', 'payroll.js', 'projrep.js', 'ui.js', 'v36-core.js', 'v36-ui.js', 'v36-hr.js', 'v36-proj.js', 'v36-proc.js', 'v36-perm.js', 'v36-ext.js', 'v36-org.js'];
+var APP_JS = ['i18n.js', 'coding.js', 'drive.js', 'attend.js', 'chat.js', 'upload.js', 'pdf.js', 'plan.js', 'boq.js', 'labor.js', 'safety.js', 'posts.js', 'sheets.js', 'payroll.js', 'projrep.js', 'ui.js', 'v36-core.js', 'v36-ui.js', 'v36-hr.js', 'v36-proj.js', 'v36-proc.js', 'v36-perm.js', 'v36-ext.js', 'v36-org.js'];
 var APP_FILES = ['index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'hero1.jpg', 'lh-top.jpg', 'lh-mark.jpg', 'logo-dark.svg'].concat(APP_JS.map(ver));
 function ver(f) { return f + '?v=' + VER; }
 
-/** بيجيب الملفات كلها، وبيتأكد إن السيرفر لسه على نفس النسخة، وبعدها بس بيخزّن. no-cache = يسأل السيرفر، واللي ما اتغيّرش ما بينزلش تاني. */
-function fill(name, files) {
-  return Promise.all(files.map(function (f) {
-    return fetch(f, { cache: 'no-cache', credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error(f + ' ' + r.status); return r; });
-  })).then(function (rs) {
-    return fetch('sw.js', { cache: 'no-cache' }).then(function (r) { return r.text(); }).then(function (t) {
-      if (t.indexOf("var VER = '" + VER + "'") < 0) throw new Error('version changed');
-      return caches.open(name);
-    }).then(function (c) { return Promise.all(rs.map(function (r, i) { return c.put(files[i], r); })); });
+// بصمة كل ملف في النسخة دي (tools/set-version.js بيكتبها). ملف من نسخة تانية ما بيتخزّنش، حتى لو السيرفر بعته بالغلط
+var HASH = {"light.html":"823486eb6fe64018","logo.svg":"cb65ff4dbf292519","base.js":"306528181adfdf30","icons.js":"bffa8c55e5fe02a0","config.js":"d6116450e2e113fc","attend-core.js":"4ee0862719916d91","attend-me.js":"38ad9377d8bc584a","sb.js":"ba5e219071b9c4be","accounts.js":"b90f7d439a11c5f3","refresh.js":"add5ecba0dc175bf","push.js":"36c6db1d74bf3701","sector.js":"413abd689c1f9653","attend-leaves.js":"85f144df40f82ad0","xlsx.js":"81412223dfb10fc7","photos.js":"5c525ee891be5996","index.html":"57a316890c790040","manifest.webmanifest":"b9c6845fcb209331","icon-180.png":"1ea96db73a0d54c8","icon-192.png":"61b825dffff179a5","icon-512.png":"3f17f70f58c7097e","hero1.jpg":"860308898b0fbca9","lh-top.jpg":"c4e3335b27d98e71","lh-mark.jpg":"0ff3e25a97ade757","logo-dark.svg":"ed2b66051d12fd6b","i18n.js":"b5122411d47b6462","coding.js":"9683db2fe3b21e04","drive.js":"40b9deb06844b9db","attend.js":"04cc3819f72fee98","chat.js":"a3bd35267f6de2c4","upload.js":"276f6b8ef8ad42e2","pdf.js":"b88dde14ef831a64","plan.js":"63060c0d640c55ca","boq.js":"26eea868c8c49fce","labor.js":"8bf96add2a545cfd","safety.js":"f82a39067b0b9c1e","posts.js":"51aec1e67c9ab2d2","sheets.js":"6e1e6106c4b1bfc5","payroll.js":"d33d2a8d1e7fcffa","projrep.js":"109bf3a8401a44d1","ui.js":"ce2f88e8450b418f","v36-core.js":"2cc728b8607fe086","v36-ui.js":"6bead1f189e0a575","v36-hr.js":"a0f2e0433a5f5d0b","v36-proj.js":"6e999dbd38e3998e","v36-proc.js":"2bd14e3b142f3f44","v36-perm.js":"066eb3141611f408","v36-ext.js":"0cf0c350221acd87","v36-org.js":"fc6f7d494c15c6d5"};
+function plain(f) { return f.split('?')[0]; }
+function pause(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+/** أول 16 حرف من SHA-256. ملفات النص من غير CR، علشان الرقم يطلع واحد على ويندوز وعلى السيرفر. */
+function sum(f, buf) {
+  var b = /\.(html|js|svg|webmanifest)$/.test(plain(f)) ? new Uint8Array(buf).filter(function (x) { return x !== 13; }) : buf;
+  return crypto.subtle.digest('SHA-256', b).then(function (h) { return [].map.call(new Uint8Array(h).slice(0, 8), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+}
+/** الرد كله (مش أوله بس)، علشان اللي اتقطع في النص يتحسب فشل. */
+function whole(r) { return r.arrayBuffer().then(function (b) { return { b: b, type: r.headers.get('Content-Type') || '' }; }); }
+function reply(x) { return new Response(x.b, { headers: { 'Content-Type': x.type } }); }
+/** بيجيب ملف من السيرفر، ولو فشل بيجرّب مرتين كمان. good: فحص اختياري للملف. */
+function load(url, good, n) {
+  n = n || 0; // no-cache = يسأل السيرفر، واللي ما اتغيّرش ما بينزلش تاني. المحاولة التانية من غير كاش المتصفح خالص
+  return fetch(url, { cache: n ? 'reload' : 'no-cache', credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error(url + ' ' + r.status); return whole(r); })
+    .then(function (x) { return good ? good(x).then(function (ok) { if (!ok) throw new Error(url + ' من نسخة تانية'); return x; }) : x; })
+    .catch(function (e) { if (n >= 2 || navigator.onLine === false) throw e; return pause(n ? 1500 : 500).then(function () { return load(url, good, n + 1); }); });
+}
+/** كاشات النسخ الأقدم بس. نسخة أحدث بتتجهّز دلوقتي ما نلمسهاش. */
+function olds() { return caches.keys().then(function (l) { return l.filter(function (k) { var m = /^heritage-(?:app-)?v(\d+)$/.exec(k); return m && +m[1] < +VER; }); }); }
+/** ملف للطقم: لو ما اتغيّرش من نسخة قديمة على الموبايل بناخده منها، وإلا من السيرفر. وفي الحالتين لازم بصمته تطابق. */
+function piece(f, old) {
+  var good = function (x) { return sum(f, x.b).then(function (h) { return h === HASH[plain(f)]; }); };
+  return old.reduce(function (p, k) {
+    return p.then(function (x) {
+      return x || caches.match(plain(f), { cacheName: k, ignoreSearch: true }).then(function (r) { return r && whole(r).then(function (y) { return good(y).then(function (ok) { return ok ? y : null; }); }); });
+    });
+  }, Promise.resolve(null)).then(function (x) { return x || load(f, good); });
+}
+/** الطقم كله أو ولا حاجة. slow: ملف ورا ملف، علشان ما يزاحمش الحضور على النت الضعيف. */
+function fill(name, files, slow) {
+  return olds().then(function (old) {
+    if (!slow) return Promise.all(files.map(function (f) { return piece(f, old); }));
+    return files.reduce(function (p, f) { return p.then(function (l) { return piece(f, old).then(function (x) { l.push(x); return l; }); }); }, Promise.resolve([]));
+  }).then(function (l) {
+    return caches.open(name).then(function (c) { return Promise.all(l.map(function (x, i) { return c.put(files[i], reply(x)); })); });
   });
 }
+function hit(name, key) { return caches.match(key, { cacheName: name }); } // من غير ما يعمل كاش فاضي
 /** الطقم كامل؟ لو التخزين اتقطع في النص (مساحة مثلًا) بيتعاد. */
-function full(name, files) {
-  return caches.open(name).then(function (c) { return Promise.all(files.map(function (f) { return c.match(f); })); }).then(function (l) { return l.every(Boolean); });
+function full(name, files) { return Promise.all(files.map(function (f) { return hit(name, f); })).then(function (l) { return l.every(Boolean); }); }
+var filling = {}; // لكل طقم لوحده
+/** بيرجّع true لو الطقم بقى كامل. */
+function fillOnce(name, files, slow) {
+  if (!filling[name]) filling[name] = full(name, files).then(function (ok) { return ok || fill(name, files, slow).then(function () { return true; }); }).catch(function () { return false; }).then(function (ok) { delete filling[name]; return ok; });
+  return filling[name];
 }
-var filling = null;
-function fillOnce(name, files) {
-  if (!filling) filling = full(name, files).then(function (ok) { return ok ? null : fill(name, files); }).catch(function () { }).then(function () { filling = null; });
-  return filling;
+/** طقم التطبيق الكامل، وبعد ما يكمل النسخ القديمة بتتمسح. */
+function fillApp(slow) {
+  return fillOnce(APP, APP_FILES, slow).then(function (ok) { return ok && olds().then(function (l) { return Promise.all(l.map(function (k) { return caches.delete(k); })); }); });
 }
 
 self.addEventListener('install', function (e) { e.waitUntil(fill(LIGHT, LIGHT_FILES)); });
 self.addEventListener('activate', function (e) {
-  // الصفحة بتعرف بالنسخة الجديدة الأول (لو لسه بتحمّل بتبدأ من جديد)، وبعدها القديم بيتمسح
+  // الصفحة بتعرف بالنسخة الجديدة الأول (لو لسه بتحمّل بتبدأ من جديد)، وبعدها القديم بيتمسح.
+  // نسخة قديمة فيها التطبيق الكامل بتستنى لحد ما الطقم الجديد يكمل في الخلفية (fill: 'old')، علشان ما يتحمّلش كله من جديد
   e.waitUntil(self.clients.claim().then(function () { return self.clients.matchAll({ type: 'window' }); }).then(function (cs) {
     cs.forEach(function (c) { c.postMessage({ ver: VER }); });
-    return caches.keys();
-  }).then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return /^heritage-/.test(k) && k !== LIGHT && k !== APP; }).map(function (k) { return caches.delete(k); }));
+    return olds();
+  }).then(function (l) {
+    return Promise.all(l.map(function (k) { return hit(k, 'index.html').then(function (app) { return app || caches.delete(k); }); }));
   }));
 });
 self.addEventListener('message', function (e) {
   var d = e.data || {};
   if (d.skip) self.skipWaiting();
   if (d.ask && e.source) e.source.postMessage({ ver: VER });
-  if (d.fill === 'app') e.waitUntil(fillOnce(APP, APP_FILES));
+  if (d.fill === 'app') e.waitUntil(fillApp());
+  if (d.fill === 'old') e.waitUntil(olds().then(function (l) { return l.length ? fillApp(true) : null; })); // كان عنده التطبيق الكامل من نسخة قديمة
   if (d.fill === 'en') e.waitUntil(fillOnce(LIGHT, [ver('i18n.js')])); // اللي مختار الإنجليزي: ملف الترجمة مع الحضور
 });
 // ---------- إشعارات التليفون ----------
@@ -68,12 +102,12 @@ self.addEventListener('notificationclick', function (e) {
 });
 
 // ---------- فتح الملفات ----------
-function hit(name, key) { return caches.match(key, { cacheName: name }); } // من غير ما يعمل كاش فاضي لنسخة اتمسحت
 function net(req) { return fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }); }
 function lightPage(req) { return hit(LIGHT, 'light.html').then(function (r) { return r || net(req); }); }
 /** التطبيق الكامل: من النت الأول. لو النت ما ردّش (أو اتأخر 4 ثواني) والطقم كله متخزّن بنفتح منه. ولو مش متخزّن: شاشة الاختيار بتقول إنه محتاج نت. */
 function appPage(req) {
-  var online = net(req);
+  var online = net(req).then(function (r) { if (!r.ok) throw new Error('index ' + r.status); return r; }); // صفحة عطل من السيرفر زي ما النت واقع
+  online.catch(function () { });
   return full(APP, APP_FILES).then(function (ok) {
     if (!ok) return online.catch(function () { return hit(LIGHT, 'light.html').then(function (r) { return r || Response.error(); }); });
     var saved = function () { return hit(APP, 'index.html'); };
@@ -87,18 +121,19 @@ self.addEventListener('fetch', function (e) {
   if (e.request.mode === 'navigate' && (f === '' || f === 'index.html' || f === 'light.html')) {
     return e.respondWith(f !== 'light.html' && /[?&](app|go)=/.test(url.search) ? appPage(e.request) : lightPage(e.request));
   }
-  var key = f + url.search;
+  var key = f + url.search, js = /\.js$/.test(f) && /^\?v=\d+$/.test(url.search);
   // ملفات النسخة دي من الكاش على طول. نسخة تانية (index أحدث من الـ worker) من النت، وعمرها ما بتاخد ملف نسخة تانية
-  if (LIGHT_FILES.indexOf(key) >= 0 || url.search === '?v=' + VER) return e.respondWith(hit(LIGHT, key).then(function (r) { return r || hit(APP, key); }).then(function (r) { return r || net(e.request); }));
-  // شاشة الحضور أقدم من الـ worker (النسخة اتبدّلت وهي بتحمّل): السيرفر هيدّيها ملف أحدث منها، فبتبدأ من جديد بالنسخة الجديدة كلها.
+  if (LIGHT_FILES.indexOf(key) >= 0 || url.search === '?v=' + VER) return e.respondWith(hit(LIGHT, key).then(function (r) { return r || hit(APP, key); }).then(function (r) { return r || (js ? load(e.request.url).then(reply) : net(e.request)); }));
+  // شاشة الحضور أقدم من الـ worker (النسخة اتبدّلت وهي بتحمّل): السيرفر هيدّيها ملف أحدث منها، فبنقول لها (STALE)، وهي بتبدأ من جديد بالنسخة الجديدة كلها، مرة واحدة بس.
   // التطبيق الكامل (app=) بره القاعدة دي: صفحته من النت، ولو رجعنا لنسخة قديمة لازم ملفاتها تيجي عادي
   var v = /^\?v=(\d+)$/.exec(url.search);
   if (v && +v[1] < +VER && LIGHT_JS.concat('i18n.js').indexOf(f) >= 0) {
     return e.respondWith(Promise.resolve(e.clientId && self.clients.get(e.clientId)).then(function (c) {
-      if (!c || /[?&](app|go)=/.test(new URL(c.url).search)) return net(e.request);
-      return new Response('window.STALE = 1; location.reload();', { headers: { 'Content-Type': 'text/javascript' } });
+      if (!c || /[?&](app|go)=/.test(new URL(c.url).search)) return load(e.request.url).then(reply);
+      return new Response('window.STALE = "' + VER + '";', { headers: { 'Content-Type': 'text/javascript' } });
     }));
   }
+  if (js) return e.respondWith(load(e.request.url).then(reply)); // نسخة تانية من التطبيق الكامل
   // الصور والأيقونات: من النت، ولو مفيش من الكاش
   e.respondWith(net(e.request).catch(function () { return hit(APP, key).then(function (r) { return r || Response.error(); }); }));
 });

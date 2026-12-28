@@ -129,6 +129,19 @@
   .rep-stats b { display: block; font-size: 20px; color: var(--accent); }
   html[dir=ltr] [style*="text-align:right"] { text-align: left !important; }
   #langBtn { width: 38px; padding: 0; font-weight: 700; }
+  html, body { overscroll-behavior-y: contain; }
+  #ptr { position: fixed; top: 0; left: 50%; width: 42px; height: 42px; border-radius: 50%; background: var(--card); color: var(--muted); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; z-index: 4; opacity: 0; transform: translate(-50%,-60px); pointer-events: none; }
+  #ptr i { font-style: normal; font-size: 18px; line-height: 1; display: block; }
+  #ptr.ready { color: var(--accent); }
+  #ptr.back { transition: transform .2s, opacity .2s; }
+  #ptr.spin i { animation: spin .8s linear infinite; }
+  @media print { #ptr { display: none; } }
+  textarea { min-height: 60px; resize: vertical; }
+  .tabs { display: flex; gap: 5px; margin-bottom: 12px; background: var(--chip); padding: 5px; border-radius: 18px; }
+  .tabs button { flex: 1; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; padding: 9px 6px; border-radius: 14px; color: var(--muted); cursor: pointer; }
+  .tabs button.on { background: var(--accent); color: var(--on-accent); }
+  .section-head { font-size: 16px; color: var(--ink); font-weight: 700; margin: 20px 2px 10px; }
+  .entry { border: 1px solid var(--line); border-radius: 17px; padding: 12px; margin-bottom: 8px; background: var(--card); }
   /* ---------- شاشة الاختيار ---------- */
   .pick2 { display: grid; gap: 14px; margin-top: 6px; }
   .pick2 button { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 132px; padding: 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
@@ -147,6 +160,7 @@
   <button id="langBtn" class="nt" onclick="langFlip()">EN</button>
   <button id="acctBtn" class="hide" onclick="login()">دخول</button>
 </header>
+<div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 <div id="menu" class="hide" onclick="if(event.target===this)closeMenu()"></div>
 <main id="app"></main>
 <div id="photoBox" class="no-print hide" role="dialog" aria-label="الصورة"></div>
@@ -159,7 +173,9 @@
  * المسار الخفيف: شاشة الاختيار، والحضور والانصراف. مفيش هنا أي قاعدة ولا حساب للحضور:
  * الشاشة والبصمة والكاميرا من attend-me.js، والدخول من accounts.js، نفس الملفات اللي التطبيق الكامل بيستخدمها.
  */
-var FILES = ['base.js?v=49', 'icons.js?v=49', 'config.js?v=49', 'attend-core.js?v=49', 'attend-me.js?v=49', 'sb.js?v=49', 'accounts.js?v=49'];
+var FILES = ['base.js?v=49', 'icons.js?v=49', 'config.js?v=49', 'attend-core.js?v=49', 'attend-me.js?v=49', 'sb.js?v=49', 'accounts.js?v=49', 'refresh.js?v=49'];
+// الإجازات بتنزل لما تتفتح بس، والتقرير الطبي لما يتفتح بس، علشان البصمة تفضل خفيفة
+var LEAVE = ['sector.js?v=49', 'attend-leaves.js?v=49'], REPORT = ['xlsx.js?v=49', 'photos.js?v=49'];
 var V = FILES[0].split('v=')[1], EN = document.documentElement.lang === 'en', DEMO = /[?&]mock=1/.test(location.search);
 if (EN) FILES.unshift('i18n.js?v=' + V); // الترجمة للي مختار الإنجليزي بس
 if (DEMO) FILES.push('sector.js?v=' + V, 'attend.js?v=' + V); // النسخة التجريبية بس
@@ -170,22 +186,39 @@ var Auth = { token: function () { return null; }, hasDrive: function () { return
 // ---------- الملفات ----------
 var LOADED = {}, LOADING = null;
 /** بيشغّل ملفات الحضور بالترتيب مرة واحدة. لو ملف ما نزلش، المحاولة اللي بعدها بتجيبه هو بس. */
-function need() {
-  if (LOADING) return LOADING;
-  LOADING = Promise.all(FILES.filter(function (f) { return !LOADED[f]; }).map(function (f) {
+function need(files) {
+  if (LOADING) return LOADING.then(function () { return need(files); });
+  files = files || FILES;
+  LOADING = Promise.all(files.filter(function (f) { return !LOADED[f]; }).map(function (f) {
     return new Promise(function (ok, no) {
       var s = document.createElement('script'); s.src = f; s.async = false;
-      s.onload = function () { LOADED[f] = 1; ok(); }; s.onerror = function () { s.remove(); no(new Error('مفيش اتصال بالنت. جرّب تاني.')); };
+      s.onload = function () { LOADED[f] = 1; ok(); }; s.onerror = function () { s.remove(); no(new Error('net')); };
       document.body.appendChild(s);
     });
-  })).then(function () { if (window.STALE) return new Promise(function () { }); }); // الـ worker قال الصفحة قديمة: بتتحمّل من جديد دلوقتي
+  })).then(function () {
+    LOADING = null;
+    if (!window.STALE) return;
+    if (renew(window.STALE)) return new Promise(function () { }); // الـ worker قال الصفحة قديمة: بتتحمّل من جديد دلوقتي
+    LOADED = {}; window.STALE = ''; throw new Error('stale');
+  });
   LOADING.catch(function () { LOADING = null; });
   return LOADING;
+}
+var MOVED = false;
+/** تحديث تلقائي لنسخة أحدث: مرة واحدة لكل نسخة، مهما كان السبب، علشان الصفحة ما تفضلش تتحمّل للأبد. false = اتعمل قبل كده. */
+function renew(v) {
+  if (MOVED) return true;
+  try { if (+sessionStorage.getItem('hc_re') >= +v) return false; sessionStorage.setItem('hc_re', v); if (sessionStorage.getItem('hc_re') !== String(v)) return false; } catch (e) { return false; }
+  MOVED = true; location.reload(); return true;
 }
 function wait(t) { document.getElementById('overlayText').textContent = t || ''; document.getElementById('overlay').style.display = t ? 'flex' : 'none'; }
 /** داس على الحضور والملفات بتنزل: لو الصفحة بدأت من جديد بنسخة أحدث في اللحظة دي، بتكمّل لوحدها. */
 function tapped(on) { try { if (on) sessionStorage.setItem('hc_tap', '1'); else sessionStorage.removeItem('hc_tap'); } catch (e) { } }
-function noFiles(e) { tapped(0); wait(); alert(e.message); }
+/** ملف ما نزلش: رسالة وزرار تحديث. att: كان داخل على الحضور، فبعد التحديث بيكمّل لوحده. */
+function noFiles(att) {
+  tapped(0); wait();
+  document.getElementById('app').innerHTML = '<div class="card" id="noFiles"><div class="empty">' + (EN ? 'Connection problem: part of the app did not load. Check your internet and reload.' : 'مشكلة في الاتصال: جزء من التطبيق ما نزلش. اتأكد من النت ودوس «تحديث».') + '</div><button class="btn block" onclick="' + (att ? 'tapped(1);' : '') + 'location.reload()">' + (EN ? 'Reload' : 'تحديث') + '</button></div>';
+}
 
 // ---------- التنقل ----------
 function signedIn() { if (DEMO) return true; try { return !!(JSON.parse(localStorage.getItem('hc_sb')) || {}).refresh; } catch (e) { return false; } }
@@ -193,14 +226,15 @@ function signedIn() { if (DEMO) return true; try { return !!(JSON.parse(localSto
 function openFull(go) {
   var q = location.search.replace(/^\?/, '').split('&').filter(function (x) { return x && !/^(app|go)=/.test(x); });
   if (go) q.push('go=' + encodeURIComponent(go));
-  location.href = './?' + ['app=1'].concat(q).join('&') + location.hash;
+  var a = document.createElement('a'); a.href = './?' + ['app=1'].concat(q).join('&') + location.hash;
+  if (a.href === location.href) location.reload(); else location.href = a.href; // نفس اللينك وفيه #: المتصفح مش بيفتحه من جديد لوحده
 }
 function langFlip() { try { localStorage.setItem('hc_lang', EN ? 'ar' : 'en'); } catch (e) { } location.reload(); }
 function closeMenu() { document.getElementById('menu').classList.add('hide'); }
 function drawAcct() { }
 function go(view) { S.view = view; render(); }
 function render() {
-  var id = function (x) { return document.getElementById(x); }, att = S.view === 'att', inn = signedIn();
+  var id = function (x) { return document.getElementById(x); }, lv = S.view === 'leaves', att = S.view === 'att' || lv, inn = signedIn();
   if (window.CAM) camClose();
   if (!att && S.view !== 'home') { // مدير مش بيسجّل بصمة: شاشته في التطبيق الكامل، زي ما بيحصل هناك
     try { localStorage.setItem('hc_ui', JSON.stringify({ view: S.view, from: S.from })); sessionStorage.removeItem('v36_p'); } catch (e) { }
@@ -209,16 +243,35 @@ function render() {
   document.body.classList.toggle('gate', !inn);
   id('backBtn').classList.toggle('hide', !att); id('fullBtn').classList.toggle('hide', !att); id('langBtn').classList.toggle('hide', att); id('acctBtn').classList.toggle('hide', inn);
   id('langBtn').textContent = EN ? 'ع' : 'EN'; id('acctBtn').textContent = EN ? 'Sign in' : 'دخول'; id('fullBtn').textContent = EN ? 'Technical Management' : 'الإدارة الفنية';
-  id('title').textContent = att ? (EN ? 'Attendance' : 'الحضور والانصراف') : EN ? 'Egyrestorer' : 'المرمم المصري';
-  if (att && inn) return renderAtt();
+  id('title').textContent = lv ? (EN ? 'Leaves' : 'الإجازات') : att ? (EN ? 'Attendance' : 'الحضور والانصراف') : EN ? 'Egyrestorer' : 'المرمم المصري';
+  if (att && inn) return lv ? renderLeaves() : renderAtt();
   id('app').innerHTML = !inn ? '<section class="gate-in"><img src="logo.svg" alt="Egyrestorer">' + (EN ? '' : '<p>الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر</p>') + '</section>' : '<div class="hello"><h2>' + (EN ? 'Choose where to go' : 'اختار اللي هتشتغل عليه') + '</h2></div><div class="pick2">' +
     '<button class="main" onclick="openAttend()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>' + (EN ? 'Attendance' : 'الحضور والانصراف') + '</b><small>' + (EN ? 'Check in and out from your site' : 'سجّل حضورك وانصرافك من موقعك') + '</small></span></button>' +
     '<button onclick="openFull()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M9 11h.01M15 11h.01"/></svg><span><b>' + (EN ? 'Technical Management' : 'الإدارة الفنية') + '</b><small>' + (EN ? 'Projects, departments and the rest of the app' : 'المشروعات والإدارات وباقي التطبيق') + '</small></span></button></div>';
+  if (inn) pending();
   window.scrollTo(0, 0);
+}
+/** صور مستنية رفع (upload.js في التطبيق الكامل هو اللي بيرفعها). بنقرا بس، ولو المخزن مش موجود ما بنعملوش. */
+function pending() {
+  var me = '', r;
+  try { me = String((JSON.parse(localStorage.getItem('hc_sb')) || {}).email || '').toLowerCase(); r = indexedDB.open('hc_uploads'); } catch (e) { return; }
+  r.onupgradeneeded = function () { r.transaction.abort(); };
+  r.onerror = function (e) { e.preventDefault(); };
+  r.onsuccess = function () {
+    var db = r.result, q; try { q = db.transaction('jobs').objectStore('jobs').getAll(); } catch (e) { return db.close(); }
+    db.close(); // بيقفل بعد ما القراية تخلص
+    q.onsuccess = function () {
+      var n = q.result.reduce(function (a, j) { return a + (me && String(j.who).toLowerCase() !== me ? 0 : j.n - (j.up || []).filter(Boolean).length); }, 0), at = document.querySelector('.pick2'), d;
+      if (!n || !at || document.getElementById('upNote')) return;
+      d = document.createElement('div'); d.id = 'upNote'; d.className = 'alert warn';
+      d.textContent = EN ? n + ' photos not uploaded yet. Open Technical Management to finish uploading.' : n + ' صورة لسه ما اترفعتش. افتح «الإدارة الفنية» علشان الرفع يكمّل.';
+      at.parentNode.insertBefore(d, at);
+    };
+  };
 }
 
 // ---------- الدخول (accounts.js) ----------
-function login() { wait(EN ? 'Loading…' : 'جاري التحميل…'); need().then(function () { wait(); loginSheet(); }).catch(noFiles); }
+function login() { wait(EN ? 'Loading…' : 'جاري التحميل…'); need().then(function () { wait(); loginSheet(); }, function () { noFiles(); }).catch(function (e) { wait(); alert(e.message); }); }
 function showSignIn(err) { S.view = 'home'; render(); loginSheet('', '', err); }
 function signOutNow() { SB.signOut(); PROF = null; A.me = null; ATT_EARLY = null; S.view = 'home'; render(); }
 
@@ -227,22 +280,66 @@ function signOutNow() { SB.signOut(); PROF = null; A.me = null; ATT_EARLY = null
 function openAttend() {
   tapped(1);
   wait(EN ? 'Loading…' : 'جاري التحميل…');
-  need().then(function () {
-    tapped(0); A.me = null; S.view = 'att'; $('app').innerHTML = ''; attPosEarly();
+  return need().then(function () {
+    hook(); tapped(0); A.me = null; S.view = 'att'; $('app').innerHTML = ''; attPosEarly();
     if (!SB.signedIn()) return render(); // التجريبي من غير حساب
     busy('بحمّل بياناتك…');
     var me = attOnce('me'); me.catch(function () { });
     return loadProfile().then(function (p) {
       if (p.status !== 'active') return openFull(); // حالة الحساب بتظهر هناك زي العادي
       devGate();
-      return me.then(function (r) { A.me = r; done(); if (S.view === 'att') render(); });
+      return me.then(function (r) { A.me = r; done(); if (S.view === 'att') render(); pushSync(); });
     }).catch(function (e) {
       fail(e);
       if (S.view !== 'att' || A.me) return;
       render0();
     });
-  }).catch(noFiles);
+  }, function () { noFiles(true); });
 }
+// ---------- الإجازات (attend-leaves.js) ----------
+/** تبويبين فوق شاشة الحضور وشاشة الإجازات. الشاشتين نفسهم زي التطبيق الكامل بالظبط. */
+function tabs() {
+  if (!A.me || S.view !== 'att' && S.view !== 'leaves' || document.getElementById('ltTabs') || !document.getElementById(S.view === 'att' ? 'attBody' : 'lvBody')) return;
+  var n = A.me.pendingLeaves, d = document.createElement('div'); d.id = 'ltTabs'; d.className = 'tabs nt';
+  d.innerHTML = '<button class="' + (S.view === 'att' ? 'on' : '') + '" onclick="toAtt()">' + (EN ? 'Attendance' : 'الحضور والانصراف') + '</button><button class="' + (S.view === 'leaves' ? 'on' : '') + '" onclick="toLeaves()">' + (EN ? 'Leaves' : 'الإجازات') + (n ? ' (' + n + ')' : '') + '</button>';
+  $('app').insertBefore(d, $('app').firstChild);
+}
+var HOOKED = {};
+/** بعد أي رسم للشاشة التبويبين بيتحطوا فوق. */
+function after(name) {
+  var f = window[name]; if (!f || HOOKED[name]) return;
+  HOOKED[name] = 1; window[name] = function () { var r = f.apply(this, arguments); tabs(); return r; };
+}
+function hook() { window.ptrRefresh = pull; after('renderAtt'); }
+function toAtt() { if (S.view === 'att') return; S.view = 'att'; attPosEarly(); render(); }
+function toLeaves() {
+  if (S.view === 'leaves') return;
+  busy('جاري التحميل…');
+  return need(LEAVE).then(function () {
+    done(); if (S.view !== 'att') return;
+    if (!HOOKED.renderLeaves) { var rep = window.lvReport; window.lvReport = function (id, from) { busy('بفتح التقرير…'); need(REPORT).then(function () { rep(id, from); }, function () { done(); alert(EN ? 'Connection problem. Try again.' : 'مشكلة في الاتصال. جرّب تاني.'); }); }; }
+    after('renderLeaves'); S.from = 'home'; openLeaves();
+  }, function () { noFiles(true); });
+}
+/** السحب لتحت (refresh.js): نفس تحديث الحضور في التطبيق الكامل، بياناتي من الأول. */
+function pull() {
+  if (navigator.onLine === false) { toast(EN ? 'No internet connection.' : 'مفيش اتصال بالنت.', 3000); return Promise.resolve(); }
+  if (S.view === 'leaves') {
+    if (LV.form || LV.add) { toast(EN ? 'Send or cancel the request first.' : 'ابعت الطلب أو الغيه الأول، وبعدها حدّث.', 3500); return Promise.resolve(); }
+    A.me = null; LV.data = null; renderLeaves(); return Promise.resolve();
+  }
+  if (S.view !== 'att') { location.reload(); return new Promise(function () { }); }
+  return openAttend();
+}
+var PUSHED = false;
+/** اللي مشغّل الإشعارات: اشتراك الموبايل بيتجدّد من هنا كمان (push.js)، بعد ما الحضور يفتح. */
+function pushSync() {
+  if (PUSHED || DEMO || !('Notification' in window) || Notification.permission !== 'granted') return;
+  PUSHED = true;
+  var s = document.createElement('script'); s.src = 'push.js?v=' + V; s.onload = function () { if (window.PUSH) PUSH.sync(); }; document.body.appendChild(s);
+}
+// رجوع من التطبيق الكامل بزرار الرجوع: المتصفح بيوري الشاشة زي ما كانت، وممكن الحضور اتسجّل هناك. بنبدأ من شاشة الاختيار
+window.addEventListener('pageshow', function (e) { if (e.persisted) { wait('…'); location.reload(); } });
 function render0() { S.view = 'home'; render(); S.view = 'att'; $('backBtn').classList.remove('hide'); $('fullBtn').classList.remove('hide'); $('app').innerHTML = '<div class="card"><div class="empty">بياناتك ما اتحمّلتش.</div><button class="btn block" onclick="openAttend()">جرّب تاني</button></div>'; }
 // قبل السيلفي على طول: لو قراية المكان قدمت، واحدة جديدة تبدأ والكاميرا بتفتح
 document.addEventListener('click', function (e) {
@@ -275,12 +372,13 @@ document.addEventListener('click', function (e) {
   }
   // نسخة جديدة نزلت: بتستلم وإحنا في شاشة الاختيار بس. لو الحضور مفتوح بتستنى للمرة الجاية
   function idle() { return S.view === 'home' && document.getElementById('overlay').style.display !== 'flex' && document.getElementById('menu').classList.contains('hide'); }
-  var moved = false; // مرة واحدة: رسالتين ورا بعض بيقطعوا التحميل
   if (!navigator.serviceWorker) return;
   navigator.serviceWorker.addEventListener('message', function (e) {
     var v = e.data && e.data.go, n = e.data && e.data.ver;
     // الـ worker بقى أحدث من الصفحة. لو الملفات لسه بتنزل كمان بنبدأ من الأول
-    if (n && +n > +V && !moved && (idle() || !FILES.every(function (f) { return LOADED[f]; }))) { moved = true; return location.reload(); }
+    if (n && +n > +V && (idle() || !FILES.every(function (f) { return LOADED[f]; })) && renew(n)) return;
+    // الـ worker اللي استلم فعلًا (مش القديم) يجهّز التطبيق الكامل في الخلفية لو كان متخزّن من نسخة قديمة. بعد شوية، علشان الحضور ياخد النت الأول
+    if (n) { var w = e.source; setTimeout(function () { if (w) w.postMessage({ fill: 'old' }); }, 3000); }
     if (v && signedIn() && document.getElementById('overlay').style.display !== 'flex') openFull(v);
   });
   if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ ask: 1 }); // ممكن يكون اتبدّل والصفحة بتفتح
