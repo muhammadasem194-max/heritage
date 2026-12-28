@@ -694,7 +694,8 @@ function attEmps() {
         '<div class="muted">التغيير بيبدأ من النهارده أو بعده بس، والأيام اللي فاتت بتفضل محسوبة على الشيفت اللي كان وقتها. لو سبته فاضي، التغيير بيبدأ من النهارده.' + (e.shiftFrom ? ' آخر تغيير: من ' + esc(e.shiftFrom) + '، وقبله كان ' + attShiftName(attShiftOn(e, attDateAdd(e.shiftFrom, -1))) + '.' : '') + '</div>' : '')) +
       (A.edit.existing ? '<div class="acc-box" style="margin-top:8px"><b>الصورة المرجعية لمقارنة الوش</b>' +
         (e.faceRef ? '<div style="text-align:center;margin-top:6px"><img class="att-selfie" data-sid="' + esc(e.faceRef) + '" alt=""></div>' : '<div class="muted">لسه ما اتسجّلتش. من غيرها بصماته بتتسجّل «الوش ما اتقارنش».</div>') + attFacePendHtml(e) +
-        '<label class="btn ghost block" style="margin:6px 0 0">📷 <span>' + (e.faceRef ? 'غيّر الصورة' : 'صوّر الموظف أو اختار صورته') + '</span><input type="file" accept="image/*" class="hide" onchange="attFaceRefPick(this)"></label>' +
+        '<label class="row" style="margin-top:8px"><input id="ae_facecons" type="checkbox" style="width:auto"> الموظف وافق على حفظ صورته</label>' +
+        '<label class="btn ghost block" style="margin:6px 0 0">📷 <span>' + (e.faceRef ? 'غيّر الصورة' : 'صوّر الموظف أو اختار صورته') + '</span><input type="file" accept="image/*" class="hide" onclick="return attFaceConsent()" onchange="attFaceRefPick(this)"></label>' +
         '<div class="muted">وش الموظف من قدام وواضح، في إضاءة كويسة، من غير نضارة شمس. كل سيلفي بعد كده بيتقارن بالصورة دي عن طريق خدمة Amazon، فلازم موافقة الموظف.</div></div>' : '') +
       '<label class="row" style="margin-top:8px"><input id="ae_noface" type="checkbox" style="width:auto" ' + (e.noFace ? 'checked' : '') + '> من غير فحص الوش (البصمة تتقبل من غير مقارنة)</label>' +
       '<label class="row" style="margin-top:8px"><input id="ae_act" type="checkbox" style="width:auto" ' + (e.active !== false ? 'checked' : '') + '> شغال (لو اتشال، ما يقدرش يسجّل)</label>' +
@@ -841,12 +842,17 @@ function attClearShifts() {
   });
 }
 /** الإدارة بتسجّل الصورة المرجعية للموظف. السيرفر بيتأكد إن فيها وش واضح قبل ما يحفظها. */
+function attFaceConsent() {
+  var ok = !!($('ae_facecons') && $('ae_facecons').checked);
+  if (!ok) toast('علّم الأول إن الموظف وافق على حفظ صورته', 4000);
+  return ok;
+}
 function attFaceRefPick(input) {
   var file = input.files && input.files[0], em = A.edit && A.edit.v && A.edit.v.email;
   input.value = '';
-  if (!file || !em) return;
+  if (!file || !em || !attFaceConsent()) return;
   busy('بتأكد من الصورة وبحفظها…');
-  compressImage(file, 640, 0.8).then(function (img) { return ATT.call('faceRef', { email: em, photo: img.data, pend: 1 }); }).then(function (r) {
+  compressImage(file, 640, 0.8).then(function (img) { return ATT.call('faceRef', { email: em, photo: img.data, consent: true }); }).then(function (r) {
     done();
     (A.admin && A.admin.employees || []).forEach(function (x) { if (x.email === r.email) { x.faceRef = r.faceRef; x.facePend = r.facePend; } });
     if (A.edit && A.edit.v && A.edit.v.email === r.email) { A.edit.v.faceRef = r.faceRef; A.edit.v.facePend = r.facePend; }
@@ -863,8 +869,8 @@ function attFacePendHtml(e) {
 function attFaceRecheckMsg(r) {
   var m = [];
   if (r.ok.length) m.push('✔ اتعتمدت: ' + r.ok.join('، '));
-  if (r.bad.length) m.push('مفيهاش وش واضح واتشالت، صوّرهم تاني: ' + r.bad.join('، '));
-  if (r.failed.length) m.push('ما اتقرتش ولسه مستنية: ' + r.failed.join('، '));
+  if (r.bad.length) m.push('مفيهاش وش واتشالت، صوّرهم تاني: ' + r.bad.join('، '));
+  if (r.failed.length) m.push('ما اتأكدتش ولسه قيد التحقق، والأحسن يتصوّروا تاني: ' + r.failed.join('، '));
   if (r.down) m.push('خدمة مقارنة الوش لسه مش شغالة. الصور محفوظة قيد التحقق.');
   else if (r.left) m.push('لسه فاضل ' + r.left + '. دوس تاني علشان تكمّل.');
   return m.join(' — ') || 'مفيش صور قيد التحقق.';

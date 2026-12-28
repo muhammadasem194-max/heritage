@@ -864,21 +864,27 @@ function attFaceMatch(store, emp, selfie) {
   if (sim < FACE_MIN) throw new Error('الوش مش مطابق للصورة المسجّلة لصاحب الحساب. صوّر تاني في إضاءة كويسة، ولو المشكلة فضلت كلّم الموارد البشرية.');
   return { face: sim >= FACE_OK ? 'yes' : 'review', sim: sim };
 }
-var FACE_PEND_MSG = 'الصورة اتحفظت «قيد التحقق»: خدمة مقارنة الوش مش شغالة دلوقتي. مش هتتستخدم في البصمة غير لما تتأكد.';
+var FACE_CONSENT_MSG = 'الصورة ما اتحفظتش: لازم تأكيد إن الموظف وافق على حفظ صورته. لو خانة الموافقة مش ظاهرة، حدّث التطبيق (اقفله وافتحه تاني).';
 /** الصورة اتقارنت بنفسها وطلعت مطابقة = الخدمة ردّت فعلًا وفيها وش. */
 function faceSelfOk(sim) { return sim !== null && sim >= FACE_OK; }
-/** بيراجع كل الصور «قيد التحقق» لحد ما يخلصوا أو يعدّي الوقت. ok اتعتمدت، bad مفيهاش وش واضح واتشالت، failed ما اتقرتش وفضلت مستنية، left لسه مستنية.
+/** بيراجع كل الصور «قيد التحقق» لحد ما يخلصوا أو يعدّي الوقت. ok اتعتمدت، bad الخدمة أكدت إن مفيهاش وش واتشالت، failed ما اتأكدتش وفضلت مستنية، left لسه مستنية.
  *  down = الخدمة لسه واقعة: بنقف من أول رفض ومفيش حاجة بتتغيّر. */
 function attFaceRecheck(store, emps) {
   var l = emps.filter(function (e) { return e.facePend; }), out = { ok: [], bad: [], failed: [], left: 0, down: false }, t0 = Date.now();
   for (var i = 0; i < l.length; i++) {
     if (Date.now() - t0 > 90000) break;
     var e = l[i], id = e.facePend, good;
+    if (String(e.faceConsent || '').indexOf(id + ' |') < 0) { out.failed.push(e.name || e.email); continue; } // من غير موافقة متسجّلة ما بتتبعتش لأمازون ولا بتتعتمد
     try { good = faceSelfOk(store.facePendCheck(id)); }
     catch (x) {
       if (x.service) { out.down = true; break; }
       if (!x.awsType) { out.failed.push(e.name || e.email); continue; } // الملف نفسه ما اتقراش
-      good = false; // الخدمة ردّت إن الملف مش صورة سليمة
+      good = false; // الخدمة ما قبلتش الصورة
+    }
+    if (!good) { // المسح بس لو الخدمة قالت صراحة إن عدد الوشوش صفر. أي حاجة تانية: الصورة بتفضل مستنية
+      var none = false;
+      try { none = store.facePendNone(id) === true; } catch (x) { }
+      if (!none) { out.failed.push(e.name || e.email); continue; }
     }
     if (store.facePendDone(e, id, good)) out[good ? 'ok' : 'bad'].push(e.name || e.email); // false = الصورة اتغيّرت وإحنا بنراجع
   }
@@ -1329,18 +1335,19 @@ function attHandle(store, email, action, p, now, extra) {
     var fe = emps.filter(function (x) { return x.email === String(p.email || '').trim().toLowerCase(); })[0];
     if (!fe) throw new Error('الموظف ده مش في نظام الحضور');
     if (!p.photo) throw new Error('اختار صورة للموظف');
+    if (p.consent !== true) throw new Error(FACE_CONSENT_MSG); // قبل ما الصورة تروح لأمازون أو تتحفظ. التطبيق القديم ما بيبعتش الموافقة فبيترفض
+    var consent = { by: email, at: now.date + ' ' + now.time };
     if (!store.compareFace || !store.saveFaceRef) throw new Error('مقارنة الوش مش متاحة على السيرفر ده');
     var self;
     try { self = store.compareFace(p.photo, p.photo); } // الصورة مع نفسها: بتتأكد إن فيها وش واضح
     catch (e) {
       if (!e.service || !store.saveFacePend) throw e;
       // الخدمة نفسها واقعة أو رافضة: الصورة بتتحفظ «قيد التحقق» لوحدها. المعتمدة (لو فيه) بتفضل زي ما هي، والبصمة ما بتشوفش غير المعتمدة
-      var pid = store.saveFacePend(fe, p.photo);
-      if (!p.pend) throw new Error(FACE_PEND_MSG); // تطبيق قديم: كان هيقول «اتسجّلت»، فبيوصله الكلام الصح كرسالة
+      var pid = store.saveFacePend(fe, p.photo, consent);
       return { email: fe.email, faceRef: fe.faceRef || '', facePend: pid, pending: true };
     }
     if (!faceSelfOk(self)) throw new Error('الصورة مفيهاش وش واضح. صوّر الموظف من قدام في إضاءة كويسة.');
-    return { email: fe.email, faceRef: store.saveFaceRef(fe, p.photo), facePend: '' };
+    return { email: fe.email, faceRef: store.saveFaceRef(fe, p.photo, consent), facePend: '' };
   }
   // الصور اللي «قيد التحقق»: مفيش واحدة بتتعتمد غير لما الخدمة ترد وتقول فيها وش
   if (action === 'faceRecheck') {
