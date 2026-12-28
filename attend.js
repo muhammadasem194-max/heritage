@@ -693,7 +693,7 @@ function attEmps() {
       (A.edit.existing ? '<label style="margin-top:8px;display:block">لو غيّرت الشيفت: يبدأ من يوم</label><input id="ae_sfrom" type="date" min="' + esc(A.me.now.date) + '" value="' + esc(e.shiftFrom && e.shiftFrom > A.me.now.date ? e.shiftFrom : '') + '">' +
         '<div class="muted">التغيير بيبدأ من النهارده أو بعده بس، والأيام اللي فاتت بتفضل محسوبة على الشيفت اللي كان وقتها. لو سبته فاضي، التغيير بيبدأ من النهارده.' + (e.shiftFrom ? ' آخر تغيير: من ' + esc(e.shiftFrom) + '، وقبله كان ' + attShiftName(attShiftOn(e, attDateAdd(e.shiftFrom, -1))) + '.' : '') + '</div>' : '')) +
       (A.edit.existing ? '<div class="acc-box" style="margin-top:8px"><b>الصورة المرجعية لمقارنة الوش</b>' +
-        (e.faceRef ? '<div style="text-align:center;margin-top:6px"><img class="att-selfie" data-sid="' + esc(e.faceRef) + '" alt=""></div>' : '<div class="muted">لسه ما اتسجّلتش. من غيرها بصماته بتتسجّل «الوش ما اتقارنش».</div>') +
+        (e.faceRef ? '<div style="text-align:center;margin-top:6px"><img class="att-selfie" data-sid="' + esc(e.faceRef) + '" alt=""></div>' : '<div class="muted">لسه ما اتسجّلتش. من غيرها بصماته بتتسجّل «الوش ما اتقارنش».</div>') + attFacePendHtml(e) +
         '<label class="btn ghost block" style="margin:6px 0 0">📷 <span>' + (e.faceRef ? 'غيّر الصورة' : 'صوّر الموظف أو اختار صورته') + '</span><input type="file" accept="image/*" class="hide" onchange="attFaceRefPick(this)"></label>' +
         '<div class="muted">وش الموظف من قدام وواضح، في إضاءة كويسة، من غير نضارة شمس. كل سيلفي بعد كده بيتقارن بالصورة دي عن طريق خدمة Amazon، فلازم موافقة الموظف.</div></div>' : '') +
       '<label class="row" style="margin-top:8px"><input id="ae_noface" type="checkbox" style="width:auto" ' + (e.noFace ? 'checked' : '') + '> من غير فحص الوش (البصمة تتقبل من غير مقارنة)</label>' +
@@ -710,7 +710,7 @@ function attEmps() {
   $('attBody').innerHTML = h;
   attEmpList();
   attPnl();
-  if (A.edit && A.edit.v && A.edit.v.faceRef) attLoadPhotos();
+  if (A.edit && A.edit.v && (A.edit.v.faceRef || A.edit.v.facePend)) attLoadPhotos();
   if (!STAFF.list) staffLoad().then(function () { if ($('empList')) { var typing = $('empFlt').contains(document.activeElement); $('empFlt').innerHTML = fltHtml(A.empF, 'A.empF', 'attEmpList()'); if (typing) { var q = $('empFlt').querySelector('input'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); } attEmpList(); if (!canPanel()) attPnl(); } });
 }
 /** آخر يوم عمل للموظف، أو ''. */
@@ -815,7 +815,7 @@ function attEmpList() {
   l.forEach(function (e) {
     h += '<div class="list-item" onclick="attEditEmp(\'' + jsArg(e.email) + '\')"' + (e.active === false ? ' style="opacity:.55"' : '') + '><div class="grow"><b>' + esc(e.name) + '</b>' +
       '<div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div>' + staffLine(e.email) + '</div>' +
-      (e.hours ? '<span class="chip">' + e.hours + ' ساعات</span>' : '') + (SHIFTS[e.shift] ? '<span class="chip">شيفت ' + SHIFTS[e.shift].name + (e.shiftFrom && e.shiftFrom > A.me.now.date ? ' من ' + esc(e.shiftFrom) : '') + '</span>' : '') + (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + (attLastOf(e.email) ? '<span class="chip stage-during">آخر يوم ' + fmtD(attLastOf(e.email)) + '</span>' : '') + attDevChip(e.email) + '</div>';
+      (e.hours ? '<span class="chip">' + e.hours + ' ساعات</span>' : '') + (SHIFTS[e.shift] ? '<span class="chip">شيفت ' + SHIFTS[e.shift].name + (e.shiftFrom && e.shiftFrom > A.me.now.date ? ' من ' + esc(e.shiftFrom) : '') + '</span>' : '') + (e.facePend ? '<span class="chip warn">صورة قيد التحقق</span>' : '') + (e.role === 'admin' ? '<span class="chip on">مدير</span>' : '') + (e.active === false ? '<span class="chip">موقوف</span>' : '') + (attLastOf(e.email) ? '<span class="chip stage-during">آخر يوم ' + fmtD(attLastOf(e.email)) + '</span>' : '') + attDevChip(e.email) + '</div>';
   });
   // حسابات موجودة بس مش في قايمة الحضور، وليه
   var out = (STAFF.list || []).filter(function (u) { return !have[String(u.email).toLowerCase()] && fltHit(A.empF, u.email, u.full_name); });
@@ -846,13 +846,37 @@ function attFaceRefPick(input) {
   input.value = '';
   if (!file || !em) return;
   busy('بتأكد من الصورة وبحفظها…');
-  compressImage(file, 640, 0.8).then(function (img) { return ATT.call('faceRef', { email: em, photo: img.data }); }).then(function (r) {
+  compressImage(file, 640, 0.8).then(function (img) { return ATT.call('faceRef', { email: em, photo: img.data, pend: 1 }); }).then(function (r) {
     done();
-    (A.admin && A.admin.employees || []).forEach(function (x) { if (x.email === r.email) x.faceRef = r.faceRef; });
-    if (A.edit && A.edit.v && A.edit.v.email === r.email) A.edit.v.faceRef = r.faceRef;
-    toast('✔ اتسجّلت الصورة المرجعية', 4000);
+    (A.admin && A.admin.employees || []).forEach(function (x) { if (x.email === r.email) { x.faceRef = r.faceRef; x.facePend = r.facePend; } });
+    if (A.edit && A.edit.v && A.edit.v.email === r.email) { A.edit.v.faceRef = r.faceRef; A.edit.v.facePend = r.facePend; }
+    if (r.pending) toast('✔ الصورة اتحفظت، وهي قيد التحقق', 6000); else toast('✔ اتسجّلت الصورة المرجعية', 4000);
     attRR();
   }).catch(function (e) { done(); toast(e && e.message || String(e), 6000); });
+}
+/** صورة اتحفظت وخدمة Amazon واقعة: مش بتتستخدم في البصمة لحد ما تتراجع. السيرفر القديم ما بيبعتش facePend، فمفيش حاجة بتظهر. */
+function attFacePendHtml(e) {
+  return !e.facePend ? '' : '<div class="muted" style="margin-top:8px"><span class="chip warn">قيد التحقق</span> ' + (e.faceRef ? 'الصورة الجديدة اتحفظت، والمعتمدة اللي فوق لسه هي الشغالة.' : 'الصورة اتحفظت، ولسه مش بتتقارن بيها البصمة.') + '</div>' +
+    '<div style="text-align:center;margin-top:6px"><img class="att-selfie" data-sid="' + esc(e.facePend) + '" alt=""></div>' +
+    '<button class="btn ghost block" style="margin:6px 0 0" onclick="attFaceRecheck()">راجع الصور اللي قيد التحقق</button>';
+}
+function attFaceRecheckMsg(r) {
+  var m = [];
+  if (r.ok.length) m.push('✔ اتعتمدت: ' + r.ok.join('، '));
+  if (r.bad.length) m.push('مفيهاش وش واضح واتشالت، صوّرهم تاني: ' + r.bad.join('، '));
+  if (r.failed.length) m.push('ما اتقرتش ولسه مستنية: ' + r.failed.join('، '));
+  if (r.down) m.push('خدمة مقارنة الوش لسه مش شغالة. الصور محفوظة قيد التحقق.');
+  else if (r.left) m.push('لسه فاضل ' + r.left + '. دوس تاني علشان تكمّل.');
+  return m.join(' — ') || 'مفيش صور قيد التحقق.';
+}
+function attFaceRecheck() {
+  busy('براجع الصور…');
+  ATT.call('faceRecheck').then(function (r) {
+    done(); A.admin.employees = r.employees;
+    var v = A.edit && A.edit.v, x = v && r.employees.filter(function (y) { return y.email === v.email; })[0];
+    if (x) { v.faceRef = x.faceRef; v.facePend = x.facePend; }
+    toast(attFaceRecheckMsg(r), 8000); attRR();
+  }).catch(fail);
 }
 function attEditEmp(email) {
   var e = A.admin.employees.filter(function (x) { return x.email === email; })[0];
