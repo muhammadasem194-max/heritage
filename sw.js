@@ -4,7 +4,7 @@
 //   APP: باقي التطبيق. بينزل لما «الإدارة الفنية» تتفتح، مش قبل كده.
 // النسخة الجديدة بتنزل في الخلفية وبتستنى. بتستلم لما الصفحة تقول (شاشة الاختيار، أو التطبيق الكامل بعد ما يحمّل) أو لما التطبيق يتقفل، فمفيش بصمة بتتقطع ولا ملفات نسختين بتتخلط.
 // أي تعديل في أي ملف لازم معاه رقم نسخة جديد: ‎node tools/set-version.js <رقم>
-var VER = '48', LIGHT = 'heritage-v' + VER, APP = 'heritage-app-v' + VER, NET_WAIT = 4000;
+var VER = '49', LIGHT = 'heritage-v' + VER, APP = 'heritage-app-v' + VER, NET_WAIT = 4000;
 var LIGHT_JS = ['base.js', 'icons.js', 'config.js', 'attend-core.js', 'attend-me.js', 'sb.js', 'accounts.js'];
 var LIGHT_FILES = ['light.html', 'logo.svg'].concat(LIGHT_JS.map(ver));
 var APP_JS = ['i18n.js', 'coding.js', 'drive.js', 'attend.js', 'sector.js', 'push.js', 'chat.js', 'refresh.js', 'upload.js', 'xlsx.js', 'pdf.js', 'plan.js', 'boq.js', 'photos.js', 'labor.js', 'safety.js', 'posts.js', 'sheets.js', 'payroll.js', 'projrep.js', 'ui.js', 'v36-core.js', 'v36-ui.js', 'v36-hr.js', 'v36-proj.js', 'v36-proc.js', 'v36-perm.js', 'v36-ext.js', 'v36-org.js'];
