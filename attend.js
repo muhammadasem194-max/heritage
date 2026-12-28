@@ -1001,7 +1001,7 @@ function lvDays(from, to) {
   if (!attValidDate(from) || !attValidDate(to) || to < from) return 0;
   return attWorkDays(from, to, A.me.settings).length;
 }
-function fmtRange(l) { return (l.from === l.to ? fmtDayAr(l.from) : fmtDayAr(l.from) + ' ← ' + fmtDayAr(l.to)) + (LEAVE_HALF[l.half] ? ' · نص يوم (' + LEAVE_HALF[l.half] + ')' : ''); }
+function fmtRange(l) { return (l.from === l.to ? fmtDayAr(l.from) : fmtDayAr(l.from) + ' ← ' + fmtDayAr(l.to)) + (LEAVE_HALF[l.half] ? ' · نص يوم (' + LEAVE_HALF[l.half] + ')' : attIsQuarter(l) ? ' · ربع يوم (' + LEAVE_QUARTER_AR + ')' : ''); }
 function renderLeaves() {
   if (!A.me) { $('app').innerHTML = ''; busy('بحمّل بياناتك…'); return ATT.call('me').then(function (me) { A.me = me; done(); renderLeaves(); }).catch(fail); }
   var me = A.me, admin = me.role === 'admin' || !!me.leaveApprover, hr = admin && S.from === 'hr', h = '';
@@ -1052,8 +1052,8 @@ function lvFormHtml(forAdmin) {
   LV.report = null; LV.auto = true;
   return '<div class="card"><h3>' + (forAdmin ? 'تسجيل إجازة لموظف' : 'طلب إجازة') + '</h3>' +
     (forAdmin ? '<label>الموظف</label><select id="lv_emp">' + LV.data.balances.map(function (b) { return '<option value="' + esc(b.email) + '">' + esc(b.name) + '</option>'; }).join('') + '</select>' : '') +
-    '<label>نوع الإجازة</label><select id="lv_type"' + (forAdmin ? '' : ' onchange="lvType()"') + '>' + lvTypeOptions('annual') + '</select><div id="lv_rule" class="muted" style="margin-top:4px"></div>' +
-    '<div id="lv_halfBox"><label>المدة</label><select id="lv_half" onchange="lvHalf()"><option value="">يوم كامل أو أكتر</option><option value="am">نص يوم: ' + LEAVE_HALF.am + '</option><option value="pm">نص يوم: ' + LEAVE_HALF.pm + '</option></select></div>' +
+    '<label>نوع الإجازة</label><select id="lv_type" onchange="' + (forAdmin ? 'lvHalfOpts();lvCount()' : 'lvType()') + '">' + lvTypeOptions('annual') + '</select><div id="lv_rule" class="muted" style="margin-top:4px"></div>' +
+    '<div id="lv_halfBox"><label>المدة</label><select id="lv_half" onchange="lvHalf()">' + lvHalfHtml('annual') + '</select></div>' +
     '<div class="row"><div class="grow"><label>من</label><input id="lv_from" type="date" value="' + day + '" onchange="LV.auto=false;if($(\'lv_to\').value<this.value||$(\'lv_type\').value===\'excuse\'||$(\'lv_half\').value)$(\'lv_to\').value=this.value;lvCount()"></div>' +
     '<div class="grow"><label>لحد</label><input id="lv_to" type="date" value="' + day + '" onchange="lvCount()"></div></div>' +
     '<div id="lv_count" class="muted" style="margin-top:4px"></div>' +
@@ -1064,8 +1064,20 @@ function lvFormHtml(forAdmin) {
     '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="lvSubmit(' + (forAdmin ? 'true' : 'false') + ')">' + (forAdmin ? 'تسجيل' : 'ابعت الطلب') + '</button>' +
     '<button class="btn ghost" onclick="LV.form=false;LV.add=false;lvRR()">إلغاء</button></div></div>';
 }
+/** اختيارات المدة حسب النوع: ربع اليوم لعذر التأخير بس، ونص اليوم لباقي الإجازات. */
+function lvHalfHtml(t) {
+  return t === 'excuse' ? '<option value="">التأخير كله</option><option value="' + LEAVE_QUARTER + '">ربع يوم: ' + LEAVE_QUARTER_AR + '</option>'
+    : '<option value="">يوم كامل أو أكتر</option><option value="am">نص يوم: ' + LEAVE_HALF.am + '</option><option value="pm">نص يوم: ' + LEAVE_HALF.pm + '</option>';
+}
+/** النوع اتغيّر: نبدّل اختيارات المدة، واللي مختاره بيفضل لو لسه موجود. */
+function lvHalfOpts() {
+  var el = $('lv_half'), v = el.value; el.innerHTML = lvHalfHtml($('lv_type').value); el.value = v;
+  if (el.selectedIndex < 0) el.value = '';
+  $('lv_to').disabled = !!el.value;
+}
 function lvCount() {
   var n = lvDays($('lv_from').value, $('lv_to').value), el = $('lv_count');
+  if (el && n && $('lv_half') && $('lv_half').value === LEAVE_QUARTER) { el.innerHTML = '<b>ربع يوم</b> (بيعفي من التأخير لحد ربع ساعات يومك)'; return; }
   if (el && n && $('lv_half') && $('lv_half').value) { el.innerHTML = '<b>نص يوم</b> (بيتحسب 0.5 يوم)'; return; }
   if (el) el.innerHTML = n ? '<b>' + n + '</b> يوم عمل (من غير أيام الإجازة الأسبوعية)' : '<span style="color:var(--err)">الفترة دي ما فيهاش أيام عمل، أو التاريخ غلط.</span>';
 }
@@ -1084,14 +1096,15 @@ function lvType() {
   if (t === 'excuse') { to.value = f.value > today ? (f.value = today) : f.value; }
   f.min = t === 'annual' ? attDateAdd(today, ANNUAL_AHEAD) : attDateAdd(today, t === 'mission' ? -7 : -30);
   f.max = to.max = t === 'excuse' ? today : '';
-  var noHalf = t === 'excuse' || t === 'mission'; if (noHalf) $('lv_half').value = '';
+  lvHalfOpts();
+  var noHalf = t === 'mission'; if (noHalf) $('lv_half').value = '';
   $('lv_halfBox').classList.toggle('hide', noHalf);
   if ($('lv_half').value) to.value = f.value;
   to.disabled = t === 'excuse' || !!$('lv_half').value;
   $('lv_rep').classList.toggle('hide', t !== 'sick');
   $('lv_rule').textContent = t === 'annual' ? 'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح: ' + fmtDayAr(first)
     : t === 'sick' ? 'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.'
-    : t === 'excuse' ? 'لو اتأخرت لظرف طارئ: اختار اليوم واكتب السبب. لو اتوافق عليه، التأخير ده ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك.'
+    : t === 'excuse' ? 'لو اتأخرت لظرف طارئ: اختار اليوم واكتب السبب. لو اتوافق عليه، التأخير ده ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك. لو اخترت ربع يوم، العذر بيغطي لحد ربع ساعات يومك، والتأخير اللي بعده بيتحسب عادي.'
     : t === 'mission' ? 'لو طالع مأمورية شغل ومش رايح موقع: اختار اليوم (أو الأيام) واكتب المأمورية فين وليه. اطلبها قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام. لو اتوافق عليها، اليوم ما بيتحسبش غياب ولا بيتخصم من رصيدك، ولو رحت موقع بعدها التأخير ما بيتحسبش. ولو عندك نص يوم إجازة في نفس اليوم، المأمورية بتتحسب في النص التاني.' : '';
   lvCount();
 }
