@@ -85,6 +85,131 @@ function vRDefReset() {
   askBox({ icon: 'refresh', title: 'ترجّع الصلاحيات الجاهزة الأساسية؟', text: 'المشاريع الجديدة هتاخد الصلاحيات الأساسية لكل دور. المشاريع الموجودة مش هتتغير.', ok: 'رجّع', cancel: 'إلغاء' }).then(function (y) { if (y) vPermDo(vRpc('v36_set_rdef', { p_role: '', p_key: null, p_val: 0 })); });
 }
 
+// ================= صلاحيات الأشخاص: شخص واحد في مشروع أو في كل مشاريعه =================
+/** نفس التخزين بتاع تبويب «الصلاحيات» (v36_set_access). هنا بس الأجزاء اللي السيرفر نفسه بيمنعها.
+ * الفريق والتوثيق الفوتوغرافي وتقارير المشروع قفلها في التطبيق بس، فبتفضل جوه المشروع. */
+var VPPK = VTAB.filter(function (t) { return t[0] !== 'team' && t[0] !== 'photos'; }).concat([['req', 'يعمل طلب احتياج'], ['buy', 'يشوف المشتريات من غير أسعار'], ['rec', 'يسجّل استلام المواد']]);
+var VPPU = 'v_pp_undo';
+function vPp1(k) { return k === 'req' || k === 'buy' || k === 'rec'; }
+function vPpTxt(k, n) { return vPp1(k) ? (n ? 'مفتوح' : 'مقفول') : VLV[n]; }
+/** المستوى الفعلي لشخص في مشروع (نفس v36_tab على السيرفر، ونفس vTabLv للحساب نفسه). val = لو القيمة المتسجّلة بقت كده.
+ * مدير المشروع مش هنا: صلاحياته ليها جدول لوحدها (vMgAcc). */
+function vLvOf(pid, p, k, val) {
+  var has = function (d) { return p.deps.some(function (x) { return x.id === d; }); }, adm = function (d) { return p.deps.some(function (x) { return x.id === d && x.role === 'admin'; }); };
+  if (p.sup || adm('projects')) return vPp1(k) && k !== 'buy' ? 1 : 2;
+  var n = vAcc(pid, p.id)[k] || 0, up = function (x) { n = Math.max(n, x); }, eng = p.deps.some(function (x) { return isEng(x.id); }), proc = has('procurement'), fin = has(vFinOn() ? 'finance' : 'procurement');
+  if (val != null && !(k === 'boq' && !VPR[vPRole(pid, p.id)].a.boq)) n = val;
+  if (k === 'req') return n;
+  if (k === 'rec') { if (proc) up(1); return n; }
+  if (k === 'buy') { if (proc || fin) up(2); return n; }
+  if (k === 'boq') { if (proc || fin) up(1); if (adm('techoffice') || eng) up(2); return n; }
+  if (adm('hr')) up(1);
+  if (eng || p.deps.some(function (x) { return x.role === 'admin' && inSector(x.id); })) up(adm('techoffice') ? VPR.toh.a[k] : adm('engineering') && k !== 'plan' ? 2 : 1);
+  if (k === 'docs') return eng ? 2 : Math.min(n, 1);
+  if (k === 'plan') return has('eng_arch') || adm('engineering') ? 2 : Math.min(n, 1);
+  return n;
+}
+/** الاختيارات اللي ليها أثر فعلي. أقل من اتنين = وظيفته هي اللي بتحدد. */
+function vPpOpts(pid, p, k) { return (vPp1(k) ? [0, 1] : [0, 1, 2]).filter(function (v) { return vLvOf(pid, p, k, v) === v; }); }
+/** مشاريع الشخص اللي بتتعدّل من هنا (من غير اللي هو مديرها). mg = اللي هو مديرها. */
+function vPpProj(p, mg) { return vProjects(true).filter(function (x) { return p.projs.some(function (y) { return y.id === x.id && (y.role === 'manager') === !!mg; }); }); }
+function vPpAll() { return vPeople().filter(function (p) { return p.k === 'emp' && p.on && !p.sup && (vPpProj(p).length || vPpProj(p, 1).length); }).sort(function (a, b) { return a.n.localeCompare(b.n, 'ar'); }); }
+function vPpSt() { return V.pp || (V.pp = { d: '', u: '', p: '', ch: {} }); }
+function vPpScope(p) { var s = vPpSt(); return vPpProj(p).filter(function (x) { return !s.p || x.id === s.p; }); }
+/** التغييرات اللي هتحصل فعلًا: من كام لكام، والقيمة المتسجّلة قبلها علشان نقدر نرجّعها. */
+function vPpList(p) {
+  var s = vPpSt(), o = [];
+  vPpScope(p).forEach(function (x) {
+    VPPK.forEach(function (t) {
+      var k = t[0], v = s.ch[k]; if (v == null || vPpOpts(x.id, p, k).indexOf(v) < 0) return;
+      var from = vLvOf(x.id, p, k); if (from !== v) o.push({ pid: x.id, k: k, from: from, to: v, old: vAcc(x.id, p.id)[k] || 0, role: vPRole(x.id, p.id) });
+    });
+  });
+  return o;
+}
+V.P.pperm = function () {
+  if (!vR.head()) return vDeny(); V.title = 'صلاحيات الأشخاص'; V.crumb = [['الرئيسية', 'home'], ['صلاحيات الأشخاص']];
+  var s = vPpSt(), all = vPpAll(), l = all.filter(function (p) { return !s.d || p.deps.some(function (d) { return d.id === s.d; }); }), p = l.filter(function (x) { return x.id === s.u; })[0];
+  var opt = function (v, t, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(t) + '</option>'; };
+  var h = vHero('صلاحيات الأشخاص', 'اختار الشخص، وبعدها مشروع واحد أو كل مشاريعه. المكتوب هو اللي بيقدر يعمله فعلًا دلوقتي.') + vPpUndoCard() +
+    vSec('مين؟', '<label for="pp_d">الإدارة</label><select id="pp_d" onchange="vPpPick(\'d\',this)">' + opt('', 'كل اللي على المشروعات', s.d) + ['projects', 'restoration', 'siteeng', 'techoffice'].map(function (d) { return opt(d, DEPT_AR[d], s.d); }).join('') + '</select>' +
+      '<label for="pp_u">الشخص</label><select id="pp_u" onchange="vPpPick(\'u\',this)">' + opt('', 'اختار الشخص…', s.u) + l.map(function (x) { return opt(x.id, x.n + (x.job ? ' — ' + x.job : ''), s.u); }).join('') + '</select>' +
+      (p && vPpProj(p).length ? '<label for="pp_p">المشروع</label><select id="pp_p" onchange="vPpPick(\'p\',this)">' + opt('', 'كل مشاريعه', s.p) + vPpProj(p).map(function (x) { return opt(x.id, x.short || x.name, s.p); }).join('') + '</select>' : ''));
+  if (!p) return h;
+  var mg = vPpProj(p, 1);
+  if (mg.length) h += '<div class="alert info" style="margin-bottom:12px">مدير المشروع في: ' + mg.map(function (x) { return vLink('p/' + x.id + '/perm', esc(x.short || x.name)); }).join('، ') + '. صلاحياته هناك بتتعدّل من تبويب «الصلاحيات» جوه المشروع.</div>';
+  var sc = vPpScope(p); if (!sc.length) return h;
+  var n = vPpList(p).length;
+  if (Object.keys(s.ch).length) h += '<div class="alert warn" style="margin-bottom:12px">' + (n ? 'لسه ما اتحفظش: ' + n + ' تغيير.' : 'الاختيارات دي مش هتغيّر حاجة.') + ' <span class="row" style="margin-top:8px">' + (n ? vBtn('راجع واحفظ', 'vPpReview()', 'check', '') : '') + vBtn('إلغاء التغييرات', 'vPpSt().ch={};vKeepY(function(){})', 'x') + '</span></div>';
+  return h + vSec(esc(p.n), VPPK.map(function (t) {
+    var k = t[0], lv = sc.map(function (x) { return vLvOf(x.id, p, k); }), same = lv.every(function (x) { return x === lv[0]; }), can = {}, off = 0;
+    sc.forEach(function (x) { var o = vPpOpts(x.id, p, k); if (o.length < 2) return off++; o.forEach(function (v) { can[v] = 1; }); });
+    var opts = Object.keys(can).map(Number), now = same ? vPpTxt(k, lv[0]) : 'مختلف حسب المشروع', ch = s.ch[k];
+    if (!opts.length) return vPRow(t[1], k === 'boq' && same && !lv[0] ? 'للمكتب الفني بس' : 'بحكم وظيفته', '<span class="muted vprl">' + ic('lock') + ' ' + now + '</span>');
+    var cur = ch != null ? ch : same ? lv[0] : '';
+    return vPRow(t[1], (ch != null ? 'دلوقتي: ' + now : '') + (off ? (ch != null ? ' · ' : '') + 'في ' + off + ' من مشاريعه وظيفته هي اللي بتحدد' : ''),
+      '<select class="vprs" id="pp_k_' + k + '" onchange="vPpSet(\'' + k + '\',this.value)">' + (cur === '' || opts.indexOf(cur) < 0 ? '<option value="" selected>' + now + '</option>' : '') + opts.map(function (v) { return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + vPpTxt(k, v) + '</option>'; }).join('') + '</select>');
+  }).join('') + '<p class="muted" style="margin:10px 0 0">الفريق والعمالة، والتوثيق الفوتوغرافي، وتقارير المشروع بتتعدّل من تبويب «الصلاحيات» جوه المشروع.</p>');
+};
+function vPpPick(f, el) {
+  var s = vPpSt(), go = function () { s[f] = el.value; if (f === 'd') s.u = ''; if (f !== 'p') s.p = ''; s.ch = {}; vKeepY(function () { }); };
+  if (!Object.keys(s.ch).length) return go();
+  askBox({ icon: 'warn', title: 'تسيب التغييرات؟', text: 'فيه اختيارات لسه ما اتحفظتش.', ok: 'سيبها', cancel: 'إلغاء' }).then(function (y) { if (y) go(); else el.value = s[f]; });
+}
+function vPpSet(k, v) {
+  var s = vPpSt(), p = vPerson(s.u); if (!p) return;
+  delete s.ch[k];
+  if (v !== '' && vPpScope(p).some(function (x) { return vLvOf(x.id, p, k) !== +v; })) s.ch[k] = +v;
+  vKeepY(function () { });
+}
+function vPpName(k) { return VPPK.filter(function (t) { return t[0] === k; })[0][1]; }
+/** المعاينة على آخر بيانات من السيرفر، علشان لو حد غيّر حاجة في نفس الوقت. */
+function vPpReview() {
+  busy('بحمّل…');
+  vLoad(1).then(function () {
+    done(); var s = vPpSt(), p = vPerson(s.u), l = p ? vPpList(p) : [];
+    if (!l.length) { s.ch = {}; toast('مفيش حاجة هتتغيّر.', 3000); return vLater(); }
+    s.ask = l;
+    vModal('هيتغيّر إيه؟', '<p><b class="nt">' + esc(p.n) + '</b></p>' + vTable(['المشروع', 'الصلاحية', 'دلوقتي', 'هتبقى'], l.map(function (x) { return { c: ['<span class="nt">' + esc((vProj(x.pid) || {}).short || x.pid) + '</span>', vPpName(x.k), vPpTxt(x.k, x.from), '<b>' + vPpTxt(x.k, x.to) + '</b>'] }; })) +
+      '<p class="muted">هيوصله إشعار عن كل سطر.</p>', '<button class="btn" onclick="vPpGo()">' + ic('check') + '<span>احفظ</span></button>');
+  }, function (e) { done(); if (/^AUTH:/.test(e.message)) return fail(e); toast(e.message, 5000); });
+}
+/** واحدة ورا التانية: السيرفر بيقرا صف الشخص ويكتبه، فطلبين مع بعض ممكن واحد يمسح التاني. each بعد كل واحدة اتحفظت. */
+function vPpRun(uid, l, each) {
+  var i = 0;
+  return (function next() {
+    if (i >= l.length) return Promise.resolve();
+    return vRpc('v36_set_access', { p_project: l[i].pid, p_user: uid, p_role: null, p_key: l[i].k, p_val: l[i].val }).then(function () { each(l[i++]); return next(); }, function (e) {
+      if (!/^AUTH:/.test(e.message) && i) e = new Error('اتحفظ ' + i + ' من ' + l.length + ' بس. ' + e.message); throw e;
+    });
+  })();
+}
+function vPpGo() {
+  var s = vPpSt(), uid = s.u, l = (s.ask || []).map(function (x) { return Object.assign({ val: x.to }, x); }), saved = []; s.ask = null; vClose(); if (!l.length) return;
+  vDo(vPpRun(uid, l, function (x) { saved.push({ pid: x.pid, k: x.k, old: x.old, to: x.to, role: x.role }); vPpKeep({ by: vMe(), u: uid, at: new Date().toISOString(), l: saved }); }), function () { s.ch = {}; toast('✔ اتحفظ', 1500); vKeepY(function () { }); });
+}
+/** آخر حفظ من الجهاز ده: القيم القديمة، علشان «رجّع زي ما كان». */
+function vPpKeep(o) { try { if (o) localStorage.setItem(VPPU, JSON.stringify(o)); else localStorage.removeItem(VPPU); } catch (e) { } }
+function vPpLast() { try { var o = JSON.parse(localStorage.getItem(VPPU) || 'null'); return o && o.by === vMe() && Array.isArray(o.l) && o.l.length && vPerson(o.u) ? o : null; } catch (e) { return null; } }
+function vPpUndoCard() {
+  var o = vPpLast(); if (!o) return '';
+  return '<div class="alert info" style="margin-bottom:12px">آخر حفظ: <b class="nt">' + esc(vPName(o.u)) + '</b>، ' + o.l.length + ' تغيير. <span class="row" style="margin-top:8px">' + vBtn('رجّع زي ما كان', 'vPpUndo()', 'refresh') + '</span></div>';
+}
+/** بيرجّع بس اللي لسه زي ما سابه. لو حد غيّره بعدها أو الدور اتغيّر، بيفضل زي ما هو. */
+function vPpUndo() {
+  var o = vPpLast(); if (!o) return;
+  busy('بحمّل…');
+  vLoad(1).then(function () {
+    done();
+    var l = o.l.filter(function (x) { return vMembers(x.pid).some(function (m) { return m.id === o.u; }) && vPRole(x.pid, o.u) === x.role && (vAcc(x.pid, o.u)[x.k] || 0) === x.to; }), skip = o.l.length - l.length;
+    if (!l.length) { vPpKeep(null); toast('الصلاحيات دي اتغيّرت بعدها، فمفيش حاجة ترجع.', 4000); return vLater(); }
+    askBox({ icon: 'refresh', title: 'ترجّع صلاحيات ' + vPName(o.u) + ' زي ما كانت؟', text: l.map(function (x) { return ((vProj(x.pid) || {}).short || x.pid) + ': ' + vPpName(x.k); }).join('، ') + (skip ? '. و' + skip + ' اتغيّر بعدها، فهيفضل زي ما هو.' : ''), ok: 'رجّع', cancel: 'إلغاء' }).then(function (y) {
+      if (!y) return; var left = l.slice();
+      vDo(vPpRun(o.u, l.map(function (x) { return Object.assign({}, x, { val: x.old }); }), function () { left.shift(); vPpKeep(left.length ? Object.assign({}, o, { l: left }) : null); }), function () { vPpSt().ch = {}; toast('✔ رجعت زي ما كانت', 2000); vKeepY(function () { }); });
+    });
+  }, function (e) { done(); if (/^AUTH:/.test(e.message)) return fail(e); toast(e.message, 5000); });
+}
+
 // ================= صلاحيات الإدارات (للمالك بس) =================
 /** السيرفر هو اللي بيحسب ويحفظ (perm_screen وperm_preview وperm_apply). هنا: اختيار، ومعاينة بالأسماء، وتأكيد.
  * V.dp = { d: بيانات الشاشة، ch: اختيارات الأدوار اللي لسه ما اتحفظتش، ask: التغييرات المستنية تأكيد }. إدارة واحدة دلوقتي: المشتريات. */

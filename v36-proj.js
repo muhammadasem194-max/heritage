@@ -168,7 +168,7 @@ function vOpenDoc(pid, mode, no) {
   api('listProjects').then(function (l) {
     S.projects = l; S.projectsLoaded = true; var li = l.filter(function (x) { return x.id === pid; })[0];
     if (!li || li.empty) { done(); if (mode === 'coding') { if (!runsProject(pid)) return toast('المشروع ده لسه ما اتجهّزش للتوثيق. مدير المشروع هو اللي بيجهّزه (كود المبنى والأدوار).', 4500); mode = 'before'; } openProject(pid, mode); if (S.view === 'x') V.stack.pop(); else V.inApp = S.view; return; }
-    return api('getProject', pid).then(function (p) { S.project = p; S.view = 'project'; S.tab = isAdmin() ? 'plans' : 'site'; S.dtab = 'log'; S.level = p.levels[0] ? p.levels[0].code : null; S.space = null; S.zone = ''; S.capture = null; W = null; LOGF = no ? '=' + no : ''; LOG_LIMIT = 30; done(); render(); if (no) setTimeout(function () { var e = $('workEntries'); if (e) e.scrollIntoView({ behavior: 'smooth' }); }, 80); });
+    return api('getProject', pid).then(function (p) { S.project = p; S.view = 'project'; S.tab = 'site'; S.dtab = 'log'; S.level = p.levels[0] ? p.levels[0].code : null; S.space = null; S.zone = ''; S.capture = null; W = null; LOGF = no ? '=' + no : ''; LOG_LIMIT = 30; done(); render(); if (no) setTimeout(function () { var e = $('workEntries'); if (e) e.scrollIntoView({ behavior: 'smooth' }); }, 80); });
   }).catch(fail);
 }
 /** خانة «التكويد والمساقط» في ملف المشروع: ملخص وزرار بيفتح شاشة التكويد. لموظفين الإدارة الهندسية ومجلس الإدارة بس. */

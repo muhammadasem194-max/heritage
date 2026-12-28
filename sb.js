@@ -270,8 +270,8 @@ var SBMock = {
         if (a.new_role) t.departments.push({ id: a.dept, role: a.new_role });
       } else if (fn === 'set_super_admin') {
         if (!sup) throw new Error('الـ Super Admin بس');
-        if (!a.val && !supers(t.id)) throw new Error('لازم يفضل Super Admin واحد على الأقل');
-        t.is_super_admin = !!a.val;
+        if (a.val || t.id === me.id) throw new Error('الـ Super Admin للمالك بس، ومفيش غيره');
+        t.is_super_admin = false;
       } else if (fn === 'set_attendance_required') {
         if (!sup) throw new Error('الـ Super Admin بس يقدر يعفي حد من البصمة');
         t.attendance_required = !!a.val;

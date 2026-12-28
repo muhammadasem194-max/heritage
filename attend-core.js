@@ -925,9 +925,13 @@ function attHandle(store, email, action, p, now, extra) {
   extra = extra || {};
   var emps = store.employees(), emp = emps.filter(function (e) { return e.email === email; })[0] || null;
   var isOwner = email === String(store.owner || '').toLowerCase();
-  var isAdmin = isOwner || !!extra.admin || !!(emp && emp.role === 'admin' && emp.active !== false);
+  // الصلاحية من حساب الشركة بس. خانة «مدير» القديمة في شيت الموظفين مالهاش أي أثر
+  var isAdmin = isOwner || !!extra.admin;
   if (extra.exempt) emp = null; // معفي من البصمة
   function needAdmin() { if (!isAdmin) throw new Error('الصفحة دي للإدارة بس.'); }
+  /** محدش بيعدّل سجله هو ولا يوافق لنفسه، حتى الموارد البشرية. المالك بس مستثنى. */
+  function isSelf(em) { return String(em || '').trim().toLowerCase() === email && !isOwner && !extra.super; }
+  function noSelf(em, what) { if (isSelf(em)) throw new Error('ما ينفعش ' + what + ' لنفسك. خلّي حد تاني من الموارد البشرية أو المالك يعملها.'); }
   var settings = attSettings(store.settings());
   settings.siteHours = attSiteHours(store.sites());
   var voidList = store.voids ? store.voids() : [];
@@ -1079,6 +1083,7 @@ function attHandle(store, email, action, p, now, extra) {
   }
   if (action === 'devApprove' || action === 'devReset' || action === 'devReject') {
     if (!isHrDev) throw new Error('الموارد البشرية أو مجلس الإدارة بس.');
+    if (action !== 'devReject') noSelf(p.email, 'توافق على تغيير الموبايل أو تفك ربطه');
     var dm = String(p.email || '').toLowerCase(), d = (store.devices() || []).filter(function (x) { return x.email === dm; })[0];
     if (!d) throw new Error('الموظف ده مالوش جهاز مسجّل.');
     if (action !== 'devReset' && !d.pend) throw new Error('مفيش طلب نقل مستني للموظف ده.');
@@ -1223,6 +1228,7 @@ function attHandle(store, email, action, p, now, extra) {
     if (!L) throw new Error('الطلب مش موجود');
     if (p.decision !== 'approved' && p.decision !== 'rejected') throw new Error('قرار غير معروف');
     var undo = L.status === 'approved' && p.decision === 'rejected';
+    if (undo) noSelf(L.email, 'تلغي إجازة معتمدة');
     if (undo ? !isAdmin : !canAct(L)) throw new Error(L.status !== 'pending' ? 'الطلب ده اتّرد عليه خلاص.' : 'الطلب ده مش مستني ردّك.');
     var stamp = now.date + ' ' + now.time;
     if (p.decision === 'approved') {
@@ -1363,6 +1369,7 @@ function attHandle(store, email, action, p, now, extra) {
   if (action === 'faceRef') {
     var fe = emps.filter(function (x) { return x.email === String(p.email || '').trim().toLowerCase(); })[0];
     if (!fe) throw new Error('الموظف ده مش في نظام الحضور');
+    noSelf(fe.email, 'تسجّل الصورة المرجعية');
     if (!p.photo) throw new Error('اختار صورة للموظف');
     if (p.consent !== true) throw new Error(FACE_CONSENT_MSG); // قبل ما الصورة تروح لأمازون أو تتحفظ. التطبيق القديم ما بيبعتش الموافقة فبيترفض
     var consent = { by: email, at: now.date + ' ' + now.time };
@@ -1448,6 +1455,7 @@ function attHandle(store, email, action, p, now, extra) {
   // آخر يوم عمل: الحضور والغياب والمرتب بيقفوا بعده. فاضي = لسه شغال. المعفي من البصمة بيتسجّل له صف من غير حضور
   if (action === 'saveLast') {
     if (!isHrDev) throw new Error('آخر يوم عمل بتسجّله الموارد البشرية بس.');
+    noSelf(p.email, 'تسجّل آخر يوم عمل');
     var lEm = String(p.email || '').trim().toLowerCase(), lDt = String(p.date || '').trim(), lEmp = withHire(emps.filter(function (x) { return x.email === lEm; }))[0];
     if (lDt && !attValidDate(lDt)) throw new Error('تاريخ آخر يوم عمل مش مظبوط');
     var lU = lEmp ? null : (staffList() || []).filter(function (u) { return String(u.email).toLowerCase() === lEm; })[0];
@@ -1499,6 +1507,7 @@ function attHandle(store, email, action, p, now, extra) {
     };
   }
   if (action === 'leaveAdd') {
+    noSelf(p.email, 'تسجّل إجازة أو إذن'); // بتتسجّل معتمدة على طول، فتبقى موافقة لنفسه
     var target = emps.filter(function (e) { return e.email === String(p.email || '').toLowerCase(); })[0];
     var al = attCheckLeave({ emp: target, leave: p.leave, settings: settings, leaves: leaves(), now: now, byAdmin: true, byEmail: email, worked: target && worked(target.email)[target.email] });
     store.saveLeave(al);
@@ -1537,7 +1546,9 @@ function attHandle(store, email, action, p, now, extra) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new Error('الإيميل مش مظبوط');
     if (!String(e.name || '').trim()) throw new Error('اكتب اسم الموظف');
     var prev = emps.filter(function (x) { return x.email === em; })[0];
-    if (em === email && e.role !== 'admin' && !isOwner) throw new Error('ما ينفعش تشيل صلاحية الإدارة من نفسك.');
+    noSelf(em, 'تعدّل ملف الحضور');
+    // نسخة قديمة من التطبيق بتبعت admin للي كان متعلّم: بيتحفظ موظف. أي حد جديد بيترفض
+    if (e.role === 'admin' && !(prev && prev.role === 'admin')) throw new Error('صلاحية «مدير» في نظام الحضور اتلغت. الصلاحيات من حساب الشركة بس.');
     var annual = e.annual === '' || e.annual == null ? (prev && prev.annual !== undefined ? prev.annual : '') : Math.max(0, Math.min(60, Math.round(+e.annual)));
     if (annual !== '' && isNaN(annual)) throw new Error('رصيد الإجازات لازم يكون رقم');
     // التطبيق القديم ما بيبعتش hours: نسيب المتسجل. فاضي = مواعيد الشركة
@@ -1570,7 +1581,7 @@ function attHandle(store, email, action, p, now, extra) {
     // المدير المباشر (قائد الفريق مثلًا): أول واحد يوافق على إجازاته
     var lead = e.lead === undefined ? (prev && prev.lead || '') : String(e.lead || '').trim().toLowerCase();
     if (lead && (lead === em || !emps.some(function (x) { return x.email === lead; }))) throw new Error('المدير المباشر لازم يكون موظف تاني في نظام الحضور');
-    store.saveEmployee({ email: em, name: String(e.name).trim(), role: e.role === 'admin' ? 'admin' : 'employee', sites: 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date), annual: annual, hours: hours, hoursHist: prev ? attHoursNext(prev, hours, now.date) : '', shift: shift, shiftFrom: sFrom, shiftPrev: sPrev, lead: lead, noFace: noFace, last: prev && prev.last || '' });
+    store.saveEmployee({ email: em, name: String(e.name).trim(), role: 'employee', sites: 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date), annual: annual, hours: hours, hoursHist: prev ? attHoursNext(prev, hours, now.date) : '', shift: shift, shiftFrom: sFrom, shiftPrev: sPrev, lead: lead, noFace: noFace, last: prev && prev.last || '' });
     return listOf(store.employees());
   }
   if (action === 'saveSettings') {

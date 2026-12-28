@@ -197,7 +197,7 @@ function accUserCard(u, pending) {
       (u.status === 'suspended' || u.status === 'rejected' ? '<button class="btn small" onclick="accDo(\'set_user_active\',{target:\'' + u.id + '\',active:true},\'✔ اتفعّل\')">▶ تفعيل</button>' : '') +
       (canPanel() ? '<button class="btn ghost small" onclick="ACC.open[\'' + u.id + '\']=!ACC.open[\'' + u.id + '\'];accRR()">' + (open ? 'قفل' : '⚙ الوظيفة والمشاريع') + '</button>' : '') + '</div>';
 
-    if (open && canPanel()) h += pnlHtml(u.email) + (isSuper() ? accSuperBox(u, me) : '');
+    if (open && canPanel()) h += pnlHtml(u.email) + (isSuper() ? accSuperBox(u) : '');
   }
   return h + '</div>';
 }
@@ -208,10 +208,9 @@ function accDel(id) {
   askBox({ icon: 'trash', title: 'مسح طلب التسجيل؟', text: u.full_name + ' (' + u.email + '). الطلب هيتمسح نهائي ومش هيرجع، وصاحبه يقدر يسجّل من جديد بنفس الإيميل.', warn: true, ok: 'مسح الطلب', cancel: 'إلغاء' })
     .then(function (yes) { if (yes) accDo('delete_signup', { target: id }, '✔ الطلب اتمسح'); });
 }
-function accSuperBox(u, me) {
+function accSuperBox(u) {
   return '<div class="acc-box"><b>صلاحيات خاصة</b>' +
-    '<label class="row"><input type="checkbox" style="width:auto"' + (u.attendance_required ? '' : ' checked') + ' onchange="accDo(\'set_attendance_required\',{target:\'' + u.id + '\',val:!this.checked},\'✔ اتحفظ\')"> معفي من البصمة</label>' +
-    '<label class="row"><input type="checkbox" style="width:auto"' + (u.is_super_admin ? ' checked' : '') + (me ? ' disabled' : '') + ' onchange="if(!this.checked||confirm(\'تدّي ' + jsArg(u.full_name) + ' صلاحية Super Admin؟ هيقدر يتحكم في كل حاجة.\'))accDo(\'set_super_admin\',{target:\'' + u.id + '\',val:this.checked},\'✔ اتحفظ\');else this.checked=false"> Super Admin (كل الصلاحيات)</label></div>';
+    '<label class="row"><input type="checkbox" style="width:auto"' + (u.attendance_required ? '' : ' checked') + ' onchange="accDo(\'set_attendance_required\',{target:\'' + u.id + '\',val:!this.checked},\'✔ اتحفظ\')"> معفي من البصمة</label></div>';
 }
 function accDo(fn, args, ok) {
   busy('بحفظ…');

@@ -2,9 +2,6 @@
 // ده مش سر، عادي يتنشر مع الآب.
 window.HERITAGE_CONFIG = {
   clientId: '364434799844-17bee5d2l4o7up69p0se5lf8spo2t80k.apps.googleusercontent.com',
-  // كود الإدارة (4 أرقام) لفتح تبويب «المساقط» — غيّره هنا وارفع الملف تاني.
-  // ده قفل بسيط للفريق مش حماية كاملة: أي حد شاطر يقدر يشوف الملف ده.
-  adminPin: '5555',
   // مكان ملفات المشروعات: 'google' أو 'onedrive'. بيتغيّر مرة واحدة يوم التحويل (بعد moveFinish على السيرفر).
   filesStore: 'google',
   // رابط سيرفر الحضور والانصراف (Apps Script web app — Deploy → Web app URL)

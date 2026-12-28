@@ -296,7 +296,7 @@ function vCan(path) {
   if (k === 'hires') return vR.hr();
   if (k === 'projects') return canDept('projects') || vR.fin() || vR.proc();
   if (k === 'sector' || k === 'dep' || k === 'prreports') return canDept('projects');
-  if (k === 'pdef') return vR.head();
+  if (k === 'pdef' || k === 'pperm') return vR.head();
   if (k === 'dperm') return !!V.perm && !!V.perm.owner;
   if (k === 'proc') return vR.proc() || vR.fin();
   if (k === 'fin') return vFinOn() && vR.fin();

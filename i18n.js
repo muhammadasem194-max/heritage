@@ -32,6 +32,16 @@
     'الآب مش مسموح له يفتح الكاميرا. اسمح بالكاميرا من إعدادات المتصفح، أو صوّر بكاميرا الموبايل.': 'The app is not allowed to use the camera. Allow the camera in the browser settings, or use the phone camera.',
     'مفيش كاميرا على الجهاز ده.': 'There is no camera on this device.',
     'الكاميرا ما اتفتحتش. ممكن يكون تطبيق تاني بيستخدمها.': 'The camera did not open. Another app may be using it.',
+    // ===== صلاحيات الأشخاص =====
+    'صلاحيات الأشخاص': 'Permissions by person',
+    'كل مشاريعه': 'All of this person\'s projects',
+    'مختلف حسب المشروع': 'Differs by project',
+    'بحكم وظيفته': 'Set by the job',
+    'رجّع زي ما كان': 'Put back as it was',
+    'يعمل طلب احتياج': 'Creates material requests',
+    'يشوف المشتريات من غير أسعار': 'Sees purchases without prices',
+    'يسجّل استلام المواد': 'Records received materials',
+    'راجع واحفظ': 'Review and save',
     // ===== صلاحيات الإدارات =====
     'صلاحيات الإدارات': 'Department permissions',
     'مدير المشتريات': 'Procurement manager',
