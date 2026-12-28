@@ -80,7 +80,7 @@ function vRoleName() { if (!PROF) return ''; if (PROF.is_super_admin) return 'ع
     V.c = null;
     if (VMAP[S.view] && signedIn()) { V.p = VMAP[S.view]; S.view = 'x'; }
     if (S.view !== 'x' || !signedIn()) { render0(); return vSaveUi(); }
-    closeMenu(); if (PX) photoClose(); drawNav(); $('backBtn').classList.remove('hide'); vRender(); drawNav(); window.scrollTo(0, 0); vSaveUi();
+    closeMenu(); if (PX) photoClose(); camClose(); drawNav(); $('backBtn').classList.remove('hide'); vRender(); drawNav(); window.scrollTo(0, 0); vSaveUi();
   };
   function vSaveUi() { try { if (S.view === 'x') sessionStorage.setItem('v36_p', V.p); else sessionStorage.removeItem('v36_p'); } catch (e) { } }
   // التوثيق الفوتوغرافي بتاع v35 بيظهر جوه ملف المشروع

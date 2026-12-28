@@ -69,6 +69,7 @@ function devGate(again) {
 }
 function devLockOff() { var el = document.getElementById('devLock'); if (el) el.remove(); }
 function devLockShow(r) {
+  camClose();
   var el = document.getElementById('devLock');
   if (!el) { el = document.createElement('div'); el.id = 'devLock'; el.setAttribute('role', 'alertdialog'); el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:var(--bg,#faf7f2);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto'; document.body.appendChild(el); }
   var msg = r.state === 'shared' ? 'الجهاز ده مسجّل باسم موظف تاني. كل موظف يدخل ويبصم من موبايله هو بس.'
@@ -223,8 +224,8 @@ function attMe() {
     : last ? '👋 انصرفت <b>' + last.time + '</b> من «' + esc(last.siteName) + '»' : '⏰ لسه ما سجّلتش حضور النهارده') + '</div>';
   var type = isIn ? 'out' : 'in';
   h += '<label class="btn block big att-btn ' + type + '">📸 ' + (isIn ? 'تسجيل انصراف' : 'تسجيل حضور') +
-    '<input type="file" accept="image/*" capture="user" class="hide" onchange="attPunch(\'' + type + '\', this)"></label>' +
-    (me.lateOpen ? '<div class="alert warn"><span>يوم إمبارح لسه من غير انصراف. لو لسه مخلّص شغله، سجّل الانصراف. لو نسيته وإنت بادئ يوم جديد، سجّل حضور يوم جديد.</span></div><label class="btn secondary block">📸 <span>تسجيل حضور يوم جديد</span><input type="file" accept="image/*" capture="user" class="hide" onchange="attPunch(\'in\', this)"></label>' : '') +
+    '<input type="file" accept="image/*" capture="user" class="hide" onchange="attPunch(\'' + type + '\', this)"></label>' + camBtn(type) +
+    (me.lateOpen ? '<div class="alert warn"><span>يوم إمبارح لسه من غير انصراف. لو لسه مخلّص شغله، سجّل الانصراف. لو نسيته وإنت بادئ يوم جديد، سجّل حضور يوم جديد.</span></div><label class="btn secondary block">📸 <span>تسجيل حضور يوم جديد</span><input type="file" accept="image/*" capture="user" class="hide" onchange="attPunch(\'in\', this)"></label>' + camBtn('in') : '') +
     '<div class="muted">هيتفتح الكاميرا الأمامية علشان صورة سيلفي، وبعدين الآب هيحدد مكانك. لازم تكون جوه أي موقع من مواقع الشركة وتكون شغّلت الـ GPS.</div>' +
     (attHoliday(me.settings, me.now.date) ? '<div class="alert ok" style="margin-top:8px">🌴 <span>النهارده إجازة رسمية</span>: <b class="nt">' + esc(attHoliday(me.settings, me.now.date)) + '</b></div>' : '') +
     '<div class="muted" style="margin-top:4px">المواعيد: ' + esc(me.settings.start) + ' ← ' + esc(me.settings.end) + ' · السماح ' + me.settings.grace + ' دقيقة</div></div>';
@@ -356,6 +357,98 @@ function attPunch(type, input) {
     alert('ما اتسجّلش:\n' + msg);
   });
 }
+
+// ---------- كاميرا من جوه التطبيق (اختياري) ----------
+// لموبايلات أندرويد اللي بتقفل المتصفح وكاميرا الموبايل مفتوحة، فالسيلفي بيضيع. الزرار الأساسي زي ما هو.
+// الصورة بتتبعت لـ attPunch زي أي صورة من كاميرا الموبايل: نفس التصغير والمكان ومقارنة الوش والتسجيل.
+var CAM = null; // {type, pick: الزرار الأساسي اللي فوقه, st: start|live|pause|shot|err, stream, blob, url, n}
+function camBtn(type) { return '<button type="button" class="btn ghost block" style="margin:8px 0" onclick="camOpen(\'' + type + '\',this.previousElementSibling)">📷 <span>صوّر من جوه التطبيق</span></button>'; }
+function camOpen(type, pick) {
+  if (CAM) camClose();
+  CAM = { type: type, pick: pick, st: 'start', stream: null, blob: null, url: '', n: 0 };
+  $('photoBox').classList.remove('hide'); document.body.style.overflow = 'hidden';
+  camStart();
+}
+/** بيقفل الكاميرا نفسها. أي طلب كاميرا لسه ما ردّش بيتقفل أول ما يرد (n اتغيّر). */
+function camStop() {
+  if (!CAM) return;
+  CAM.n++;
+  var s = CAM.stream, v = $('camVid'); CAM.stream = null;
+  if (v) { v.pause(); v.srcObject = null; }
+  camKill(s);
+}
+function camKill(s) { if (s) s.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); }
+function camDrop() { if (CAM.url) URL.revokeObjectURL(CAM.url); CAM.url = ''; CAM.blob = null; }
+function camClose() {
+  if (!CAM) return;
+  camStop(); camDrop(); CAM = null;
+  $('photoBox').classList.add('hide'); $('photoBox').innerHTML = ''; document.body.style.overflow = '';
+}
+function camStart() {
+  camStop(); camDrop(); CAM.st = 'start'; camDraw();
+  var me = CAM, n = CAM.n, md = navigator.mediaDevices, p;
+  if (!md || !md.getUserMedia) return camFail({ name: 'NoApi' });
+  try { p = md.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } } }); } catch (e) { return camFail(e); }
+  p.then(function (s) {
+    if (CAM !== me || me.n !== n) return camKill(s); // قفل الشاشة أو خرج قبل ما الكاميرا ترد
+    me.stream = s;
+    s.getTracks().forEach(function (t) { t.onended = function () { if (CAM === me && me.stream === s) camFail({ name: 'NotReadableError' }); }; });
+    var v = $('camVid');
+    v.onloadeddata = function () { if (CAM !== me || me.n !== n) return; me.st = 'live'; $('camWait').classList.add('hide'); v.classList.remove('hide'); $('camGo').disabled = false; };
+    v.srcObject = s;
+    var r = v.play(); if (r && r.catch) r.catch(function () { }); // autoplay بيشغّلها لوحده
+  }).catch(function (e) { if (CAM === me && me.n === n) camFail(e); });
+}
+function camFail(e) {
+  var k = e && e.name;
+  camStop(); CAM.st = 'err';
+  CAM.msg = k === 'NoApi' ? 'المتصفح ده مش بيدعم الكاميرا من جوه التطبيق.'
+    : k === 'NotAllowedError' || k === 'SecurityError' || k === 'PermissionDeniedError' ? 'الآب مش مسموح له يفتح الكاميرا. اسمح بالكاميرا من إعدادات المتصفح، أو صوّر بكاميرا الموبايل.'
+    : k === 'NotFoundError' ? 'مفيش كاميرا على الجهاز ده.' : 'الكاميرا ما اتفتحتش. ممكن يكون تطبيق تاني بيستخدمها.';
+  camDraw();
+}
+/** بياخد كادر واحد على قد أقصى مقاس للسيلفي (640)، وبيقفل الكاميرا على طول. */
+function camShot() {
+  var v = $('camVid'), me = CAM;
+  if (!me || me.st !== 'live' || !v || !v.videoWidth) return;
+  var s = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+  c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+  try { c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); } catch (e) { return camFail(e); }
+  me.st = 'shot'; camStop();
+  var n = me.n;
+  c.toBlob(function (b) {
+    c.width = c.height = 0;
+    if (CAM !== me || me.n !== n) return;
+    if (!b) return camFail();
+    b.name = 'selfie.jpg'; // compressImage بيقرا الاسم
+    me.blob = b; me.url = URL.createObjectURL(b); camDraw();
+  }, 'image/jpeg', 0.95);
+}
+function camUse() {
+  if (!CAM || !CAM.blob) return;
+  var b = CAM.blob, type = CAM.type;
+  camClose(); attPunch(type, { files: [b], value: '' });
+}
+/** الرجوع للزرار الأساسي: كاميرا الموبايل. */
+function camPhone() { var el = CAM && CAM.pick; camClose(); if (el) el.querySelector('input').click(); }
+function camDraw() {
+  var st = CAM.st;
+  $('photoBox').innerHTML = '<div class="pv-head"><b class="grow">' + (CAM.type === 'in' ? 'تسجيل حضور' : 'تسجيل انصراف') + '</b><button class="login-x" style="position:static" onclick="camClose()" aria-label="إغلاق">✕</button></div>' +
+    '<div class="stage">' + (st === 'err' ? '<div style="text-align:center;padding:0 16px">' + CAM.msg + '</div>' : CAM.blob ? '<img src="' + CAM.url + '" alt="صورة السيلفي">' :
+      '<div id="camWait">بفتح الكاميرا…</div><video id="camVid" class="hide" autoplay muted playsinline style="max-width:100%;max-height:100%;transform:scaleX(-1)"></video>') + '</div>' +
+    '<div class="acts">' + (st === 'err' ? '<button class="btn" onclick="camPhone()">📸 <span>افتح كاميرا الموبايل</span></button><button class="btn ghost" onclick="camStart()">جرّب تاني</button>'
+      : CAM.blob ? '<button class="btn" onclick="camUse()">✔ <span>استخدم الصورة</span></button><button class="btn ghost" onclick="camStart()">صوّر تاني</button>'
+      : '<button class="btn" id="camGo" disabled onclick="camShot()">📸 <span>صوّر</span></button>') +
+    '<button class="btn ghost" onclick="camClose()">إلغاء</button></div>';
+  if ($('camVid')) $('camVid').muted = true; // الخاصية مش بتتاخد من innerHTML في كل المتصفحات
+}
+// خرج من التطبيق: الكاميرا بتتقفل. رجع: بتفتح تاني. لو الصورة اتاخدت بتفضل زي ما هي.
+document.addEventListener('visibilitychange', function () {
+  if (!CAM) return;
+  if (document.hidden) { if (CAM.st === 'start' || CAM.st === 'live') { camStop(); CAM.st = 'pause'; } } else if (CAM.st === 'pause') camStart();
+});
+window.addEventListener('pagehide', function () { if (CAM && (CAM.st === 'start' || CAM.st === 'live')) { camStop(); CAM.st = 'pause'; } });
+document.addEventListener('keydown', function (e) { if (CAM && e.key === 'Escape') { e.stopImmediatePropagation(); camClose(); } });
 
 // ---------- النهارده (الإدارة) ----------
 function attToday() {

@@ -21,6 +21,17 @@
   document.documentElement.dir = 'ltr';
 
   var D = {
+    // ===== كاميرا الحضور من جوه التطبيق =====
+    'صوّر من جوه التطبيق': 'Take the photo inside the app',
+    'بفتح الكاميرا…': 'Opening the camera…',
+    'صوّر': 'Take photo',
+    'استخدم الصورة': 'Use photo',
+    'صوّر تاني': 'Retake',
+    'افتح كاميرا الموبايل': 'Open the phone camera',
+    'المتصفح ده مش بيدعم الكاميرا من جوه التطبيق.': 'This browser does not support the in-app camera.',
+    'الآب مش مسموح له يفتح الكاميرا. اسمح بالكاميرا من إعدادات المتصفح، أو صوّر بكاميرا الموبايل.': 'The app is not allowed to use the camera. Allow the camera in the browser settings, or use the phone camera.',
+    'مفيش كاميرا على الجهاز ده.': 'There is no camera on this device.',
+    'الكاميرا ما اتفتحتش. ممكن يكون تطبيق تاني بيستخدمها.': 'The camera did not open. Another app may be using it.',
     // ===== صلاحيات الإدارات =====
     'صلاحيات الإدارات': 'Department permissions',
     'مدير المشتريات': 'Procurement manager',
