@@ -308,25 +308,17 @@ function vWageSend(m) {
   var l = vPeople().filter(function (p) { return p.k === 'wrk'; }).map(function (p) { var w = vWage(p, m); return { n: p.n, base: Math.round(w.days * w.wage), plus: Math.round(w.n * w.wage / 2), minus: w.adv, net: w.net }; }).filter(function (x) { return x.base || x.plus; });
   vDo(vSheetPut('wrk', m, l, function () { return vRpc('v36_adv_post', { p_kind: 'wrk', p_month: m }); }), function (r) { toast('✔ الكشف اتبعت للاعتماد'); vgo('pays/' + r.id); });
 }
-/** أقساط سلف الموظفين: بتتكتب في خانة «سلف» في المرتبات (والباقي زي ما هو)، وبعدين السلفة بتتعلّم إن قسط الشهر اتخصم. */
+/** أقساط سلف الموظفين: السيرفر بيكتبها في خانة «سلف» ويعلّمها إنها اترحّلت في عملية واحدة. يا كله يا ولا حاجة، والضغط تاني ما بيخصمش تاني. */
 function vPyAdv() {
-  var m = SH.month, by = {};
-  vAll('adv').forEach(function (a) { var v = vAdvDue(a, m), p = vPerson(a.person); if (!v || a.person.charAt(0) === 'w' || !p || !p.email) return; var e = p.email.toLowerCase(); by[e] = (by[e] || 0) + v; });
-  var l = Object.keys(by); if (!l.length) return toast('مفيش أقساط مستحقة لموظفين ليهم حساب.', 3500);
-  var go = function () {
-    return l.reduce(function (pr, e) {
-      return pr.then(function () { var it = pyItem(e); return SB.rpc('save_payroll', { p_email: e, p_month: m, p_salary: null, p_bonus: +it.bonus || 0, p_deduct: +it.deduct || 0, p_advance: Math.round(((+it.advance || 0) + by[e]) * 100) / 100, p_note: it.note || '' }); });
-    }, Promise.resolve()).then(function () { return vRpc('v36_adv_post', { p_kind: 'emp', p_month: m }); });
-  };
-  vDo(go(), function (n) { PY.data = null; toast('✔ اترحّل ' + n + ' قسط'); attRR(); }, function () { PY.data = null; attRR(); });
+  vDo(vRpc('v36_adv_apply', { p_month: SH.month }), function (n) { PY.data = null; toast(n ? '✔ اترحّل ' + n + ' قسط' : 'مفيش أقساط مستحقة لموظفين ليهم حساب.', 3000); attRR(); }, function () { PY.data = null; attRR(); });
 }
 // شريط الاعتماد والسلف فوق تقفيلة المرتبات بتاعة v35
 (function () {
   var draw0 = pyDraw;
   pyDraw = function () {
     draw0(); var el = $('shBody'); if (!el || PY.open || !PY.data || PY.month !== SH.month) return; V.c = null;
-    var m = SH.month, sh = vPays('emp', m), due = vAll('adv').filter(function (a) { return a.person.charAt(0) !== 'w' && vAdvDue(a, m); }), ok = !sh || sh.status === 'مرفوض' || sh.status === 'مسودة', all = !SH.q && !SH.dept && !SH.proj;
-    el.insertAdjacentHTML('afterbegin', '<div class="v36"><section class="card no-print">' + vCardHead('اعتماد الكشف والسلف') + (sh ? '<div class="alert ok">كشف الشهر ده: ' + vLink('pays/' + sh.id, sh.id) + ' ' + vB(sh.status) + '</div>' : '<div class="muted">كشف الشهر ده لسه ما اتبعتش للاعتماد.</div>') + (due.length ? '<div class="alert warn">أقساط سلف مستحقة الشهر ده: <b>' + due.length + '</b> بإجمالي ' + vMoney(vSum(due, function (a) { return vAdvDue(a, m); })) + '</div>' : '') + '<div class="row" style="margin-top:8px">' + (due.length && ok ? vBtn('ترحيل أقساط السلف للكشف', 'vPyAdv()', 'receipt', 'secondary') : '') + (ok && all ? vBtn('إرسال الكشف للاعتماد', 'vPySend()', 'upload', '') : '') + '</div>' + (ok && !all ? '<div class="muted">امسح الفلتر علشان تبعت الكشف كامل.</div>' : '') + '</section></div>');
+    var m = SH.month, sh = vPays('emp', m), due = vAll('adv').filter(function (a) { return a.person.charAt(0) !== 'w' && vAdvDue(a, m); }), ok = !sh || sh.status === 'مرفوض' || sh.status === 'مسودة', all = !SH.q && !SH.dept && !SH.proj, own = !isSuper() && due.some(function (a) { return a.person === vMe(); });
+    el.insertAdjacentHTML('afterbegin', '<div class="v36"><section class="card no-print">' + vCardHead('اعتماد الكشف والسلف') + (sh ? '<div class="alert ok">كشف الشهر ده: ' + vLink('pays/' + sh.id, sh.id) + ' ' + vB(sh.status) + '</div>' : '<div class="muted">كشف الشهر ده لسه ما اتبعتش للاعتماد.</div>') + (due.length ? '<div class="alert warn">أقساط سلف مستحقة الشهر ده: <b>' + due.length + '</b> بإجمالي ' + vMoney(vSum(due, function (a) { return vAdvDue(a, m); })) + (own ? '<div>فيهم قسط ليك إنت، فالمالك هو اللي يرحّل الأقساط.</div>' : '') + '</div>' : '') + '<div class="row" style="margin-top:8px">' + (due.length && ok && !own ? vBtn('ترحيل أقساط السلف للكشف', 'vPyAdv()', 'receipt', 'secondary') : '') + (ok && all ? vBtn('إرسال الكشف للاعتماد', 'vPySend()', 'upload', '') : '') + '</div>' + (ok && !all ? '<div class="muted">امسح الفلتر علشان تبعت الكشف كامل.</div>' : '') + '</section></div>');
   };
 })();
 function vPySend() { var l = pyPeople().map(pyCalc).filter(function (x) { return x.has; }); if (!l.length) return toast('مفيش مرتبات متسجلة.', 3000); vDo(vSheetPut('emp', SH.month, l.map(function (x) { return { n: x.p.name, base: x.sal, plus: pyR(x.over + x.extra + x.bonus), minus: pyR(x.pre + x.abs + x.short + x.deduct + x.advance), net: x.net }; })), function (r) { toast('✔ الكشف اتبعت للاعتماد'); vgo('pays/' + r.id); }); }

@@ -94,10 +94,10 @@ function shDraw() {
     shFit(el); return;
   }
   if (!(STAFF.list || []).length) h += '<div class="alert warn">بيانات الإدارات ما اتحمّلتش، فيومين السبت بتوع الإدارة الهندسية مش محسوبين. حدّث الصفحة قبل ما تطبع.</div>';
-  var rows = l.map(function (e) { return { e: e, s: shCalc(e) }; }), owed = shOwed(l).length;
+  var rows = l.map(function (e) { return { e: e, s: shCalc(e) }; }), ow = shOwed(l), own = ow.filter(shMine), owed = ow.length - own.length;
   h += '<div class="card no-print">' + (cur ? '<div class="alert warn" style="margin-top:0">الشهر لسه ما خلصش. الحساب لحد آخر يوم خلص.</div>' : '') +
     '<div class="row"><button class="btn grow" onclick="shPrint()"' + (l.length ? '' : ' disabled') + '>🖨 <span>طباعة / PDF للكل</span> (' + l.length + ')</button><button class="btn secondary grow" onclick="shXlsx()"' + (l.length ? '' : ' disabled') + '>⬇ <span>Excel للكل</span></button></div>' +
-    (SH.toBal || owed ? '<div class="acc-box"><b>تسجيل الخصم في الأرصدة</b><div class="muted">الشيت بيعرض الخصم بس. لما تتأكد منه، سجّله علشان رصيد الموظفين ينقص فعلًا.</div><button class="btn small" style="margin-top:8px" onclick="shCommit()"' + (owed ? '' : ' disabled') + '><span>سجّل خصم الأيام دي</span> (' + owed + ')</button></div>' : '') + '</div>';
+    (SH.toBal || ow.length ? '<div class="acc-box"><b>تسجيل الخصم في الأرصدة</b><div class="muted">الشيت بيعرض الخصم بس. لما تتأكد منه، سجّله علشان رصيد الموظفين ينقص فعلًا.</div><button class="btn small" style="margin-top:8px" onclick="shCommit()"' + (owed ? '' : ' disabled') + '><span>سجّل خصم الأيام دي</span> (' + owed + ')</button>' + (own.length ? '<div class="alert info" style="margin-top:8px">أيام غيابك إنت مش في العدد ده، والمالك هو اللي بيسجّلها: ' + own.map(function (x) { return '<span class="nt" dir="ltr">' + fmtD(x.from) + (x.to !== x.from ? ' – ' + fmtD(x.to) : '') + '</span>'; }).join('، ') + '</div>' : '') + '</div>' : '') + '</div>';
   h += l.length ? '<div class="table-wrap sh-sum" style="max-height:none"><table><tr><th>الموظف</th><th>المستهدف</th><th>الفعلي</th><th>إضافي</th><th>عجز</th><th>من الرصيد</th><th>من الراتب</th><th>نسيان الانصراف</th><th>اشتغل في إجازة</th></tr>' + rows.map(function (x) {
     var s = x.s;
     return '<tr onclick="SH.open=\'' + jsArg(x.e.email) + '\';shDraw();window.scrollTo(0,0)"><td><button class="sh-nm nt">' + esc(x.e.name) + '</button>' + (x.e.last ? ' <span class="chip">آخر يوم ' + fmtD(x.e.last) + '</span>' : x.e.active === false ? ' <span class="chip">موقوف</span>' : '') + '</td><td>' + shTime(s.target) + '</td><td>' + shTime(s.actual) + '</td><td' + (s.over ? ' style="color:var(--ok)"' : '') + '>' + (s.over ? shTime(s.over) : '—') + '</td><td' + (s.short ? ' style="color:var(--err)"' : '') + '>' + (s.short ? shTime(s.short) : '—') + '</td><td>' + (s.balance || '—') + '</td><td>' + (s.salary || '—') + '</td><td>' + (s.forgot ? s.forgot + (s.forgotCut ? ' <span style="color:var(--err)">(خصم ' + attDaysAr(s.forgotCut) + ')</span>' : '') : '—') + '</td><td>' + (s.extra || '—') + '</td></tr>';
@@ -120,8 +120,10 @@ function shOwed(l) {
   });
   return out;
 }
+/** سطر غياب للموارد البشرية نفسه: السيرفر بيرفض إنه يسجّله لنفسه، فبيتساب للمالك. */
+function shMine(x) { return !isSuper() && !!A.me && x.email === String(A.me.email).toLowerCase(); }
 function shCommit() {
-  var l = shOwed(shList()), n = 0, bad = []; if (!l.length) return;
+  var l = shOwed(shList()).filter(function (x) { return !shMine(x); }), n = 0, bad = []; if (!l.length) return;
   if (!confirm('تسجّل خصم الغياب ده من رصيد الإجازات؟ هيتسجّل إجازة اعتيادية متوافق عليها لكل يوم، وتقدر تلغيها من «الإجازات».')) return;
   (function next() {
     if (n >= l.length) { done(); SH.data = null; LV.data = null; A.rep = null; if (bad.length) alert('ما اتسجّلوش:\n' + bad.join('\n')); else toast('✔ اتسجّل الخصم في الأرصدة', 3500); if (S.view === 'hrsheet') attRR(); return; }

@@ -97,10 +97,11 @@ function vPpTxt(k, n) { return vPp1(k) ? (n ? 'مفتوح' : 'مقفول') : VLV
 function vLvOf(pid, p, k, val) {
   var has = function (d) { return p.deps.some(function (x) { return x.id === d; }); }, adm = function (d) { return p.deps.some(function (x) { return x.id === d && x.role === 'admin'; }); };
   if (p.sup || adm('projects')) return vPp1(k) && k !== 'buy' ? 1 : 2;
-  var n = vAcc(pid, p.id)[k] || 0, up = function (x) { n = Math.max(n, x); }, eng = p.deps.some(function (x) { return isEng(x.id); }), proc = has('procurement'), fin = has(vFinOn() ? 'finance' : 'procurement');
-  if (val != null && !(k === 'boq' && !VPR[vPRole(pid, p.id)].a.boq)) n = val;
+  // الصلاحيات اللي على المشروع بتشتغل للي في إدارات المشروعات والإدارة الهندسية بس (in_sector على السيرفر)
+  var sec = vPpSec(p), n = sec && vAcc(pid, p.id)[k] || 0, up = function (x) { n = Math.max(n, x); }, eng = p.deps.some(function (x) { return isEng(x.id); }), proc = has('procurement'), fin = has(vFinOn() ? 'finance' : 'procurement');
+  if (val != null && sec && !(k === 'boq' && !VPR[vPRole(pid, p.id)].a.boq)) n = val;
   if (k === 'req') return n;
-  if (k === 'rec') { if (proc) up(1); return n; }
+  if (k === 'rec') { if (proc && !vR.pcNew()) up(1); return n; } // على النظام الجديد: مستواه في المشتريات مش معروف هنا (vPpPc)
   if (k === 'buy') { if (proc || fin) up(2); return n; }
   if (k === 'boq') { if (proc || fin) up(1); if (adm('techoffice') || eng) up(2); return n; }
   if (adm('hr')) up(1);
@@ -109,8 +110,11 @@ function vLvOf(pid, p, k, val) {
   if (k === 'plan') return has('eng_arch') || adm('engineering') ? 2 : Math.min(n, 1);
   return n;
 }
+function vPpSec(p) { return p.sup || p.deps.some(function (d) { return isEng(d.id) || inSector(d.id); }); }
+/** استلام المواد لحد في المشتريات: بيتحدد من «صلاحيات الإدارات»، والسيرفر ما بيبعتش مستوى حد تاني. */
+function vPpPc(p, k) { return k === 'rec' && vR.pcNew() && p.deps.some(function (d) { return d.id === 'procurement'; }); }
 /** الاختيارات اللي ليها أثر فعلي. أقل من اتنين = وظيفته هي اللي بتحدد. */
-function vPpOpts(pid, p, k) { return (vPp1(k) ? [0, 1] : [0, 1, 2]).filter(function (v) { return vLvOf(pid, p, k, v) === v; }); }
+function vPpOpts(pid, p, k) { return vPpPc(p, k) ? [] : (vPp1(k) ? [0, 1] : [0, 1, 2]).filter(function (v) { return vLvOf(pid, p, k, v) === v; }); }
 /** مشاريع الشخص اللي بتتعدّل من هنا (من غير اللي هو مديرها). mg = اللي هو مديرها. */
 function vPpProj(p, mg) { return vProjects(true).filter(function (x) { return p.projs.some(function (y) { return y.id === x.id && (y.role === 'manager') === !!mg; }); }); }
 function vPpAll() { return vPeople().filter(function (p) { return p.k === 'emp' && p.on && !p.sup && (vPpProj(p).length || vPpProj(p, 1).length); }).sort(function (a, b) { return a.n.localeCompare(b.n, 'ar'); }); }
@@ -141,11 +145,13 @@ V.P.pperm = function () {
   var sc = vPpScope(p); if (!sc.length) return h;
   var n = vPpList(p).length;
   if (Object.keys(s.ch).length) h += '<div class="alert warn" style="margin-bottom:12px">' + (n ? 'لسه ما اتحفظش: ' + n + ' تغيير.' : 'الاختيارات دي مش هتغيّر حاجة.') + ' <span class="row" style="margin-top:8px">' + (n ? vBtn('راجع واحفظ', 'vPpReview()', 'check', '') : '') + vBtn('إلغاء التغييرات', 'vPpSt().ch={};vKeepY(function(){})', 'x') + '</span></div>';
+  if (!vPpSec(p)) h += '<div class="alert warn" style="margin-bottom:12px">متعيّن على المشروع، بس مش في إدارة من إدارات المشروعات أو الإدارة الهندسية. فالصلاحيات اللي على المشروع مقفولة عليه لحد ما يتضاف لإدارة منهم.</div>';
   return h + vSec(esc(p.n), VPPK.map(function (t) {
+    if (vPpPc(p, t[0])) return vPRow(t[1], '', '<span class="muted vprl">' + ic('lock') + ' حسب صلاحيات المشتريات</span>');
     var k = t[0], lv = sc.map(function (x) { return vLvOf(x.id, p, k); }), same = lv.every(function (x) { return x === lv[0]; }), can = {}, off = 0;
     sc.forEach(function (x) { var o = vPpOpts(x.id, p, k); if (o.length < 2) return off++; o.forEach(function (v) { can[v] = 1; }); });
     var opts = Object.keys(can).map(Number), now = same ? vPpTxt(k, lv[0]) : 'مختلف حسب المشروع', ch = s.ch[k];
-    if (!opts.length) return vPRow(t[1], k === 'boq' && same && !lv[0] ? 'للمكتب الفني بس' : 'بحكم وظيفته', '<span class="muted vprl">' + ic('lock') + ' ' + now + '</span>');
+    if (!opts.length) return vPRow(t[1], !vPpSec(p) ? 'مش في إدارات المشروعات' : k === 'boq' && same && !lv[0] ? 'للمكتب الفني بس' : 'بحكم وظيفته', '<span class="muted vprl">' + ic('lock') + ' ' + now + '</span>');
     var cur = ch != null ? ch : same ? lv[0] : '';
     return vPRow(t[1], (ch != null ? 'دلوقتي: ' + now : '') + (off ? (ch != null ? ' · ' : '') + 'في ' + off + ' من مشاريعه وظيفته هي اللي بتحدد' : ''),
       '<select class="vprs" id="pp_k_' + k + '" onchange="vPpSet(\'' + k + '\',this.value)">' + (cur === '' || opts.indexOf(cur) < 0 ? '<option value="" selected>' + now + '</option>' : '') + opts.map(function (v) { return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + vPpTxt(k, v) + '</option>'; }).join('') + '</select>');
