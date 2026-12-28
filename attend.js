@@ -871,6 +871,7 @@ function attFaceRecheckMsg(r) {
   if (r.ok.length) m.push('✔ اتعتمدت: ' + r.ok.join('، '));
   if (r.bad.length) m.push('مفيهاش وش واتشالت، صوّرهم تاني: ' + r.bad.join('، '));
   if (r.failed.length) m.push('ما اتأكدتش ولسه قيد التحقق، والأحسن يتصوّروا تاني: ' + r.failed.join('، '));
+  if (r.stale && r.stale.length) m.push('ليهم صورة معتمدة أحدث، فالمستنية ما اتعتمدتش: ' + r.stale.join('، '));
   if (r.down) m.push('خدمة مقارنة الوش لسه مش شغالة. الصور محفوظة قيد التحقق.');
   else if (r.left) m.push('لسه فاضل ' + r.left + '. دوس تاني علشان تكمّل.');
   return m.join(' — ') || 'مفيش صور قيد التحقق.';

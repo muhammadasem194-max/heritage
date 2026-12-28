@@ -867,14 +867,23 @@ function attFaceMatch(store, emp, selfie) {
 var FACE_CONSENT_MSG = 'الصورة ما اتحفظتش: لازم تأكيد إن الموظف وافق على حفظ صورته. لو خانة الموافقة مش ظاهرة، حدّث التطبيق (اقفله وافتحه تاني).';
 /** الصورة اتقارنت بنفسها وطلعت مطابقة = الخدمة ردّت فعلًا وفيها وش. */
 function faceSelfOk(sim) { return sim !== null && sim >= FACE_OK; }
+/** سطر الموافقة بتاع صورة: «كود الصورة | مين أكّد | إمتى»، والمستنية بيزيد عليها «| كود المعتمدة وقت حفظها» (أو -). مفيش سطر = null. */
+function faceConsentOf(text, id) {
+  var l = String(text || '').split('\n').filter(function (x) { return id && x.split(' | ')[0] === id; })[0];
+  return l ? { base: l.split(' | ')[3] } : null;
+}
+/** المستنية تتعتمد بس لو المعتمدة ما اتغيّرتش من يوم ما المستنية اتحفظت (أو لو هي نفسها اللي معتمدة: كتابة ما كملتش). */
+function faceBaseOk(text, id, ref) { var c = faceConsentOf(text, id); return !!c && (ref === id || c.base === (ref || '-')); }
 /** بيراجع كل الصور «قيد التحقق» لحد ما يخلصوا أو يعدّي الوقت. ok اتعتمدت، bad الخدمة أكدت إن مفيهاش وش واتشالت، failed ما اتأكدتش وفضلت مستنية، left لسه مستنية.
- *  down = الخدمة لسه واقعة: بنقف من أول رفض ومفيش حاجة بتتغيّر. */
+ *  stale = المعتمدة اتغيّرت بعد ما المستنية اتحفظت، فما بتتعتمدش. down = الخدمة رافضة أو واقعة، والصور بتفضل زي ما هي. */
 function attFaceRecheck(store, emps) {
-  var l = emps.filter(function (e) { return e.facePend; }), out = { ok: [], bad: [], failed: [], left: 0, down: false }, t0 = Date.now();
+  var l = emps.filter(function (e) { return e.facePend; }), out = { ok: [], bad: [], failed: [], stale: [], left: 0, down: false }, t0 = Date.now(), wait = 0;
+  var k = Math.floor(Math.random() * l.length); l = l.slice(k).concat(l.slice(0, k)); // بداية مختلفة كل مرة، علشان اللي في الآخر ييجي عليهم الدور
   for (var i = 0; i < l.length; i++) {
     if (Date.now() - t0 > 90000) break;
     var e = l[i], id = e.facePend, good;
-    if (String(e.faceConsent || '').indexOf(id + ' |') < 0) { out.failed.push(e.name || e.email); continue; } // من غير موافقة متسجّلة ما بتتبعتش لأمازون ولا بتتعتمد
+    if (!faceConsentOf(e.faceConsent, id)) { out.failed.push(e.name || e.email); continue; } // من غير موافقة متسجّلة ما بتتبعتش لأمازون ولا بتتعتمد
+    if (!faceBaseOk(e.faceConsent, id, e.faceRef)) { out.stale.push(e.name || e.email); continue; }
     try { good = faceSelfOk(store.facePendCheck(id)); }
     catch (x) {
       if (x.service) { out.down = true; break; }
@@ -883,12 +892,13 @@ function attFaceRecheck(store, emps) {
     }
     if (!good) { // المسح بس لو الخدمة قالت صراحة إن عدد الوشوش صفر. أي حاجة تانية: الصورة بتفضل مستنية
       var none = false;
-      try { none = store.facePendNone(id) === true; } catch (x) { }
+      try { none = store.facePendNone(id) === true; } catch (x) { if (x.service) { out.down = true; wait++; continue; } } // مشكلة في الخدمة مش في الصورة
       if (!none) { out.failed.push(e.name || e.email); continue; }
     }
-    if (store.facePendDone(e, id, good)) out[good ? 'ok' : 'bad'].push(e.name || e.email); // false = الصورة اتغيّرت وإحنا بنراجع
+    try { if (store.facePendDone(e, id, good)) out[good ? 'ok' : 'bad'].push(e.name || e.email); } // false = الصورة اتغيّرت وإحنا بنراجع
+    catch (x) { if (/^BUSY/.test(x.message)) throw x; out.failed.push(e.name || e.email); } // موظف واحد ما يوقفش الباقي
   }
-  out.left = l.length - i;
+  out.left = l.length - i + wait;
   return out;
 }
 function attHandle(store, email, action, p, now, extra) {
