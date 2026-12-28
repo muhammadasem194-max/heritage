@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>المرمم المصري</title>
+<script>try { if (localStorage.getItem('hc_night')) document.documentElement.classList.add('night'); if (localStorage.getItem('hc_lang') === 'en') { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; } } catch (e) { }</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#382b24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Egyrestorer">
+<!-- شاشة الاختيار والحضور بس. القواعد اللي قبل «شاشة الاختيار» منسوخة بالحرف من index.html (tools/test-two-paths.js بيتأكد).
+     من غير خط Google علشان ما ينزّلش حاجة زيادة: خط الموبايل نفسه. -->
+<style>
+  :root, .rep {
+    --bg: #f4efe7; --card: #fffdf8; --ink: #322b26; --muted: #74695d; --line: #e6dbcd;
+    --accent: #8a4d34; --accent-2: #ad815d; --on-accent: #fff6ea; --ok: #3d7a4a; --ok-bg: #e4f1e6; --warn: #96620f; --warn-bg: #fbf0d8; --warn-ink: #74500f; --err: #a23b2a; --err-bg: #fbe6e1;
+    --sand: #e9d8c6; --chip: #efe4d6; --soft: #f7f1e7; --sel: #f5e6d8; --shot: #eff5ec; --ic-bg: #eadccd; --ic-ink: #86593e; --info-bg: #e6ebf2; --info: #2c4f7c;
+    --head: #f9f5ed; --dark: #382b24; --danger-line: #e2b9ae;
+  }
+  :root { --radius: 20px; --bar: 0px; --side: 0px; }
+  @media screen {
+    html.night {
+      color-scheme: dark;
+      --bg: #211c18; --card: #2d2520; --ink: #f6ebdc; --muted: #bbac9c; --line: #473a31;
+      --accent: #cc9f78; --accent-2: #b98761; --on-accent: #241a14; --ok: #a5d0a6; --ok-bg: #2f3d30; --warn: #ecc889; --warn-bg: #4a3a22; --warn-ink: #f0d5a4; --err: #f2aa9a; --err-bg: #4b2b25;
+      --sand: #48372b; --chip: #44352b; --soft: #372c25; --sel: #4a382c; --shot: #2c382d; --ic-bg: #523c2e; --ic-ink: #e5bd98; --info-bg: #2e3947; --info: #b3cdec;
+      --head: #2b231d; --dark: #2a221c; --danger-line: #6b4037;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.6; }
+  a { color: var(--accent); }
+  button { color: inherit; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, label:focus-within { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+  .ic { width: 1.35em; height: 1.35em; flex: none; display: inline-block; vertical-align: -.32em; margin-inline-end: .35em; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+  .btn .ic, .menu-it .ic, #bar .ic, header .ic, .tile .ic, .feature .ic { margin: 0; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--head); color: var(--ink); padding: 11px 16px; padding-top: calc(11px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+  header::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: #382b24; }
+  header h1 { font-size: 17px; margin: 0; flex: 1; font-weight: 700; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header button { background: transparent; color: var(--accent); border: 1px solid var(--line); border-radius: 99px; min-height: 38px; padding: 5px 13px; font: inherit; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+  main { max-width: 880px; margin: 0 auto; padding: 16px; padding-bottom: calc(var(--bar) + 28px); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .card h3 { font-size: 15px; margin: 12px 0 6px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 120px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
+  input, select, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--card); color: var(--ink); }
+  input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+  ::placeholder { color: var(--muted); opacity: .85; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; font: inherit; font-weight: 600; border: 1px solid transparent; border-radius: 15px; padding: 10px 16px; cursor: pointer; background: var(--accent); color: var(--on-accent); text-decoration: none; }
+  .btn.secondary { background: var(--chip); color: var(--accent); }
+  .btn.ghost { background: transparent; color: var(--accent); border-color: var(--line); }
+  .btn.small { padding: 6px 12px; font-size: 13px; min-height: 36px; }
+  .btn.block { width: 100%; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .code { font-family: 'Consolas', 'Courier New', monospace; font-weight: 700; direction: ltr; unicode-bidi: embed; letter-spacing: .3px; }
+  .chip { display: inline-block; padding: 3px 10px; border-radius: 99px; background: var(--chip); color: var(--ink); font-size: 12px; margin: 2px; }
+  .chip.warn { background: var(--warn-bg); color: var(--warn); }
+  .alert { border-radius: 15px; padding: 10px 14px; margin: 8px 0; font-size: 14px; }
+  .alert.warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .alert.err { background: var(--err-bg); color: var(--err); }
+  .alert.ok { background: var(--ok-bg); color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 7px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; background: var(--soft); position: sticky; top: 0; }
+  .table-wrap { overflow: auto; max-height: 65vh; border: 1px solid var(--line); border-radius: 17px; }
+  #overlay { position: fixed; inset: 0; background: rgba(43,33,27,.55); display: none; align-items: center; justify-content: center; z-index: 50; }
+  #overlay .box { background: var(--card); border-radius: 22px; padding: 22px 26px; text-align: center; max-width: 320px; }
+  .spinner { width: 36px; height: 36px; border: 4px solid var(--chip); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 10px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #toast { position: fixed; bottom: calc(var(--bar) + 18px); left: 50%; transform: translateX(-50%); background: #382b24; color: #fff6ea; padding: 11px 18px; border-radius: 16px; display: none; z-index: 60; max-width: 90vw; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+  .hide { display: none !important; }
+  .hello { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 2px 14px; }
+  .hello h2 { font-size: 26px; line-height: 1.3; margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+  .hello .muted { margin-top: 2px; }
+  .btn.big { padding: 14px; font-size: 16px; margin-bottom: 12px; }
+  .chip.sel { background: var(--sel); border: 1px solid var(--accent-2); }
+  #photoBox { position: fixed; inset: 0; z-index: 31; background: #1d1714; color: #fff6ea; display: flex; flex-direction: column; }
+  #photoBox .pv-head { border-color: #4b3b31; }
+  #photoBox .stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px; }
+  #photoBox .stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  #photoBox .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); }
+  #photoBox .btn { background: #f9eedc; color: #573a29; margin: 0; }
+  #photoBox .btn.ghost { background: transparent; color: #f6e3c8; border-color: #6b5445; }
+  .btn.danger { color: var(--err); border-color: var(--danger-line); }
+  .pv-head { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; border-bottom: 1px solid var(--line); }
+  .stage-before { background: var(--info-bg) !important; color: var(--info); }
+  .stage-during { background: var(--warn-bg) !important; color: var(--warn-ink); }
+  .stage-after { background: var(--ok-bg) !important; color: var(--ok); }
+  .att-status { background: var(--soft); border-radius: 17px; padding: 14px; margin: 12px 0; font-size: 16px; text-align: center; }
+  .att-status.in { background: var(--ok-bg); color: var(--ok); }
+  .att-btn { font-size: 18px; padding: 18px; margin-bottom: 8px; }
+  .att-btn.out { background: var(--ok); }
+  .att-selfie { width: 96px; height: 96px; object-fit: cover; border-radius: 15px; background: var(--chip); border: 1px solid var(--line); }
+  #menu { position: fixed; inset: 0; z-index: 20; background: rgba(43,33,27,.5); }
+  .login-box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 350px; max-width: calc(100vw - 28px); max-height: calc(100vh - 28px); overflow-y: auto; background: var(--card); color: var(--ink); border-radius: 22px; padding: 24px 20px 18px; text-align: center; }
+  .login-box.wide { width: 560px; text-align: start; }
+  .login-box h2 { margin: 6px 0 6px; font-size: 18px; }
+  .login-logo { width: 64px; height: auto; }
+  html.night .login-logo { filter: brightness(0) invert(.93); }
+  .login-x { position: absolute; top: 10px; left: 10px; border: 0; background: var(--chip); color: var(--muted); width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font: inherit; display: grid; place-items: center; }
+  @media (max-width: 440px) { .card .rep-stats { grid-template-columns: repeat(2, 1fr); } }
+  .login-form { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .login-form input[dir=ltr] { text-align: left; }
+  .login-form .btn { margin-top: 6px; }
+  .login-links { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 14px; }
+  .login-links:only-of-type, .login-links a:only-child { margin-inline: auto; }
+  .login-sep { margin: 16px 0 8px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+  .dept-picks { display: flex; flex-wrap: wrap; justify-content: center; }
+  .chip.tog { cursor: pointer; padding: 6px 12px; font-size: 13px; border: 1px solid var(--line); }
+  .chip.tog.sel { border-color: var(--accent-2); }
+  body.gate { --bar: 0px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; padding-inline-start: 0; background: #30251e; }
+  .gate #acctBtn { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; padding: 5px 16px; }
+  .gate main { flex: 1; display: grid; width: 100%; max-width: none !important; padding: 0 !important; }
+  .gate-in { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; padding: 32px 24px calc(56px + env(safe-area-inset-bottom)); text-align: center; color: #f2e2d1;
+    background: radial-gradient(circle at 50% 44%, rgba(48,37,30,.9) 0, rgba(48,37,30,.55) 190px, rgba(48,37,30,0) 420px), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='88' viewBox='-44 -44 88 88' fill='none' stroke='%23e5bd98' stroke-opacity='.26' stroke-width='1.1'%3E%3Cpath d='M-20-20H20V20H-20ZM0-28.3 28.3 0 0 28.3-28.3 0ZM-44 0H-28.3M28.3 0H44M0-44V-28.3M0 28.3V44M-44-44-20-20M44-44 20-20M44 44 20 20M-44 44-20 20'/%3E%3C/svg%3E") center/88px, radial-gradient(ellipse at 50% 30%, #694936 0, #3e2b23 60%, #30251e 100%); }
+  .gate-in img { width: min(46vw, 190px); height: auto; }
+  .gate-in p { margin: 0; font-size: 15px; max-width: 300px; line-height: 1.8; text-wrap: balance; }
+  .rep-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  .rep-stats div { background: var(--soft); border-radius: 15px; padding: 8px; text-align: center; }
+  .rep-stats b { display: block; font-size: 20px; color: var(--accent); }
+  html[dir=ltr] [style*="text-align:right"] { text-align: left !important; }
+  #langBtn { width: 38px; padding: 0; font-weight: 700; }
+  /* ---------- شاشة الاختيار ---------- */
+  .pick2 { display: grid; gap: 14px; margin-top: 6px; }
+  .pick2 button { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 132px; padding: 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+  .pick2 .main { border: 0; background: radial-gradient(ellipse at 5% 0%, #a57851 0%, #8d5e40 25%, #694936 55%, #3e2b23 100%); color: #fff6e9; }
+  .pick2 b { display: block; font-size: 21px; line-height: 1.4; }
+  .pick2 small { display: block; font-size: 13.5px; opacity: .85; }
+  .pick2 svg { width: 44px; height: 44px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  #fullBtn { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <button id="backBtn" class="hide" onclick="S.view='home';render()">→ رجوع</button>
+  <h1 id="title">المرمم المصري</h1>
+  <button id="fullBtn" class="hide" onclick="openFull()">الإدارة الفنية</button>
+  <button id="langBtn" class="nt" onclick="langFlip()">EN</button>
+  <button id="acctBtn" class="hide" onclick="login()">دخول</button>
+</header>
+<div id="menu" class="hide" onclick="if(event.target===this)closeMenu()"></div>
+<main id="app"></main>
+<div id="photoBox" class="no-print hide" role="dialog" aria-label="الصورة"></div>
+<div id="overlay"><div class="box"><div class="spinner"></div><div id="overlayText">جاري التحميل…</div></div></div>
+<div id="toast"></div>
+
+<!-- ?v= بيتغيّر مع كل نسخة (tools/set-version.js) -->
+<script>
+/**
+ * المسار الخفيف: شاشة الاختيار، والحضور والانصراف. مفيش هنا أي قاعدة ولا حساب للحضور:
+ * الشاشة والبصمة والكاميرا من attend-me.js، والدخول من accounts.js، نفس الملفات اللي التطبيق الكامل بيستخدمها.
+ */
+var FILES = ['base.js?v=48', 'icons.js?v=48', 'config.js?v=48', 'attend-core.js?v=48', 'attend-me.js?v=48', 'sb.js?v=48', 'accounts.js?v=48'];
+var V = FILES[0].split('v=')[1], EN = document.documentElement.lang === 'en', DEMO = /[?&]mock=1/.test(location.search);
+if (EN) FILES.unshift('i18n.js?v=' + V); // الترجمة للي مختار الإنجليزي بس
+if (DEMO) FILES.push('sector.js?v=' + V, 'attend.js?v=' + V); // النسخة التجريبية بس
+// اللي accounts.js و attend-me.js بيستنوه من التطبيق الكامل
+var S = { view: 'home', from: '' }, NT = { state: '' }, STAFF = { list: null }, ATT_LIGHT = true;
+var Auth = { token: function () { return null; }, hasDrive: function () { return false; }, clear: function () { } };
+
+// ---------- الملفات ----------
+var LOADED = {}, LOADING = null;
+/** بيشغّل ملفات الحضور بالترتيب مرة واحدة. لو ملف ما نزلش، المحاولة اللي بعدها بتجيبه هو بس. */
+function need() {
+  if (LOADING) return LOADING;
+  LOADING = Promise.all(FILES.filter(function (f) { return !LOADED[f]; }).map(function (f) {
+    return new Promise(function (ok, no) {
+      var s = document.createElement('script'); s.src = f; s.async = false;
+      s.onload = function () { LOADED[f] = 1; ok(); }; s.onerror = function () { s.remove(); no(new Error('مفيش اتصال بالنت. جرّب تاني.')); };
+      document.body.appendChild(s);
+    });
+  })).then(function () { if (window.STALE) return new Promise(function () { }); }); // الـ worker قال الصفحة قديمة: بتتحمّل من جديد دلوقتي
+  LOADING.catch(function () { LOADING = null; });
+  return LOADING;
+}
+function wait(t) { document.getElementById('overlayText').textContent = t || ''; document.getElementById('overlay').style.display = t ? 'flex' : 'none'; }
+/** داس على الحضور والملفات بتنزل: لو الصفحة بدأت من جديد بنسخة أحدث في اللحظة دي، بتكمّل لوحدها. */
+function tapped(on) { try { if (on) sessionStorage.setItem('hc_tap', '1'); else sessionStorage.removeItem('hc_tap'); } catch (e) { } }
+function noFiles(e) { tapped(0); wait(); alert(e.message); }
+
+// ---------- التنقل ----------
+function signedIn() { if (DEMO) return true; try { return !!(JSON.parse(localStorage.getItem('hc_sb')) || {}).refresh; } catch (e) { return false; } }
+/** التطبيق الكامل، بنفس باقي اللينك (?go= من إشعار، أو #… من لينك إيميل أو ملف). */
+function openFull(go) {
+  var q = location.search.replace(/^\?/, '').split('&').filter(function (x) { return x && !/^(app|go)=/.test(x); });
+  if (go) q.push('go=' + encodeURIComponent(go));
+  location.href = './?' + ['app=1'].concat(q).join('&') + location.hash;
+}
+function langFlip() { try { localStorage.setItem('hc_lang', EN ? 'ar' : 'en'); } catch (e) { } location.reload(); }
+function closeMenu() { document.getElementById('menu').classList.add('hide'); }
+function drawAcct() { }
+function go(view) { S.view = view; render(); }
+function render() {
+  var id = function (x) { return document.getElementById(x); }, att = S.view === 'att', inn = signedIn();
+  if (window.CAM) camClose();
+  if (!att && S.view !== 'home') { // مدير مش بيسجّل بصمة: شاشته في التطبيق الكامل، زي ما بيحصل هناك
+    try { localStorage.setItem('hc_ui', JSON.stringify({ view: S.view, from: S.from })); sessionStorage.removeItem('v36_p'); } catch (e) { }
+    return openFull();
+  }
+  document.body.classList.toggle('gate', !inn);
+  id('backBtn').classList.toggle('hide', !att); id('fullBtn').classList.toggle('hide', !att); id('langBtn').classList.toggle('hide', att); id('acctBtn').classList.toggle('hide', inn);
+  id('langBtn').textContent = EN ? 'ع' : 'EN'; id('acctBtn').textContent = EN ? 'Sign in' : 'دخول'; id('fullBtn').textContent = EN ? 'Technical Management' : 'الإدارة الفنية';
+  id('title').textContent = att ? (EN ? 'Attendance' : 'الحضور والانصراف') : EN ? 'Egyrestorer' : 'المرمم المصري';
+  if (att && inn) return renderAtt();
+  id('app').innerHTML = !inn ? '<section class="gate-in"><img src="logo.svg" alt="Egyrestorer">' + (EN ? '' : '<p>الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر</p>') + '</section>' : '<div class="hello"><h2>' + (EN ? 'Choose where to go' : 'اختار اللي هتشتغل عليه') + '</h2></div><div class="pick2">' +
+    '<button class="main" onclick="openAttend()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>' + (EN ? 'Attendance' : 'الحضور والانصراف') + '</b><small>' + (EN ? 'Check in and out from your site' : 'سجّل حضورك وانصرافك من موقعك') + '</small></span></button>' +
+    '<button onclick="openFull()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M9 11h.01M15 11h.01"/></svg><span><b>' + (EN ? 'Technical Management' : 'الإدارة الفنية') + '</b><small>' + (EN ? 'Projects, departments and the rest of the app' : 'المشروعات والإدارات وباقي التطبيق') + '</small></span></button></div>';
+  window.scrollTo(0, 0);
+}
+
+// ---------- الدخول (accounts.js) ----------
+function login() { wait(EN ? 'Loading…' : 'جاري التحميل…'); need().then(function () { wait(); loginSheet(); }).catch(noFiles); }
+function showSignIn(err) { S.view = 'home'; render(); loginSheet('', '', err); }
+function signOutNow() { SB.signOut(); PROF = null; A.me = null; ATT_EARLY = null; S.view = 'home'; render(); }
+
+// ---------- الحضور ----------
+/** بياناتي وبيانات الحضور والمكان بيبدأوا مع بعض. الشاشة نفسها attMe في attend-me.js. */
+function openAttend() {
+  tapped(1);
+  wait(EN ? 'Loading…' : 'جاري التحميل…');
+  need().then(function () {
+    tapped(0); A.me = null; S.view = 'att'; $('app').innerHTML = ''; attPosEarly();
+    if (!SB.signedIn()) return render(); // التجريبي من غير حساب
+    busy('بحمّل بياناتك…');
+    var me = attOnce('me'); me.catch(function () { });
+    return loadProfile().then(function (p) {
+      if (p.status !== 'active') return openFull(); // حالة الحساب بتظهر هناك زي العادي
+      devGate();
+      return me.then(function (r) { A.me = r; done(); if (S.view === 'att') render(); });
+    }).catch(function (e) {
+      fail(e);
+      if (S.view !== 'att' || A.me) return;
+      render0();
+    });
+  }).catch(noFiles);
+}
+function render0() { S.view = 'home'; render(); S.view = 'att'; $('backBtn').classList.remove('hide'); $('fullBtn').classList.remove('hide'); $('app').innerHTML = '<div class="card"><div class="empty">بياناتك ما اتحمّلتش.</div><button class="btn block" onclick="openAttend()">جرّب تاني</button></div>'; }
+// قبل السيلفي على طول: لو قراية المكان قدمت، واحدة جديدة تبدأ والكاميرا بتفتح
+document.addEventListener('click', function (e) {
+  if (S.view === 'att' && window.A && A.me && e.target.closest && e.target.closest('#attBody label.btn, #attBody [onclick^="camOpen"], #camGo')) attPosEarly();
+}, true);
+
+// ---------- البداية ----------
+(function () {
+  var q = location.search, off = /[?&]app=/.test(q);
+  if (!off && (/[?&]go=/.test(q) || location.hash)) { var g = /[?&]go=([^&]*)/.exec(q); return openFull(g && decodeURIComponent(g[1])); }
+  if (/light\.html$/.test(location.pathname)) history.replaceState(null, '', './' + q); // اللينك يفضل زي ما هو
+  render();
+  if (off) alert(EN ? 'Technical Management needs an internet connection. Attendance opens from here.' : 'الإدارة الفنية محتاجة نت علشان تفتح. جرّب تاني لما النت يرجع.');
+  try { if (signedIn() && sessionStorage.getItem('hc_tap')) openAttend(); } catch (e) { }
+  // بعد ما الشاشة تظهر: ملفات الحضور بتنزل في الخلفية (بتفتح من الكاش بعد أول مرة)، وبعدها الـ service worker
+  window.addEventListener('load', function () {
+    var left = FILES.length, next = function () { if (!--left) worker(); };
+    FILES.forEach(function (f) { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = f; l.onload = l.onerror = next; document.head.appendChild(l); });
+    setTimeout(function () { if (left > 0) { left = -1; worker(); } }, 30000);
+  });
+  function worker() {
+    var sw = navigator.serviceWorker;
+    if (!sw || location.protocol !== 'https:') return;
+    sw.register('sw.js').then(function (r) {
+      var skip = function () { if (r.waiting && idle()) r.waiting.postMessage({ skip: 1 }); };
+      var watch = function (w) { if (w) w.addEventListener('statechange', skip); };
+      skip(); watch(r.installing); r.addEventListener('updatefound', function () { watch(r.installing); });
+      return sw.ready;
+    }).then(function (r) { if (EN) r.active.postMessage({ fill: 'en' }); }).catch(function () { });
+  }
+  // نسخة جديدة نزلت: بتستلم وإحنا في شاشة الاختيار بس. لو الحضور مفتوح بتستنى للمرة الجاية
+  function idle() { return S.view === 'home' && document.getElementById('overlay').style.display !== 'flex' && document.getElementById('menu').classList.contains('hide'); }
+  var moved = false; // مرة واحدة: رسالتين ورا بعض بيقطعوا التحميل
+  if (!navigator.serviceWorker) return;
+  navigator.serviceWorker.addEventListener('message', function (e) {
+    var v = e.data && e.data.go, n = e.data && e.data.ver;
+    // الـ worker بقى أحدث من الصفحة. لو الملفات لسه بتنزل كمان بنبدأ من الأول
+    if (n && +n > +V && !moved && (idle() || !FILES.every(function (f) { return LOADED[f]; }))) { moved = true; return location.reload(); }
+    if (v && signedIn() && document.getElementById('overlay').style.display !== 'flex') openFull(v);
+  });
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ ask: 1 }); // ممكن يكون اتبدّل والصفحة بتفتح
+})();
+</script>
+</body>
+</html>

@@ -54,7 +54,7 @@ async function main() {
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await send('Page.setInterceptFileChooserDialog', { enabled: true });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: PRE });
-    await send('Page.navigate', { url: url + '?mock=1&at=09:00&date=2026-12-28' });
+    await send('Page.navigate', { url: url + '?app=1&mock=1&at=09:00&date=2026-12-28' });
     await until('document.readyState==="complete"&&window.S&&window.go'); await wait(500);
     await ev('go("att")'); await until('document.querySelector("#app input[type=file]")');
 

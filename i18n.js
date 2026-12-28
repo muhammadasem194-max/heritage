@@ -2,6 +2,8 @@
 // الكود كله مكتوب بالعربي؛ لو اللغة إنجليزي، الملف ده بيبدّل النص المعروض بالترجمة.
 (function () {
   var LANG = 'ar';
+  /** المسار الخفيف بيحمّل الملف بعد ما الصفحة تفتح. */
+  function ready(fn) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn(); }
   try { LANG = localStorage.getItem('hc_lang') === 'en' ? 'en' : 'ar'; } catch (e) {}
   var I18N = window.I18N = {
     lang: LANG,
@@ -11,7 +13,7 @@
     },
     tr: function (s) { return s; }
   };
-  document.addEventListener('DOMContentLoaded', function () {
+  ready(function () {
     var b = document.getElementById('langBtn');
     if (b) { b.textContent = LANG === 'en' ? 'ع' : 'EN'; b.title = LANG === 'en' ? 'عربي' : 'English'; }
   });
@@ -870,6 +872,7 @@
     'البرنامج الزمني A3 لحد': 'Schedule A3 up to', 'مكانهم في فولدر المشروع:': 'Location in the project folder:', 'لو رفعت نفس الفترة تاني، الملفات القديمة بتتبدّل.': 'Uploading the same period again replaces the old files.',
     'المشروع ده مش مربوط بموقع حضور، فعدد الموظفين مش ظاهر.':'This project is not linked to an attendance site, so staff counts are not shown.',
     'حسب الكمية التعاقدية (المنفذة ÷ التعاقدية)': 'By contract quantity (done ÷ contract)', 'حسب الكمية الفعلية (المنفذة ÷ الفعلية)': 'By actual quantity (done ÷ actual)',
+    'اختار اللي هتشتغل عليه': 'Choose where to go', 'الإدارة الفنية': 'Technical Management', 'بياناتك ما اتحمّلتش.': 'Your data did not load.', 'المشروعات والإدارات وباقي التطبيق': 'Projects, departments and the rest of the app',
     'المخطط': 'Planned', 'المنفذ': 'Done', 'الفرق': 'Variance', 'الأنشطة': 'Activities', 'الكود': 'Code', 'البند': 'Item',
     'بحث برقم البند أو بالكلام… مثلًا 5-3 أو حقن شروخ': 'Search by item no. or text… e.g. 5-3 or crack injection',
     'وانسخها والصقها هنا.': 'then copy and paste them here.',
@@ -977,7 +980,7 @@
   Date.prototype.toLocaleTimeString = fixLoc(Date.prototype.toLocaleTimeString);
   Date.prototype.toLocaleString = fixLoc(Date.prototype.toLocaleString);
 
-  document.addEventListener('DOMContentLoaded', function () {
+  ready(function () {
     document.title = tr(document.title);
     walk(document.body);
     new MutationObserver(function (muts) {

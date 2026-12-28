@@ -89,10 +89,11 @@ function ic(name, cls) {
     l.forEach(text);
   }
   // بعد i18n.js: الترجمة بتشتغل الأول (وبتقلب الأسهم في الإنجليزي)
-  document.addEventListener('DOMContentLoaded', function () {
+  var ready = function () {
     walk(document.body);
     new MutationObserver(function (ms) {
       ms.forEach(function (m) { if (m.type === 'characterData') text(m.target); else for (var i = 0; i < m.addedNodes.length; i++) walk(m.addedNodes[i]); });
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
-  });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready(); // المسار الخفيف بيحمّل الملف بعد ما الصفحة تفتح
 })();
