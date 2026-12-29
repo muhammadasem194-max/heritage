@@ -14,7 +14,10 @@ var M = { boss: { btn: 1, on: 'plain' }, hr: { btn: 1, on: 'plain' }, board: { s
 var JOBS = Object.keys(M).map(function (k) { return { k: k }; }).concat([{ k: 'eng', en: 1 }, { k: 'board', srv: OLD }, { k: 'boss', srv: OLD }, { k: 'boss', app: '6ba61a2' }, { k: 'board', app: '6ba61a2' }]);
 function reply(L, u, body) {
   var me = L.x.w.users.filter(function (z) { return z.email === L.k + H; })[0], a = JSON.parse(body || '{}'), f = u.split('/').pop().split('?')[0], hr = me.departments.some(function (d) { return d.id === 'hr'; }), head = me.is_super_admin || me.departments.some(function (d) { return d.id === 'hr' && d.role === 'admin'; });
-  if (/script\.google/.test(u)) { var r = L.x.ask(L.k, a.action, Object.assign({}, a)); L.acts.push(a.action); if (r.e) L.refused.push(a.action + ': ' + r.e); return [r.e ? { ok: false, error: r.e } : { ok: true, data: r.v }, 30]; }
+  if (/script\.google/.test(u)) {
+    if (L.lose === a.action) { L.lose = ''; L.acts.push('ضاع ' + a.action); return [{ ok: false, error: 'الرد ضاع' }, 30]; } // الطلب ما وصلش
+    if (L.cut === a.action) { L.cut = ''; L.x.ask(L.k, a.action, a); L.x.w.sheets[W.LOG].pop(); L.x.w.pushes = []; return [{ ok: false, error: 'السيرفر اتقطع' }, 30]; } // اتنفّذ واتقطع قبل «تم» والإشعار
+    var r = L.x.ask(L.k, a.action, Object.assign({}, a)); L.acts.push(a.action); if (r.e) L.refused.push(a.action + ': ' + r.e); return [r.e ? { ok: false, error: r.e } : { ok: true, data: r.v }, L.slow && a.action === 'voidLook' ? L.slow : 30]; }
   if (f === 'my_profile') return [Object.assign({ id: L.k, status: 'active', attendance_required: true, is_super_admin: false, all_projects: false, projects: [], labor_lead: [], safety_lead: [], unread: 0, pending_count: 0, job_title: '', tech: { open: true, photos: 0, all: false } }, me, { departments: me.departments.map(function (d) { return { id: d.id, role: d.role, name: d.id }; }) }), 5];
   if (f === 'staff_directory') return [L.x.w.dir(me).map(function (x) { return Object.assign({ id: x.email.split('@')[0], projects: [], job_title: 'وظيفة' }, x); }), 5];
   return [{ v36_load: { records: [], access: [], settings: {} }, v36_people: { users: [], workers: [] }, v36_bq_all: {}, my_perms: null, v36_sat_get: { status: 'معتمد' }, posts_list: { can_post: false, audience: null, posts: [] } }[f] || (f === 'my_perms' ? null : []), 5];
@@ -50,6 +53,19 @@ async function job(L, j) {
     // حد تاني لغاه والشاشة مفتوحة: الرسالة بتظهر والحالة بتتحدّث
     x.v('boss', m.on); await L.ev('SAID.length=0;$("vd_why").value="تاني";vdSave();0'); await yes(); eq('ملغي من حد تاني', [/ملغي قبل كده|already cancelled/.test(await L.ev('SAID.join()+document.body.innerText')), await L.ev('VD.look.state'), log().length], [true, 'void', 6]);
     L.refused.length = 0;
+    // السحب لتحت: الأسماء واليوم المختار من السيرفر، والعلامة بتفضل لفّة لحد ما يوصلوا
+    var pull = '(function(){var h=document.querySelector("#app"),f=function(t,y){h.dispatchEvent(new TouchEvent(t,{bubbles:true,cancelable:true,touches:t==="touchend"?[]:[new Touch({identifier:1,target:h,clientX:100,clientY:y})]}))};window.scrollTo(0,0);f("touchstart",100);f("touchmove",200);f("touchmove",330);f("touchend",330)})()';
+    var on = x.w.users.filter(function (u) { return u.email === m.on + H; })[0]; x.w.users.push(Object.assign({}, on, { email: 'e_new' + H, full_name: 'اسم جديد' })); x.w.sheets['الموظفين'].push(['e_new' + H, 'اسم جديد', 'employee', 'all', true, '2026-11-01', 21]);
+    x.v('boss', m.on, { undo: true }); eq('قبل السحب الشاشة قديمة', await L.ev('VD.look.state'), 'void'); var c0 = L.acts.filter(function (z) { return z === 'voidLook'; }).length; L.slow = 700;
+    await L.ev(pull); await wait(500); eq('لسه بيحدّث: مفيش كلام إنه خلص، ومفيش حالة قديمة باينة', [await L.ev('PTR.busy'), await L.ev(IDLE), await L.ev('!!VD.look')], [true, false, false]);
+    await L.until('!PTR.busy&&' + IDLE, 8000); L.slow = 0; eq('بعد السحب: الحالة والأسماء جديدة، ونفس الاختيار', [await L.ev('VD.look&&VD.look.state'), await L.ev('$("vd_who").value'), await L.ev('$("vd_date").value'), await L.ev('[].some.call($("vd_who").options,function(o){return o.value==="e_new' + H + '"})'), L.acts.filter(function (z) { return z === 'voidLook'; }).length - c0], ['out', m.on + H, DAY, true, 2]); await shot('pulled');
+    L.lose = 'voidLook'; await L.ev('SAID.length=0;' + pull); await L.until('!PTR.busy&&' + IDLE, 8000); eq('السحب وقع: بيقول، والحالة القديمة مش باينة', [await L.ev('SAID.length'), await L.ev('!!VD.look'), await L.ev('$("vd_who").value')], [1, false, m.on + H]);
+    // الإرسال وقع: السبب المكتوب بيفضل، لنفس الموظف واليوم والحركة بس
+    await pick(m.on, DAY); L.lose = 'voidDay'; await L.ev('$("vd_why").value="سبب \\"طويل\\" <b>";vdSave();0'); await yes(); eq('الإرسال وقع: السبب لسه مكتوب', [await L.ev('$("vd_why").value'), await L.ev('VD.look.state'), x.on(m.on)], ['سبب "طويل" <b>', 'out', false]); await shot('kept');
+    await L.ev(pull); await L.until('!PTR.busy&&' + IDLE, 8000); eq('والسحب ما بيمسحوش', await L.ev('$("vd_why").value'), 'سبب "طويل" <b>');
+    // اتنفّذ والسيرفر اتقطع: الشاشة بتقرا اليوم، والسجل والإشعار بيكملوا مرة واحدة
+    var n0 = log().length; L.cut = 'voidDay'; await L.ev('vdSave();0'); await yes(); eq('اتقطع بعد التنفيذ: كمل', [await L.ev('VD.look.state'), log().slice(n0), x.w.pushes.length, await L.ev('$("vd_why").value')], ['void', ['إلغاء اتطلب', 'إلغاء تم'], 1, '']);
+    await L.ev('$("vd_why").value="رجوع";vdSave();0'); await yes(); eq('نجح: السبب اتمسح', [x.on(m.on), await L.ev('$("vd_why").value')], [false, '']);
   }
   if (m.btn || j.app) {
     await L.ev('A.dayDate="";go("hrday");0'); await wait(150); await L.until(IDLE);
@@ -62,7 +78,13 @@ async function job(L, j) {
       if (!j.srv) eq('والسجل', log(), ['إلغاء اتطلب', 'إلغاء تم']);
       await L.ev('attVoid("' + m.on + H + '",true);0'); await yes();
       if (j.app) { eq('التطبيق القديم: الترجيع محتاج تحديث، واليوم زي ما هو', [x.on(m.on), /اقفل التطبيق وافتحه تاني/.test(L.refused.join())], [true, true]); L.refused.length = 0; } else eq('رجع', x.on(m.on), false);
-      if (!j.app) { await L.ev('WHY="  ";SAID.length=0;attVoid("' + m.on + H + '",true);0'); eq('ترجيع من غير سبب', await L.ev('SAID.length'), 1); }
+      if (!j.app) {
+        if (!j.srv) {
+          await L.ev('window.DEF=[];window.prompt=function(m,d){DEF.push(d||"");return WHY};0'); L.lose = 'voidDay'; await L.ev('attVoid("' + m.on + H + '");0'); await yes(); eq('الطلب ما وصلش: مفيش إلغاء', x.on(m.on), false);
+          var n1 = log().length; L.cut = 'voidDay'; await L.ev('attVoid("' + m.on + H + '");0'); await yes();
+          eq('اتقطع بعد التنفيذ: السجل والإشعار كملوا مرة واحدة', [x.on(m.on), log().slice(n1), x.w.pushes.length], [true, ['إلغاء اتطلب', 'إلغاء تم'], 1]); await L.ev('attVoid("' + m.on + H + '",true);0'); await yes(); eq('ورجع', x.on(m.on), false); await L.ev('WHY=null;attVoid("' + m.on + H + '");0'); eq('السبب بيتعرض تاني بعد الفشل، لنفس الحركة بس، ولحد ما تنجح', await L.ev('DEF'), ['', 'سبب من الاختبار', '', '']);
+        }
+        await L.ev('WHY="  ";SAID.length=0;attVoid("' + m.on + H + '",true);0'); eq('ترجيع من غير سبب', await L.ev('SAID.length'), 1); }
     }
   }
   eq('ولا طلب مرفوض', L.refused.filter(function (r) { return !/^(drive|photo: صورة غير معروفة)/.test(r); /* السيلفي في الشيت الوهمي مالهاش ملفات */ }), []); eq('أخطاء جافاسكربت', L.errs, []); console.log('✔ ' + q);

@@ -140,10 +140,11 @@
     'سجل إلغاء الحضور مش متاح، فمفيش حاجة اتغيّرت.': 'The cancellation log is not available, so nothing changed.',
     'الحضور ده مش ملغي': 'This attendance is not cancelled',
     'حضور اليوم ده ملغي قبل كده. لغاه:': 'This day is already cancelled. Cancelled by:',
-    'سجل إلغاء الحضور ما اتكتبش، فالحضور زي ما هو. جرّب تاني بعد شوية.': 'The cancellation log could not be written, so the attendance is unchanged. Try again shortly.',
+    'سجل إلغاء الحضور مش بيرد، فالحضور زي ما هو. جرّب تاني بعد شوية.': 'The cancellation log is not responding, so the attendance is unchanged. Try again shortly.',
+    'عناوين تبويب «سجل إلغاء الحضور» في الشيت اتغيّرت، فالحضور زي ما هو. رجّع العناوين زي ما كانت، وجرّب تاني.': 'The headers of the cancellation log tab in the sheet were changed, so the attendance is unchanged. Put the headers back and try again.',
     'الشيت مش بيرد، فالحضور زي ما هو. جرّب تاني بعد شوية.': 'The sheet is not responding, so the attendance is unchanged. Try again shortly.',
     'الشيت مش بيرد، وما قدرتش أتأكد إن حضور اليوم اتغيّر. افتح اليوم ده تاني بعد شوية وشوف حالته.': 'The sheet is not responding, and I could not confirm whether the attendance changed. Open this day again shortly and check it.',
-    'الحضور اتغيّر، بس آخر سطر في السجل ما اتكتبش. بلّغ المالك.': 'The attendance changed, but the last log line was not written. Tell the owner.',
+    'الحضور اتغيّر، بس السجل والإشعار لسه ما اكتملوش. لو الموظف ما وصلوش إشعار، بلّغ المالك.': 'The attendance changed, but the log and the notification are not complete yet. If the employee gets no notification, tell the owner.',
     // ===== نسخة 40: تصحيح الانصراف وآخر يوم عمل =====
     'تصحيح الانصراف': 'Checkout corrections', 'نسيان الانصراف': 'Missed checkouts', 'وقت الانصراف': 'Checkout time', 'السبب (مطلوب)': 'Reason (required)', 'سجّل الانصراف': 'Record checkout', 'تعديل التصحيح': 'Edit correction', 'إلغاء التصحيح': 'Cancel correction',
     'من غير انصراف': 'No checkout', 'الانصراف اتصحّح': 'Checkout corrected', 'محدش نسي الانصراف في الشهر ده.': 'Nobody missed a checkout this month.', 'آخر يوم عمل': 'Last working day', 'آخر يوم عمل متسجّل': 'Recorded last working day', 'حفظ آخر يوم عمل': 'Save last working day', 'لسه شغال': 'Still employed',

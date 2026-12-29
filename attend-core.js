@@ -1441,7 +1441,26 @@ function attHandle_(store, email, action, p, now, extra) {
       return { was: w, state: w && w.active !== false ? 'void' : vEmp.last && vDt > vEmp.last ? 'gone' : l ? l.type : 'none' };
     };
     var vName = function (em) { var e = emps.filter(function (x) { return x.email === em; })[0]; return e && e.name || em; };
+    var vTells = [], vSend = function () { vTells.splice(0).forEach(function (r) { // r = سطر السجل: مين عملها وليه
+      attNotify([r.email].concat(vAp.hr.map(function (x) { return x.email; })).filter(function (x) { return String(x).toLowerCase() !== r.by; }), 'حضور يوم ' + r.date + (r.undo ? ' رجع' : ' اتلغى'),
+        r.byName + ' (' + r.role + ') ' + (r.undo ? 'رجّع' : 'لغى') + ' حضور ' + r.name + ' يوم ' + r.date + (r.undo ? '.' : '، واليوم هيتحسب غياب بخصم يوم من الراتب.') + '\nالسبب: ' + r.reason, 'push');
+    }); };
+    var vLast = function () { return store.voidLogLast ? store.voidLogLast(vEm, vDt) : null; };
+    /** عملية اتنفّذت والسيرفر اتقطع قبل ما يكتب «تم»: آخر سطر لليوم «اتطلب»، وحالة اليوم زي ما اتطلب ومن نفس الشخص. */
+    var vPend = function () {
+      var r = vLast(); if (!r || r.result !== 'ask') return null;
+      var w = store.voids().filter(function (x) { return x.email === vEm && x.date === vDt; })[0];
+      return w && (w.active !== false) === !r.undo && String(w.by).toLowerCase() === r.by ? r : null;
+    };
+    /** يكتب «تم». اللي بيكتبها هو بس اللي بيبعت الإشعار، وجوه القفل، فالإشعار ما بيتكررش. false = ما اتكتبتش ومفيش إشعار. */
+    var vClose = function (r) {
+      try { store.saveVoidLog(Object.assign({}, r, { at: now.date + ' ' + now.time, result: 'done' })); }
+      catch (e) { var l = null; try { l = vLast(); } catch (x) { } if (!l || l.id !== r.id || l.result !== 'done') return false; } // الحفظ رد بخطأ بعد ما السطر نزل فعلًا
+      vTells.push(r); return true;
+    };
     if (action === 'voidLook') {
+      try { if (vPend()) attLocked(store, function () { var r = vPend(); if (r) vClose(r); }); } catch (e) { } // السجل واقع: نعرض الحالة عادي، والتكملة المرة الجاية
+      vSend();
       var vl = vDay(), vo = { email: vEm, name: vEmp.name, date: vDt, state: vl.state };
       if (vl.state === 'void') { vo.by = vName(vl.was.by); vo.at = vl.was.at; vo.reason = vl.was.reason; }
       return vo;
@@ -1449,7 +1468,10 @@ function attHandle_(store, email, action, p, now, extra) {
     var vWhy = String(p.reason || '').trim().slice(0, 200), vUndo = !!p.undo, vWho = extra.name || vName(email);
     if (!vWhy) throw new Error(vUndo ? 'اكتب سبب ترجيع الحضور. لو مش لاقي مكان تكتبه، اقفل التطبيق وافتحه تاني علشان يتحدّث.' : 'اكتب سبب الإلغاء');
     if (!store.saveVoidLog) throw new Error('سجل إلغاء الحضور مش متاح، فمفيش حاجة اتغيّرت.');
-    var vWarn = attLocked(store, function () { // نقرا تاني جوه القفل: دوستين ورا بعض أو اتنين مع بعض، الأول بس اللي بيتنفّذ
+    var vRes = null, vLogErr = function (e) { return e && e.voidHead ? e : new Error('سجل إلغاء الحضور مش بيرد، فالحضور زي ما هو. جرّب تاني بعد شوية.'); };
+    try { attLocked(store, function () { // نقرا تاني جوه القفل: دوستين ورا بعض أو اتنين مع بعض، الأول بس اللي بيتنفّذ
+      var old = null; try { old = vPend(); } catch (e) { throw vLogErr(e); }
+      if (old && !vClose(old)) throw vLogErr(); // نكمّل اللي قبلها الأول
       var d = vDay();
       if (vUndo && d.state !== 'void') throw new Error('الحضور ده مش ملغي');
       if (!vUndo && d.state === 'void') throw new Error('حضور اليوم ده ملغي قبل كده. لغاه: ' + vName(d.was.by) + '.');
@@ -1458,18 +1480,17 @@ function attHandle_(store, email, action, p, now, extra) {
       // السجل الأول: «اتطلب»، وبعد التنفيذ صف تاني بنفس الكود: «تم» أو «ما تمش». «اتطلب» لوحده معناه إننا ما اتأكدناش إنه اتنفّذ
       var at = now.date + ' ' + now.time, row = { id: String(now.iso || at).replace(/\D/g, '') + '-' + Math.random().toString(36).slice(2, 6), at: at, by: email, byName: vWho, role: vRole.name, email: vEm, name: vEmp.name, date: vDt, undo: vUndo, reason: vWhy };
       var log = function (r) { store.saveVoidLog(Object.assign({ result: r }, row)); };
-      try { log('ask'); } catch (e) { throw new Error('سجل إلغاء الحضور ما اتكتبش، فالحضور زي ما هو. جرّب تاني بعد شوية.'); }
+      try { log('ask'); } catch (e) { throw vLogErr(e); }
       try { store.saveVoid({ email: vEm, name: vEmp.name, date: vDt, reason: vUndo ? d.was.reason || '' : vWhy, by: email, at: at, active: !vUndo }); }
       catch (e) { // الكتابة وقعت: نقرا الشيت ونشوف اتكتبت ولا لأ
         var ok = null; try { ok = (vDay().state === 'void') === !vUndo; } catch (x) { }
         if (ok === null) throw new Error('الشيت مش بيرد، وما قدرتش أتأكد إن حضور اليوم اتغيّر. افتح اليوم ده تاني بعد شوية وشوف حالته.');
         if (!ok) { try { log('fail'); } catch (x) { } throw new Error('الشيت مش بيرد، فالحضور زي ما هو. جرّب تاني بعد شوية.'); }
       }
-      try { log('done'); return ''; } catch (e) { return 'الحضور اتغيّر، بس آخر سطر في السجل ما اتكتبش. بلّغ المالك.'; }
-    });
-    attNotify([vEm].concat(vAp.hr.map(function (x) { return x.email; })).filter(function (x) { return x !== email; }), 'حضور يوم ' + vDt + (vUndo ? ' رجع' : ' اتلغى'),
-      vWho + ' (' + vRole.name + ') ' + (vUndo ? 'رجّع' : 'لغى') + ' حضور ' + vEmp.name + ' يوم ' + vDt + (vUndo ? '.' : '، واليوم هيتحسب غياب بخصم يوم من الراتب.') + '\nالسبب: ' + vWhy, 'push');
-    return vWarn ? { ok: true, warn: vWarn } : { ok: true };
+      vRes = vClose(row) ? { ok: true } : { ok: true, warn: 'الحضور اتغيّر، بس السجل والإشعار لسه ما اكتملوش. لو الموظف ما وصلوش إشعار، بلّغ المالك.' };
+    }); } catch (e) { if (!vRes) { vSend(); throw e; } } // vRes = كل حاجة اتكتبت واتحفظت خلاص، فعطل بعدها ما يرجّعش خطأ
+    vSend();
+    return vRes;
   }
 
   needAdmin();

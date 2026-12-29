@@ -64,15 +64,22 @@ function attVoidOk(email) { var r = A.me && A.me.voidRole; return (r ? r.all : !
 /** إلغاء حضور موظف في اليوم المعروض (بخصم يوم)، أو ترجيعه. السبب مطلوب في الاتنين. */
 function attVoid(email, undo) {
   var e = (A.day.employees || []).filter(function (x) { return x.email === email; })[0] || { name: email }, date = A.day.date;
-  var reason = prompt((undo ? 'سبب ترجيع حضور ' : 'سبب إلغاء حضور ') + e.name + ' يوم ' + date + ':'); if (reason === null) return;
+  var reason = prompt((undo ? 'سبب ترجيع حضور ' : 'سبب إلغاء حضور ') + e.name + ' يوم ' + date + ':', voidWhy(email, date, undo)); if (reason === null) return;
   reason = reason.trim(); if (!reason) return alert(undo ? 'اكتب سبب ترجيع الحضور' : 'اكتب سبب الإلغاء');
   attVoidSend(e, date, reason, undo, attRR);
 }
+/** السبب اللي اتكتب وما اتبعتش: بيفضل لنفس الموظف واليوم والحركة لحد ما الإرسال ينجح. */
+var VWHY = {};
+function voidWhy(email, date, undo) { return VWHY.k === [email, date, !!undo].join('|') ? VWHY.t : ''; }
 /** التأكيد والإرسال، للزرار ولشاشة «إلغاء حضور يوم». after بعد ما السيرفر يرد، حتى لو رفض (الحالة ممكن تكون اتغيّرت). */
 function attVoidSend(e, date, reason, undo, after) {
+  VWHY = { k: [e.email, date, !!undo].join('|'), t: reason };
   askBox({ icon: 'warn', title: undo ? 'ترجّع حضور ' + e.name + '؟' : 'تلغي حضور ' + e.name + ' يوم ' + date + '؟', text: undo ? 'اليوم هيرجع يتحسب بالبصمات اللي اتسجّلت.' : 'البصمات هتفضل محفوظة، بس اليوم هيتحسب غياب بخصم يوم من الراتب. الموظف والموارد البشرية هيوصلهم إشعار.', ok: undo ? 'رجّع الحضور' : 'إلغاء الحضور', cancel: 'رجوع', warn: !undo }).then(function (y) {
     if (!y) return; busy();
-    ATT.call('voidDay', { email: e.email, date: date, reason: reason, undo: !!undo }).then(function (r) { done(); if (r && r.warn) alert(r.warn); else toast(undo ? '✔ الحضور رجع' : '✔ الحضور اتلغى'); }, fail).then(function () { A.day = null; SH.data = null; A.rep = null; after(); });
+    ATT.call('voidDay', { email: e.email, date: date, reason: reason, undo: !!undo }).then(function (r) { done(); VWHY = {}; if (r && r.warn) alert(r.warn); else toast(undo ? '✔ الحضور رجع' : '✔ الحضور اتلغى'); return !(r && r.warn); }, fail).then(function (ok) {
+      // الرد ضاع أو السجل ما اكتملش: voidLook بيكمّل السجل والإشعار لو العملية اتنفّذت. شاشة «إلغاء حضور يوم» بتطلبه أصلًا
+      if (!ok && after !== vdLook) return ATT.call('voidLook', { email: e.email, date: date }).catch(function () { });
+    }).then(function () { A.day = null; SH.data = null; A.rep = null; after(); });
   });
 }
 // ---------- إلغاء حضور يوم (المجلس، ورئيس الإدارة الهندسية، ورئيس قطاع المشروعات) ----------
@@ -104,7 +111,7 @@ function renderVoidDay() {
     if (off) h += '<div class="alert warn"><div><span>لغاه:</span> <b class="nt">' + esc(l.by) + '</b></div><div><span>السبب:</span> <span class="nt">' + esc(l.reason) + '</span></div></div>';
     if (l.state === 'gone') h += '<div class="muted" style="margin-top:8px">اليوم ده بعد آخر يوم عمل للموظف، فمفيش حاجة تتلغي.</div>';
     else if (l.state === 'none') h += '<div class="muted" style="margin-top:8px">الموظف ده مالوش حضور متسجّل في اليوم ده، فمفيش حاجة تتلغي.</div>';
-    else h += '<label for="vd_why">السبب (مطلوب)</label><input id="vd_why" maxlength="200"><button class="btn block" style="margin-top:10px" onclick="vdSave()">' + (off ? 'رجّع الحضور' : 'إلغاء حضور اليوم') + '</button>';
+    else h += '<label for="vd_why">السبب (مطلوب)</label><input id="vd_why" maxlength="200" value="' + esc(voidWhy(l.email, l.date, off)) + '"><button class="btn block" style="margin-top:10px" onclick="vdSave()">' + (off ? 'رجّع الحضور' : 'إلغاء حضور اليوم') + '</button>';
     h += '</div>';
   }
   $('app').innerHTML = h;
@@ -113,6 +120,15 @@ function vdLook() {
   var v = VD, k = v.email + '|' + v.date; v.look = null; vdRR();
   if (!v.email || !v.date) return;
   busy(); ATT.call('voidLook', { email: v.email, date: v.date }).then(function (r) { done(); if (VD === v && k === v.email + '|' + v.date) { v.look = r; vdRR(); } }).catch(fail);
+}
+/** السحب لتحت: الصلاحية والأسماء واليوم المختار من السيرفر من جديد. بيخلص بعد ما كلهم يوصلوا. لو وقع: الحالة القديمة بتتشال، علشان ما تبانش كإنها جديدة. */
+function vdRefresh() {
+  var v = VD = { email: VD.email, date: VD.date, people: VD.people }; busy('بحدّث…');
+  return attOnce('me', true).then(function (me) { A.me = me; return me.voidRole ? ATT.call('voidLook') : { people: [] }; }).then(function (r) {
+    v.people = r.people.sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
+    if (!v.people.some(function (p) { return p.email === v.email; })) v.email = '';
+    return v.email && v.date ? ATT.call('voidLook', { email: v.email, date: v.date }) : null;
+  }).then(function (l) { done(); v.look = l; if (VD === v) vdRR(); }, function (e) { if (VD === v) vdRR(); fail(e); });
 }
 function vdSave() {
   var l = VD.look, undo = l.state === 'void', why = $('vd_why').value.trim();
@@ -772,6 +788,7 @@ var AttMock = {
       voids: function () { return JSON.parse(JSON.stringify(d.voids || [])); },
       saveVoid: function (v) { d.voids = d.voids || []; var i = d.voids.map(function (x) { return x.email + '|' + x.date; }).indexOf(v.email + '|' + v.date); if (i >= 0) d.voids[i] = v; else d.voids.push(v); },
       saveVoidLog: function (l) { (d.voidLog = d.voidLog || []).push(l); },
+      voidLogLast: function (em, dt) { return (d.voidLog || []).filter(function (x) { return x.email === em && x.date === dt; }).slice(-1)[0] || null; },
       fixes: function () { return JSON.parse(JSON.stringify(d.fixes || [])); },
       saveFix: function (v) { (d.fixes = d.fixes || []).push(v); },
       leaves: function () { return JSON.parse(JSON.stringify(d.leaves)); },
