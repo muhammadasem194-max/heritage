@@ -190,13 +190,13 @@ var SBMock = {
     var X = d.exit = d.exit || {}, find = function (id) { return d.users.filter(function (u) { return u.id === id; })[0]; }, me = find(mid), sup = me && me.status === 'active' && me.is_super_admin;
     var hrA = function (u) { return u.departments.some(function (y) { return y.id === 'hr' && y.role === 'admin'; }); }, due = function (l) { return !!l && attDateAdd(l, 1) + ' 12:00' <= now.date + ' ' + now.time; };
     var close = function (u, x) {
-      if (u.status !== 'active' || u.is_super_admin) return false; var its = function (o) { return Object.keys(o || {}).filter(function (k) { return o[k] === u.id; }); };
+      if (!/^(active|suspended)$/.test(u.status) || u.is_super_admin) return false; x.was = u.status; var its = function (o) { return Object.keys(o || {}).filter(function (k) { return o[k] === u.id; }); };
       x.saved = { members: (d.members || []).filter(function (m) { return m.user === u.id; }), leads: its(d.leads), safe: its(d.safe) };
       d.members = (d.members || []).filter(function (m) { return m.user !== u.id; }); x.saved.leads.forEach(function (k) { delete d.leads[k]; }); x.saved.safe.forEach(function (k) { delete d.safe[k]; });
       u.status = 'suspended'; x.state = 'done'; x.ran = now.date; return true;
     };
     var back = function (u, x) {
-      var miss = []; u.status = 'active'; x.state = 'undone';
+      var miss = []; if (x.was !== 'suspended') u.status = 'active'; x.state = 'undone';
       x.saved.members.forEach(function (m) { var r = m.role; if (r === 'manager' && d.members.some(function (z) { return z.project === m.project && z.role === 'manager'; })) { r = 'member'; miss.push({ p: m.name, w: 'manager' }); } d.members.push(Object.assign({}, m, { role: r })); });
       [['leads', 'labor'], ['safe', 'safety']].forEach(function (z) { x.saved[z[0]].forEach(function (k) { if (d[z[0]][k]) miss.push({ p: k, w: z[1] }); else d[z[0]][k] = u.id; }); }); return miss;
     };
@@ -208,7 +208,7 @@ var SBMock = {
     else if (t.id === mid) throw new Error('ما ينفعش تسجّل آخر يوم عمل لنفسك. المالك يعملها.');
     else if (!sup && (hrA(t) || /مجلس (ال)?[إا]دارة/.test(t.job_title || ''))) throw new Error('آخر يوم عمل لمدير الموارد البشرية وأعضاء مجلس الإدارة بيسجّله المالك بس.');
     var x = X[t.id], late = due(a.p_date), own = x ? !!x.own : due(a.p_was), P = (d.members || []).filter(function (m) { return m.user === t.id; }), names = function (l) { return l.map(function (m) { return m.name; }); }, prev = x && x.state !== 'undone' ? x.last : null, miss = [], ran = false;
-    if (fn === 'staff_exit_info') return { state: x ? x.state : null, on: true, active: t.status === 'active', closes: a.p_date ? attDateAdd(a.p_date, 1) : null, due: late, hold: late && own && !(x && x.state === 'done'), back: !!x && x.state === 'done' && !late, back_projects: x && x.state === 'done' ? names(x.saved.members) : [],
+    if (fn === 'staff_exit_info') return { state: x ? x.state : null, on: true, active: t.status === 'active', closes: a.p_date ? attDateAdd(a.p_date, 1) : null, due: late, hold: late && own && !(x && x.state === 'done'), back: !!x && x.state === 'done' && !late, stays: !!x && x.state === 'done' && x.was === 'suspended', back_projects: x && x.state === 'done' ? names(x.saved.members) : [],
       projects: names(P), manager: names(P.filter(function (m) { return m.role === 'manager'; })), labor: names(P.filter(function (m) { return (d.leads || {})[m.project] === t.id; })), safety: names(P.filter(function (m) { return (d.safe || {})[m.project] === t.id; })), heads: t.departments.filter(function (y) { return y.role === 'admin'; }).map(function (y) { return y.name || y.id; }), assets: 0, advances: 0 };
     if (fn === 'staff_exit_approve') {
       if (!sup) throw new Error('المالك بس'); if (!x || x.state !== 'hold') throw new Error('الحساب ده مش مستني موافقتك.'); if (x.last !== a.p_date) throw new Error('التاريخ اتغيّر. حدّث الصفحة وراجعه.');

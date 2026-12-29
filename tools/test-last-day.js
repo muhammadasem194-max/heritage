@@ -64,6 +64,10 @@ var PARTS = {
     L.listDown = true; await L.ev('EXIT.of=null;0'); await show(L, 'emp'); has('القاعدة مش بترد', await card(L), /مش متاحة/); L.listDown = false;
     await L.ev('EXIT.of=null;0'); await show(L, 'board'); await L.ev('$("ae_last").value="' + ago(4) + '";attSaveLast("board@x.co","x");0'); await wait(300); await L.until(IDLE); has('مجلس الإدارة من الموارد البشرية', (await L.ev('document.body.innerText')) + L.alerts.join(), /بيسجّله المالك بس/); eq('ما اتسجّلش', w.exit['board@x.co'], undefined); eq('أخطاء', L.errs, []);
   },
+  susp: async function (L) {
+    var w = world(); u_(w, 'emp').status = 'suspended'; await open(L, 'hr', w); await show(L, 'emp'); var t = await ask(L, ago(4)); has('موقوف: هيتشال من المشروعات', t, /موقوف أصلًا[\s\S]*هيتشال من المشروعات يوم/); eq('مش بنقول هيتقفل', /هيتقفل/.test(t), false); await yes(L); has('الكارت', await card(L), /موقوف أصلًا.*هيتشال من المشروعات يوم/);
+    has('فات', await ask(L, PAST), /هيتشال من المشروعات دلوقتي على طول/); await yes(L); eq('اتشال ولسه موقوف', [u_(w, 'emp').status, u_(w, 'emp').projects], ['suspended', []]); t = await ask(L, ''); has('هيفضل موقوف', t, /هيفضل موقوف زي ما كان[\s\S]*مشروع PX، مشروع PY/); eq('مش هيتفتح', /هيتفتح تاني/.test(t), false); await yes(L); eq('المشروعات رجعت ولسه موقوف', [u_(w, 'emp').status, u_(w, 'emp').projects.length], ['suspended', 2]); eq('أخطاء', L.errs, []);
+  },
   pay: async function (L) {
     var w = world(); w.exit = {}; ['emp', 'ex'].forEach(function (k) { w.s.call('hr@x.co', 'saveLast', { email: k + '@x.co', date: LONG }); }); eq('الاتنين اتقفلوا', [u_(w, 'emp').status, u_(w, 'ex').status], ['suspended', 'suspended']);
     await open(L, 'hr', w); var go = async function (m) { await L.ev('SH.month="' + m + '";SH.data=null;SH.proj="";openHrView("hrpay");0'); await L.until('SH.data&&SH.month==="' + m + '"&&PY.data&&PY.month==="' + m + '"&&STAFF.list&&' + IDLE); await wait(60); };

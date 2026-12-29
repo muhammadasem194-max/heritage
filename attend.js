@@ -380,8 +380,8 @@ function attExitHtml(email, name) {
   if (!x) return '';
   if (v !== x.last) return al('<span>التاريخ في الحضور غير التاريخ اللي بيقفل الحساب</span> (<b>' + fmtD(x.last) + '</b>). <span>سجّل التاريخ الصح تاني.</span>' + (v ? again : ''), true);
   if (x.state === 'done') return al('<span>الحساب مقفول من يوم</span> <b>' + fmtD(x.ran || x.closes) + '</b> <span>واتشال من المشروعات.</span>');
-  if (x.state === 'hold') return al('<span>مستني موافقة المالك على القفل.</span> <span>الحساب لسه مفتوح.</span>' + (isSuper() ? '<div class="row" style="margin-top:8px"><button class="btn small" onclick="attExitOk(\'' + jsArg(email) + '\',\'' + jsArg(name || email) + '\')">موافق، اقفل الحساب</button></div>' : ''), true);
-  if (!x.active) return al('<span>الحساب موقوف أصلًا.</span>');
+  if (x.state === 'hold') return al('<span>مستني موافقة المالك على القفل.</span> ' + (x.active ? '<span>الحساب لسه مفتوح.</span>' : '<span>الحساب موقوف أصلًا.</span>') + (isSuper() ? '<div class="row" style="margin-top:8px"><button class="btn small" onclick="attExitOk(\'' + jsArg(email) + '\',\'' + jsArg(name || email) + '\')">موافق، اقفل الحساب</button></div>' : ''), true);
+  if (!x.active) return al('<span>الحساب موقوف أصلًا.</span> <span>هيتشال من المشروعات يوم</span> <b>' + fmtD(x.closes) + '</b> <span>الساعة 12 الضهر.</span>' + (EXIT.on ? '' : ' <span>القفل التلقائي لسه مش شغّال.</span>'), !EXIT.on);
   return al('<span>الحساب هيتقفل يوم</span> <b>' + fmtD(x.closes) + '</b> <span>الساعة 12 الضهر، ويتشال من المشروعات.</span>' + (EXIT.on ? '' : ' <span>القفل التلقائي لسه مش شغّال.</span>') + (x.failed ? ' <b>آخر محاولة قفل وقعت. هيجرّب تاني كل ساعة.</b>' : ''), !EXIT.on || x.failed);
 }
 /** سطور رسالة التأكيد: إيه اللي هيحصل، ومين هيتأثر. i = رد lastInfo. */
@@ -389,12 +389,13 @@ function attExitLines(i, d, name) {
   var L = [name], ls = function (t, a) { if (a && a.length) L.push(t + ': ' + a.join('، ')); };
   L.push(d ? 'مفيش حضور ولا غياب ولا مرتب بعد اليوم ده، والبصمة هتقف بعده.' : 'الموظف هيرجع يتحسب عادي، والأيام اللي ما حضرهاش بعد التاريخ القديم هتتحسب غياب.');
   if (i.none) return L;
-  if (i.back) { L.push('الحساب هيتفتح تاني.'); ls('هيرجع للمشروعات اللي مكانه فيها فاضي', i.back_projects); }
+  if (i.back) { L.push(i.stays ? 'الحساب هيفضل موقوف زي ما كان.' : 'الحساب هيتفتح تاني.'); ls('هيرجع للمشروعات اللي مكانه فيها فاضي', i.back_projects); }
   if (!d) return L;
   if (i.state === 'done' && !i.back) { L.push('الحساب مقفول وهيفضل مقفول.'); return L; }
+  if (i.active === false && !i.back) L.push('الحساب موقوف أصلًا.');
   if (i.hold) L.push('التاريخ فات من قبل القفل التلقائي: الحساب هيستنى موافقة المالك.');
-  else if (i.due) L.push(i.on ? '⚠ الميعاد فات: الحساب هيتقفل دلوقتي على طول.' : 'الميعاد فات: الحساب هيتقفل أول ما القفل التلقائي يشتغل.');
-  else L.push('الحساب هيتقفل يوم ' + fmtD(i.closes) + ' الساعة 12 الضهر.');
+  else if (i.due) L.push(i.on ? i.active === false && (!i.back || i.stays) ? '⚠ الميعاد فات: هيتشال من المشروعات دلوقتي على طول.' : '⚠ الميعاد فات: الحساب هيتقفل دلوقتي على طول.' : 'الميعاد فات: الحساب هيتقفل أول ما القفل التلقائي يشتغل.');
+  else L.push((i.active === false && (!i.back || i.stays) ? 'هيتشال من المشروعات يوم ' : 'الحساب هيتقفل يوم ') + fmtD(i.closes) + ' الساعة 12 الضهر.');
   ls('هيتشال من المشروعات', i.projects);
   if (i.manager && i.manager.length) L.push('⚠ مدير مشروع: ' + i.manager.join('، ') + '. لازم مدير جديد، وإلا تنبيه العمالة الناقصة هيقف.');
   ls('⚠ رئيس إدارة', i.heads); ls('⚠ مسؤول العمالة', i.labor); ls('⚠ مسؤول السيفتي', i.safety); ls('⚠ المدير المباشر لـ', i.leads);
