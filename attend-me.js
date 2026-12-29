@@ -7,7 +7,7 @@
 var ATT = {
   call: function (action, p, again, busyN) {
     p = p || {};
-    var sent = Date.now();
+    var sent = Date.now(), meN = ME_N;
     if (MOCK) return new Promise(function (res) { setTimeout(res, 150); }).then(function () { // ?dev=… في التجريبي = جهاز تاني
       return AttMock.handle(action, Object.assign({}, p, { via: SB.session() ? 'sb' : '', dev: new URLSearchParams(location.search).get('dev') || attDevId(), devName: attDevName() }));
     }).then(function (r) { return attClock(r, sent); }).catch(function (e) { if (/^DEVICE/.test(e.message)) { devGate(true); throw new Error(e.message.replace(/^DEVICE:?\s*/, '')); } throw e; });
@@ -35,8 +35,9 @@ var ATT = {
           if (action === 'punch') busy('السيرفر عليه زحمة. بعيد المحاولة لوحدي، ما تقفلش التطبيق…');
           return new Promise(function (res) { setTimeout(res, 2000 + Math.random() * 4000); }).then(function () { return ATT.call(action, p, again, busyN + 1); });
         }
-        if (!j.ok && j.code === 'DEVICE') { devGate(true); throw new Error(j.error); }
+        if (!j.ok && j.code === 'DEVICE') { attDropMe(); devGate(true); throw new Error(j.error); }
         if (!j.ok) throw new Error((j.code === 'AUTH' ? 'AUTH: ' : '') + j.error);
+        if (action === 'me') attKeepMe(j.data, meN);
         return attClock(j.data, sent);
       });
   }
@@ -154,6 +155,75 @@ function attGetPos() {
 // ================= الحالة =================
 var A = { me: null, admin: null, day: null, dayDate: '', rep: null, repFrom: '', repTo: '', repDetail: false, empF: { q: '', dept: '', proj: '' }, edit: null, bulk: false, pos: null, open: {} };
 function openAtt() { S.view = 'att'; A.me = null; render(); }
+
+// ---------- آخر رد محفوظ (المسار الخفيف) ----------
+// زرار البصمة بيظهر على طول من آخر رد me على الموبايل ده، والرد الجديد بييجي في الخلفية. السيرفر هو اللي بيحكم على كل بصمة زي ما هو.
+// A.stale = المعروض محفوظ، A.next = الرد الجديد وصل ومستني الكاميرا أو البصمة تخلص. ME_N بيزيد مع كل بصمة: رد me اتطلب قبلها ما بيتاخدش.
+var ME_KEY = 'hc_me', ME_N = 0, ATT_PICK = false, ATT_SENDING = false, ATT_TOUCH = 0;
+function attKeepMe(me, n) {
+  var s = SB.session(); if (!s || n !== ME_N) return;
+  // طلبات الإجازة وأسبابها والرصيد ما بيتحفظوش: الشاشة دي مش بتعرضهم، وتبويب الإجازات بيستنى السيرفر
+  try { if (me && me.email && me.email === String(s.email || '').toLowerCase()) localStorage.setItem(ME_KEY, JSON.stringify({ dev: attDevId(), at: Date.now(), me: Object.assign({}, me, { leaves: undefined, balance: undefined }) })); else localStorage.removeItem(ME_KEY); }
+  catch (e) { try { localStorage.removeItem(ME_KEY); } catch (x) { } }
+}
+/** البصمة اتبعتت أو الموبايل اترفض: المحفوظ ما بقاش صح. (تسجيل الخروج بيمسحه في sb.js) */
+function attDropMe() { ME_N++; try { localStorage.removeItem(ME_KEY); } catch (e) { } }
+/**
+ * المحفوظ لو ينفع يتعرض، وإلا null (بنستنى السيرفر): نفس الحساب ونفس الموبايل، وموظف مطلوب منه البصمة وموبايله مقبول.
+ * نفس اليوم: زي ما هو. اليوم اللي بعده على طول: «تسجيل حضور» بس لو إمبارح انتهى بانصراف ومالوش شيفت مسائي. غير كده null.
+ * اليوم بيتحسب من وقت السيرفر المحفوظ والوقت اللي عدّى، مش من تاريخ الموبايل.
+ */
+function attSavedMe() {
+  var s = SB.session(), o = null;
+  if (MOCK || !s) return null;
+  try { o = JSON.parse(localStorage.getItem(ME_KEY)); } catch (e) { }
+  var me = o && o.me, n = me && me.now, gone = o ? (Date.now() - o.at) / 60000 : -1;
+  if (o && !(gone < 2880)) { try { localStorage.removeItem(ME_KEY); } catch (e) { } return null; } // عدّى يومين: ما بقاش ينفع يتعرض، فبيتمسح
+  if (!n || !(gone >= 0) || me.email !== String(s.email || '').toLowerCase() || o.dev !== attDevId()) return null;
+  if (!me.employee || me.exempt || me.devState !== 'ok') return null;
+  var mins = Math.floor(n.mins + gone), day = Math.floor(mins / 1440), today = me.today || [], last = today[today.length - 1], night = me.shift === 'night' || !!me.month && me.month.shift === 'night';
+  var now = { date: attDateAdd(n.date, day), mins: mins % 1440, time: attHHMM(mins % 1440) };
+  if (me.last && now.date > me.last) return null;
+  if (!day) {
+    // 6 الصبح و12 الضهر بيبدّلوا يوم الشيفت لو المعروض تبع إمبارح
+    var turn = [ATT_OUT_LATE, 720].some(function (b) { return n.mins < b && mins >= b; });
+    return turn && (night || me.lateOpen || today.some(function (r) { return r.date !== n.date; })) ? null : Object.assign({}, me, { now: now });
+  }
+  if (day !== 1 || night || !last || last.type !== 'out' || last.date !== n.date) return null;
+  return Object.assign({}, me, { now: now, today: [], lateOpen: false, month: now.date.slice(0, 7) === n.date.slice(0, 7) ? me.month : null });
+}
+/** الكاميرا مفتوحة أو البصمة بتتبعت: ما نرسمش الزرار من جديد، علشان الصورة ما تضيعش. */
+function attHands() { return !!CAM || ATT_PICK || ATT_SENDING; }
+/** سطر صغير تحت، من غير ما يحرّك الزرار. */
+function attNote(k) {
+  var el = $('attNote'), app = $('app'); if (el) el.remove();
+  if (!k || S.view !== 'att') return;
+  el = document.createElement('div'); el.id = 'attNote'; el.className = 'alert ' + (k === 'err' ? 'warn' : 'ok'); el.setAttribute('role', 'status');
+  el.style.cssText = 'position:fixed;inset-inline:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:3;margin:0 auto;max-width:420px;text-align:center';
+  el.innerHTML = k === 'wait' ? '<span>بحدّث بياناتك…</span>' : k === 'err' ? '<span>ما قدرتش أحدّث بياناتك. المعروض آخر حاجة محفوظة.</span> <button class="btn ghost small" onclick="attAgain()">جرّب تاني</button>'
+    : '<span>بياناتك اتحدّثت.</span> <button class="btn ghost small" onclick="ATT_PICK=false;attSettle()">اعرضها</button>';
+  app.appendChild(el);
+}
+/** الرد الجديد وصل. n = ME_N وقت ما اتطلب. */
+function attFresh(me, n) { if (!A.stale || n !== ME_N) return; A.next = me; attSettle(); }
+function attSettle() {
+  if (!A.next) return;
+  if (attHands()) return attNote('ready');
+  if (Date.now() - ATT_TOUCH < 700) { setTimeout(attSettle, 700); return; } // صباعه على الشاشة دلوقتي
+  var was = A.me, me = A.next; A.next = null; A.stale = false; A.me = me;
+  if (S.view !== 'att') return;
+  attNote();
+  if (!$('attBody') || me.role === 'admin' && (!me.employee || me.exempt) || !was || was.pendingLeaves !== me.pendingLeaves || attMeHtml(was) !== attMeHtml(me)) attRR();
+}
+function attFreshErr(e) {
+  if (!A.stale) return;
+  if (/^AUTH:/.test(e && e.message) && !attHands()) return fail(e);
+  attNote('err');
+}
+function attAgain() { var n = ME_N; attNote('wait'); return attOnce('me', true).then(function (r) { attFresh(r, n); }).catch(attFreshErr); }
+document.addEventListener('pointerdown', function () { ATT_TOUCH = Date.now(); }, true);
+document.addEventListener('click', function (e) { if (e.target.matches && e.target.matches('#attBody input[type=file]')) ATT_PICK = true; }, true);
+document.addEventListener('cancel', function (e) { if (ATT_PICK && e.target.type === 'file') { ATT_PICK = false; attSettle(); } }, true);
 /** طلب واحد بس لنفس البيانات: لو فيه طلب لسه ماشي، الشاشات كلها بتستنى نفسه (السيرفر بيمشّي الطلبات ورا بعض). */
 var ATT_WAIT = {};
 function attOnce(action, again) {
@@ -168,7 +238,8 @@ function attOnce(action, again) {
 function hrAdmin() { return A.me ? A.me.role === 'admin' : isSuper() || adminDepts().indexOf('hr') >= 0; }
 function attLoadMe(again) {
   busy('بحمّل بياناتك…');
-  return attOnce('me', again).then(function (me) { A.me = me; done(); renderAtt(); }).catch(fail);
+  var v = S.view; // رجع لشاشة تانية قبل ما الرد يوصل: ما نرسمش فوقها
+  return attOnce('me', again).then(function (me) { A.me = me; A.stale = false; A.next = null; done(); if (S.view === v) renderAtt(); }).catch(fail);
 }
 function attRR() { var y = window.scrollY; renderAtt(); window.scrollTo(0, y); }
 function fmtDayAr(d) { var p = d.split('-'); return ATT_DOW[attDow(d)] + ' ' + (+p[2]) + '/' + (+p[1]); }
@@ -204,21 +275,22 @@ function attLoadAdmin() {
 }
 
 // ---------- تسجيلي (الموظف) ----------
-function attMe() {
-  var me = A.me, today = me.today || [], last = today[today.length - 1], isIn = last && last.type === 'in';
+function attMe() { $('attBody').innerHTML = attMeHtml(A.me); }
+function attMeHtml(me) {
+  var today = me.today || [], last = today[today.length - 1], isIn = last && last.type === 'in';
   var h = '<div class="card"><div class="row"><div class="grow"><h2>' + esc(me.name || me.email) + '</h2><div class="muted" dir="ltr" style="text-align:right">' + esc(me.email) + '</div></div>' +
     '<span class="chip">' + fmtDayAr(me.now.date) + '</span></div>';
   if (me.exempt) {
     h += '<div class="alert ok">إنت معفي من البصمة، فمش مطلوب منك تسجّل حضور أو انصراف.</div></div>';
-    $('attBody').innerHTML = h; return;
+    return h;
   }
   if (!me.employee) {
     h += '<div class="alert warn">إيميلك مش متسجل كموظف في نظام الحضور. ابعت الإيميل ده للإدارة علشان تضيفك.' + (me.role === 'admin' ? '<br>(إنت مدير: لو عايز تسجّل حضورك إنت كمان، ضيف نفسك من «إدارة ملفات الموظفين والعمالة».)' : '') + '</div></div>';
-    $('attBody').innerHTML = h; return;
+    return h;
   }
   if (me.devState && me.devState !== 'ok') {
     h += '<div class="alert warn">' + (me.devState === 'shared' ? 'الجهاز ده مسجّل باسم موظف تاني، فما ينفعش تبصم منه.' : me.devState === 'pc' ? '🖥 الكمبيوتر ده مربوط بحسابك من غير تسجيل حضور. سجّل حضورك وانصرافك من موبايلك.' : 'البصمة من جهازك المسجّل بس. شاشات الإدارة شغالة عادي من هنا.') + '</div></div>';
-    $('attBody').innerHTML = h; return;
+    return h;
   }
   h += '<div class="att-status ' + (isIn ? 'in' : '') + '">' + (isIn
     ? '✅ حاضر من <b>' + last.time + '</b> في «' + esc(last.siteName) + '»'
@@ -242,7 +314,7 @@ function attMe() {
   var m = me.month;
   if (m) {
     h += '<div class="card"><h3>الشهر ده</h3><div class="rep-stats"><div><b>' + m.present + '</b>يوم حضور</div><div><b>' + m.absent + '</b>غياب</div><div><b>' + m.lateDays + '</b>أيام تأخير</div><div><b>' + minsAr(m.mins).replace(' و ', '<br>') + '</b>ساعات</div></div>' +
-      (A.me.now.date >= ATT_RULES_FROM ? '<div class="muted" style="margin-top:6px">فترة السماح: استخدمت <b>' + (m.graceUsed || 0) + '</b> من ' + ATT_GRACE_MAX + ' مرات الشهر ده' + (m.viol ? ' · <span style="color:var(--err)">مخالفات التأخير: <b>' + m.viol + '</b> (' + LATE_STEPS[Math.min(4, m.viol)] + ')</span>' : '') + '</div>' : '') + attForgotLine(m) +
+      (me.now.date >= ATT_RULES_FROM ? '<div class="muted" style="margin-top:6px">فترة السماح: استخدمت <b>' + (m.graceUsed || 0) + '</b> من ' + ATT_GRACE_MAX + ' مرات الشهر ده' + (m.viol ? ' · <span style="color:var(--err)">مخالفات التأخير: <b>' + m.viol + '</b> (' + LATE_STEPS[Math.min(4, m.viol)] + ')</span>' : '') + '</div>' : '') + attForgotLine(m) +
       '<div class="table-wrap"><table><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>ساعات</th><th></th></tr>' +
       m.days.slice().reverse().map(function (d) {
         return '<tr><td>' + fmtDayAr(d.date) + '</td><td>' + (d.firstIn || '—') + '</td><td>' + (d.lastOut || (d.open ? '…' : '—')) + '</td><td>' + minsAr(d.mins) + '</td><td>' +
@@ -250,7 +322,7 @@ function attMe() {
           (d.missingOut ? '<span class="chip stage-during">ما سجّلش انصراف</span>' : d.fixed ? '<span class="chip">الانصراف اتصحّح</span>' : '') + '</td></tr>';
       }).join('') + '</table></div></div>';
   }
-  $('attBody').innerHTML = h;
+  return h;
 }
 /** نسيان الانصراف الشهر ده (السيرفر القديم ما بيرجّعش العدد). */
 function attForgotLine(m) {
@@ -336,19 +408,35 @@ function attPunchPos() {
   if (!w || w.end) return now;
   return new Promise(function (res, rej) { w.p.then(function (p) { if (ok(p)) res(p); }); now.then(res, rej); });
 }
+/**
+ * الزرار بيظهر من المحفوظ قبل أي رد، فالقراية ممكن تكون اتفحصت بساعة الموبايل بس. قبل ما نبعت بنفحصها بوقت السيرفر:
+ * لو لسه ما وصلش بنستنى رد me لحد 10 ثواني. طلعت قديمة: قراية جديدة. ولو وقت السيرفر ما اتعرفش خالص، القراية البعيدة عن ساعة الموبايل ما بتتبعتش.
+ */
+function attPosSure(pos) {
+  if (pos.age == null || pos.live) return Promise.resolve(pos);
+  var w = ATT_WAIT.me, wait = ATT_CLOCK || !w ? Promise.resolve() : Promise.race([w.p.catch(function () { }), new Promise(function (r) { setTimeout(r, 10000); })]);
+  return wait.then(function () {
+    if (ATT_CLOCK) return attPosNew(pos.age) ? pos : attGetPos();
+    if (Math.abs(pos.age) <= ATT_POS_OLD) return pos;
+    throw new Error('ما قدرتش أتأكد إن مكانك جديد، لأن السيرفر لسه ما ردّش. استنى شوية وجرّب تاني.');
+  });
+}
 function attPunch(type, input) {
   var file = input.files && input.files[0];
   input.value = '';
-  if (!file) return;
+  ATT_PICK = false;
+  if (!file) return attSettle();
+  ATT_SENDING = true;
   var selfie, again = false, used = null;
   function send(pos) {
     if (attPosAge(pos) > ATT_POS_KEEP) throw new Error('مكانك اتحدد من أكتر من 3 دقايق، فما اتبعتش. جرّب تاني.');
     A.pos = used = pos;
     busy(type === 'in' ? 'بسجّل الحضور…' : 'بسجّل الانصراف…');
+    attDropMe();
     return ATT.call('punch', { type: type, pos: { lat: pos.lat, lng: pos.lng, acc: pos.acc }, selfie: selfie, device: navigator.userAgent }).catch(function (e) {
       if (again || !ATT_OUT.test(e && e.message)) throw e;
       again = true; // المواقع على الموبايل قديمة، فالسيرفر هو اللي قال برّه النطاق
-      return attPosAgain(pos).then(function (p) { if (p === pos) throw e; return send(p); });
+      return attPosAgain(pos).then(function (p) { if (p === pos) throw e; return attPosSure(p).then(send); });
     });
   }
   // المكان بيبدأ يتحدد على طول، مع تجهيز الصورة (مش بعدها)، علشان الـ GPS ياخد وقته.
@@ -366,14 +454,16 @@ function attPunch(type, input) {
     if (!attLooksOut(pos)) return pos;
     again = true;
     return attPosAgain(pos);
-  }).then(send).then(function (r) {
-    done();
+  }).then(attPosSure).then(send).then(function (r) {
+    ATT_SENDING = false; done();
     toast('✔ اتسجّل ' + (type === 'in' ? 'الحضور' : 'الانصراف') + ' ' + r.time + ' — ' + r.siteName + (r.late ? ' (تأخير ' + minsAr(r.late) + ')' : ''), 5000);
     return attLoadMe(true);
   }).catch(function (e) {
-    done();
+    ATT_SENDING = false; done();
     var msg = e && e.message || String(e);
     if (/^AUTH:/.test(msg)) return fail(e);
+    if (used) A.next = null; // اتطلب قبل ما البصمة تتبعت
+    if (A.next) setTimeout(attSettle, 0); else if (A.stale && used) attAgain();
     if (e && e.why) attTellRefused(type, e);
     if (used && ATT_OUT.test(msg)) msg += '\n\nدقة القراية: ±' + used.acc + ' متر\nوقت القراية: ' + attPosTime(used);
     alert('ما اتسجّلش:\n' + msg);
@@ -405,6 +495,7 @@ function camClose() {
   if (!CAM) return;
   camStop(); camDrop(); CAM = null;
   $('photoBox').classList.add('hide'); $('photoBox').innerHTML = ''; document.body.style.overflow = '';
+  if (A.next) setTimeout(attSettle, 0);
 }
 function camStart() {
   camStop(); camDrop(); CAM.st = 'start'; camDraw();

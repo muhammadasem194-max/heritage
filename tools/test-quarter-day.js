@@ -1,14 +1,15 @@
 /**
  * node tools/test-quarter-day.js [مسار Code.js بتاع السيرفر] [قاعدة المقارنة]
- * 1) عذر تأخير ربع يوم: الطلب والموافقة والحساب (التأخير والسماح والمخالفات والساعات والرصيد).
- * 2) كل أنواع الإجازات التانية: نفس نتيجة attend-core.js القديم بالظبط (98a35e8) على شهور عشوائية.
+ * 0) إذن التأخير بالساعات (ساعة وساعتين و3): أقل وقد وأكتر، ومعتمد ومستني ومرفوض، ومع إجازة تانية.
+ * 1) الطلبات القديمة، ربع يوم: الطلب والموافقة والحساب (التأخير والسماح والمخالفات والساعات والرصيد).
+ * 2) كل أنواع الإجازات التانية: نفس نتيجة attend-core.js القديم بالظبط (4007767، قبل الإذن بالساعات) على شهور عشوائية.
  * 3) لو مسار Code.js موجود: نفس القواعد في السيرفر، والطلب بيتكتب ويتقري من شيت وهمي صح. مفيش اتصال بأي حاجة حقيقية.
  */
 var vm = require('vm'), fs = require('fs'), path = require('path'), cp = require('child_process'), assert = require('assert');
-var root = path.join(__dirname, '..'), server = process.argv[2], base = process.argv[3] || '98a35e8';
+var root = path.join(__dirname, '..'), server = process.argv[2], base = process.argv[3] || '4007767';
 function load(src) { var c = { console: console }; vm.createContext(c); vm.runInContext(src, c); return c; }
 function copy(o) { return JSON.parse(JSON.stringify(o)); }
-function same(a, b, m) { assert.deepStrictEqual(copy(a), copy(b), m); }
+function same(a, b, m) { assert.deepStrictEqual(copy(a), copy(b), m || 'فرق: ' + JSON.stringify([a, b]).slice(0, 900)); }
 var coreSrc = fs.readFileSync(path.join(root, 'attend-core.js'), 'utf8');
 var C = load(coreSrc), O = load(cp.execFileSync('git', ['show', base + ':attend-core.js'], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }));
 var ME = 'a@x.com', BOSS = 'boss@x.com', TODAY = '2026-12-28', n = 0;
@@ -27,7 +28,13 @@ function mem(o) {
     approvers: function () { return { dept: [{ email: BOSS, name: 'المدير', dept: 'finance' }], pm: [], hr: [], super: [] }; }, notify: function (to, s, t) { d.mails.push(s + '\n' + t); } };
 }
 var NOW = { date: TODAY, time: '12:00', mins: 720, iso: '' }, EX = { depts: ['finance'], deptAdmin: [], projects: [] }, BX = { depts: ['finance'], deptAdmin: ['finance'], projects: [] };
-function ask(E, st, l) { return E.attHandle(st, ME, 'leaveRequest', { leave: Object.assign({ type: 'excuse', half: 'q1', note: 'ظرف' }, l, { to: l.to || l.from }) }, NOW, EX); }
+/** طلب قديم (ربع يوم أو التأخير كله) زي ما هو متسجّل: ما بيتطلبش تاني، بس لازم يفضل يتحسب زي ما كان. */
+var OLDN = 0;
+function ask(E, st, l) {
+  l = Object.assign({ type: 'excuse', half: 'q1', note: 'ظرف' }, l, { to: l.to || l.from });
+  if (l.type === 'excuse' && !/^h/.test(l.half) && E !== O) { var o = O.attCheckLeave({ emp: st.employees()[0], leave: l, settings: {}, leaves: st.leaves(), now: NOW }); Object.assign(o, { id: 'LOLD' + (++OLDN), depts: 'finance', chain: 'dept', stage: 'dept', projects: '', lead: '' }); st.saveLeave(o); return o; }
+  return E.attHandle(st, ME, 'leaveRequest', { leave: l }, NOW, EX);
+}
 function decide(E, st, id, how) { return E.attHandle(st, BOSS, 'leaveDecide', { id: id, decision: how }, NOW, BX); }
 function month(E, st, bal) {
   var set = E.attSettings(st.settings()); set.siteHours = E.attSiteHours(st.sites());
@@ -51,7 +58,6 @@ function quarterSuite(E, tag, mk) {
     var st = mk(); st.d.log = punch('2026-12-21', '10:15', '17:00');
     var r = ask(E, st, { from: '2026-12-21' }), l = st.leaves()[0];
     assert.strictEqual(r.days, 0.25); assert.strictEqual(l.half, 'q1'); assert.strictEqual(l.type, 'excuse'); assert.strictEqual(l.status, 'pending'); assert.strictEqual(l.salaryDays || 0, 0);
-    assert.ok(st.d.mails.some(function (m) { return /ربع يوم \(أول ربع من اليوم\)/.test(m); }));
     var m = month(E, st); assert.strictEqual(m.day('2026-12-21').viol, 1); assert.strictEqual(m.e.lateMins, 135);
     var a = decide(E, st, l.id, 'approved'); assert.strictEqual(a.status, 'approved'); assert.strictEqual(st.leaves()[0].half, 'q1'); assert.strictEqual(st.leaves()[0].days, 0.25);
     m = month(E, st); assert.strictEqual(m.e.lateDays, 0); assert.strictEqual(m.e.viol, undefined); assert.strictEqual(m.day('2026-12-21').quarter, 135);
@@ -64,7 +70,7 @@ quarterSuite(C, '');
 ok('جوه الربع (135 دقيقة بالظبط من 9 ساعات): مفيش تأخير ولا سماح، والساعات الناقصة عجز زي عذر اليوم كله', function () {
   var m = late(C, '10:15'), d = m.day('2026-12-21'), r = row(m, '2026-12-21');
   same([d.late, d.lateRaw, d.quarter, d.grace, d.viol, d.dayMins], [0, 0, 135, undefined, undefined, 540]);
-  assert.strictEqual(r.target, 540); assert.strictEqual(r.mins, 405); assert.ok(r.note.indexOf('عذر تأخير ربع يوم متوافق عليه: 135 دقيقة') >= 0);
+  assert.strictEqual(r.target, 540); assert.strictEqual(r.mins, 405); assert.ok(r.note.indexOf('إذن تأخير ربع يوم متوافق عليه: 135 دقيقة') >= 0);
   assert.strictEqual(m.e.workDays > 0 && m.e.present, 1);
 });
 ok('بعد الربع بـ 1 و15 دقيقة: مرة من السماح. بعده بـ 16: مخالفة بالباقي بس', function () {
@@ -96,17 +102,66 @@ ok('لوحة اليوم: الباقي بعد الربع بس هو التأخير
     assert.strictEqual(C.attDayBoard(st.d.log, st.employees(), {}, '2026-12-21', st.leaves()).employees[0].late, x[1]);
   });
 });
-ok('اللي ما ينفعش: ربع لنوع تاني، نص لعذر التأخير، أكتر من يوم، يوم جاي، من غير سبب، مرتين في اليوم', function () {
-  ['annual', 'casual', 'sick', 'unpaid', 'other', 'mission'].forEach(function (t) { assert.throws(function () { ask(C, mem(), { type: t, from: '2026-12-21' }); }, /ربع اليوم لعذر التأخير بس|3 أيام/); });
-  assert.throws(function () { ask(C, mem(), { from: '2026-12-21', half: 'am' }); }, /نص اليوم للإجازات بس/);
-  assert.throws(function () { ask(C, mem(), { from: '2026-12-21', to: '2026-12-22' }); }, /ليوم واحد/);
-  assert.throws(function () { ask(C, mem(), { from: '2026-12-29' }); }, /في اليوم اللي اتأخرت/);
-  assert.throws(function () { ask(C, mem(), { from: '2026-12-21', note: ' ' }); }, /سبب التأخير/);
-  var st = mem(); ask(C, st, { from: '2026-12-21' }); assert.throws(function () { ask(C, st, { from: '2026-12-21', half: '' }); }, /فيه طلب إجازة تاني/);
+
+// ---------- إذن التأخير بالساعات ----------
+/** يوم 21 بإذن h ساعات. status: approved / pending / rejected. */
+function permit(E, h, at, before, o, status) {
+  var st = (o && o.mk || mem)(o); (before || []).forEach(function (x) { st.d.log = st.d.log.concat(punch(x[0], x[1], '17:00')); });
+  st.d.log = st.d.log.concat(punch('2026-12-21', at, o && o.out || '17:00'));
+  var l = ask(E, st, { from: '2026-12-21', half: h }); if (status !== 'pending') decide(E, st, l.id, status || 'approved');
+  var m = month(E, st); m.st = st; m.l = st.leaves()[0]; return m;
+}
+function hoursSuite(E, tag, mk) {
+  ['h1', 'h2', 'h3'].forEach(function (h, i) {
+    var N = (i + 1) * 60, at = function (late) { return E.attHHMM(480 + late); }, D = '2026-12-21';
+    ok(tag + 'إذن ' + E.LEAVE_HOURS[h] + ': التأخير أقل منه أو قده مفيش حاجة، وأكتر منه الزيادة بس بتتحسب', function () {
+      [[N - 20, N - 20], [N, N]].forEach(function (x) { var m = permit(E, h, at(x[0]), [], { mk: mk }), d = m.day(D); same([d.late, d.lateRaw, d.quarter, d.grace, d.viol, d.dayMins, m.e.lateDays], [0, 0, x[1], undefined, undefined, 540, 0]); });
+      var g = permit(E, h, at(N + 15), [], { mk: mk }).day(D); same([g.grace, g.late, g.lateRaw, g.viol], [1, 0, 15, undefined]);
+      var v = permit(E, h, at(N + 16), [], { mk: mk }); same([v.day(D).viol, v.day(D).late, v.e.lateMins], [1, 16, 16]);
+      assert.strictEqual(permit(E, h, at(N), GRACE4, { mk: mk }).e.viol, undefined); assert.strictEqual(permit(E, h, at(N + 1), GRACE4, { mk: mk }).day(D).viol, 1);
+      assert.strictEqual(permit(E, h, at(N), VIOL3, { mk: mk }).sheet.penalty || 0, 0); assert.strictEqual(permit(E, h, at(N + 16), VIOL3, { mk: mk }).sheet.penalty, 1);
+    });
+    ok(tag + 'إذن ' + E.LEAVE_HOURS[h] + ': مستني أو مرفوض أو اتلغت موافقته = تأخير عادي. والرصيد ما بيتلمسش، والساعات الناقصة عجز زي الربع', function () {
+      ['pending', 'rejected'].forEach(function (s) { var m = permit(E, h, at(N), [], { mk: mk }, s), d = m.day(D); same([m.l.status, d.viol, d.late, d.quarter], [s, 1, N, undefined]); });
+      var m = permit(E, h, at(N), [], { mk: mk }), x = row(m, D), b = E.attHandle(m.st, ME, 'me', {}, NOW, EX).balance;
+      same([m.l.type, m.l.half, m.l.days, m.l.salaryDays || 0], ['excuse', h, Math.round(N / 5.4) / 100, 0]); same([b.used, b.pending, b.remaining], [0, 0, 21]);
+      same([x.target, x.mins], [540, 540 - N]); assert.ok(x.note.indexOf('إذن تأخير ' + E.LEAVE_HOURS[h] + ' متوافق عليه: ' + N + ' دقيقة') >= 0, x.note.join());
+      assert.ok(m.st.d.mails.some(function (t) { return t.indexOf('إذن تأخير ' + E.LEAVE_HOURS[h]) >= 0; })); assert.ok(!m.st.d.mails.some(function (t) { return /عذر/.test(t); }));
+      E.attHandle(m.st, BOSS, 'leaveDecide', { id: m.l.id, decision: 'rejected' }, NOW, Object.assign({ admin: true }, BX)); assert.strictEqual(month(E, m.st).day(D).viol, 1);
+    });
+  });
+}
+hoursSuite(C, '');
+ok('الساعات ثابتة مهما كانت ساعات اليوم (6 ساعات، شيفت 12)، ولوحة اليوم نفس الحساب', function () {
+  assert.strictEqual(permit(C, 'h2', '12:00', [], { emp: { hours: 6 } }).day('2026-12-21').quarter, 120);
+  assert.strictEqual(permit(C, 'h3', '12:00', [], { emp: { shift: 'day' }, out: '19:00' }).day('2026-12-21').quarter, 180);
+  [['10:00', 0], ['10:30', 30]].forEach(function (x) { var m = permit(C, 'h2', x[0]); assert.strictEqual(C.attDayBoard(m.st.d.log, m.st.employees(), {}, '2026-12-21', m.st.leaves()).employees[0].late, x[1]); });
+});
+ok('الانصراف البدري ما بيتعفيش، والغياب بيفضل غياب', function () {
+  var d = permit(C, 'h2', '08:00', [], { out: '15:00' }).day('2026-12-21'); same([d.early, d.quarter], [120, 0]);
+  var st = mem(), z = month(C, st), l = ask(C, st, { from: '2026-12-21', half: 'h3' }); decide(C, st, l.id, 'approved'); var y = month(C, st); same([y.e.absent, y.sheet.salary, y.sheet.balance], [z.e.absent, z.sheet.salary, z.sheet.balance]);
+});
+ok('مع إجازة تانية في نفس اليوم (كاملة أو نص، معتمدة أو مستنية): بيترفض. وبعد رفض الأولى بينفع', function () {
+  [['casual', ''], ['casual', 'am'], ['casual', 'pm'], ['mission', '']].forEach(function (x) { ['approved', 'pending'].forEach(function (s) {
+    var st = mem(), l = ask(C, st, { type: x[0], from: '2026-12-28', half: x[1] }); if (s === 'approved') decide(C, st, l.id, s);
+    assert.throws(function () { ask(C, st, { from: '2026-12-28', half: 'h1' }); }, /فيه طلب إجازة تاني/);
+  }); });
+  var st = mem(), l = ask(C, st, { type: 'casual', from: '2026-12-28', half: '' }); decide(C, st, l.id, 'rejected'); ask(C, st, { from: '2026-12-28', half: 'h1' });
+  st = mem(); ask(C, st, { from: '2026-12-28', half: 'h1' }); assert.throws(function () { ask(C, st, { type: 'casual', from: '2026-12-28', half: 'am' }); }, /فيه طلب إجازة تاني.*\(إذن تأخير/);
+});
+ok('اللي ما ينفعش: مدة قديمة أو فاضية أو غريبة، ساعات لنوع تاني، أكتر من يوم، يوم جاي، من غير سبب، مرتين في اليوم', function () {
+  ['q1', '', undefined, 'h4', 'h0', 'toString'].forEach(function (h) { [false, true].forEach(function (adm) { assert.throws(function () { C.attCheckLeave({ emp: mem().employees()[0], leave: { type: 'excuse', half: h, from: '2026-12-21', to: '2026-12-21', note: 'ظرف' }, settings: {}, leaves: [], now: NOW, byAdmin: adm, byEmail: BOSS }); }, /اختار مدة إذن التأخير|نص اليوم للإجازات بس/, String(h)); }); });
+  ['casual', 'unpaid', 'other', 'mission'].forEach(function (t) { ['h1', 'q1'].forEach(function (h) { assert.throws(function () { ask(C, mem(), { type: t, from: '2026-12-28', half: h }); }, /المدة دي لإذن التأخير بس/); }); });
+  assert.throws(function () { ask(C, mem(), { from: '2026-12-21', half: 'h1', to: '2026-12-22' }); }, /ليوم واحد/);
+  assert.throws(function () { ask(C, mem(), { from: '2026-12-29', half: 'h1' }); }, /في اليوم اللي اتأخرت/);
+  assert.throws(function () { ask(C, mem(), { from: '2026-12-21', half: 'h1', note: ' ' }); }, /سبب التأخير/);
+  var st = mem(); ask(C, st, { from: '2026-12-21', half: 'h1' }); assert.throws(function () { ask(C, st, { from: '2026-12-21', half: 'h2' }); }, /فيه طلب إجازة تاني/);
 });
 
 // ---------- قديم ضد جديد ----------
-ok('باقي الأنواع ونص اليوم وعذر اليوم كله: نفس نتيجة القديم بالظبط', function () {
+/** الفرق الوحيد المقصود: اسم النوع في الملاحظات. */
+function named(o) { return JSON.parse(JSON.stringify(o).replace(/عذر (ال)?تأخير/g, 'إذن $1تأخير')); }
+ok('باقي الأنواع ونص اليوم، والطلبات القديمة (التأخير كله وربع يوم): نفس نتيجة القديم بالظبط', function () {
   var seed = 11, saved = 0, refused = 0; function rnd(k) { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % k; } function pick(a) { return a[rnd(a.length)]; }
   function strip(l) { l = copy(l); delete l.id; return l; }
   for (var i = 0; i < 1500; i++) {
@@ -114,13 +169,13 @@ ok('باقي الأنواع ونص اليوم وعذر اليوم كله: نفس
     C.attMonthDays('2026-12', '2026-12-27').forEach(function (d) { if (rnd(6)) log = log.concat(punch(d, pick(['07:55', '08:05', '08:15', '08:40', '10:20', '12:30', '19:05']), pick(['12:30', '15:00', '17:00', '17:00', '20:00', '']))); });
     a.d.log = log; b.d.log = copy(log);
     for (var j = 0; j < 6; j++) {
-      var f = '2026-12-' + ('0' + (1 + rnd(27))).slice(-2), t = pick(Object.keys(C.LEAVE_TYPES)), h = pick(['', '', 'am', 'pm']), to = h || rnd(3) ? f : C.attDateAdd(f, rnd(4));
+      var f = '2026-12-' + ('0' + (1 + rnd(27))).slice(-2), t = pick(Object.keys(C.LEAVE_TYPES)), h = t === 'excuse' ? pick(['', 'q1']) : pick(['', '', 'am', 'pm']), to = h || rnd(3) ? f : C.attDateAdd(f, rnd(4));
       var lv = { type: t, from: f, to: to, half: h, note: 'سبب' }, res = [[C, a], [O, b]].map(function (x) {
-        try { var l = x[0].attCheckLeave({ emp: x[1].employees()[0], leave: lv, settings: {}, leaves: x[1].leaves(), now: NOW, byAdmin: true, byEmail: BOSS }); l.id = 'L' + j; x[1].saveLeave(l); return strip(l); } catch (e) { return e.message; }
+        try { var l = (t === 'excuse' ? O : x[0]).attCheckLeave({ emp: x[1].employees()[0], leave: lv, settings: {}, leaves: x[1].leaves(), now: NOW, byAdmin: true, byEmail: BOSS }); l.id = 'L' + j; x[1].saveLeave(l); return strip(l); } catch (e) { return e.message; }
       });
-      same(res[0], res[1]); typeof res[0] === 'string' ? refused++ : saved++;
+      same(named(res[0]), named(res[1])); typeof res[0] === 'string' ? refused++ : saved++;
     }
-    var x = month(C, a, 3), y = month(O, b, 3); same(x.e, y.e, 'report ' + i); same(x.sheet, y.sheet, 'sheet ' + i);
+    var x = month(C, a, 3), y = month(O, b, 3); same(x.e, y.e, 'report ' + i); same(named(x.sheet), named(y.sheet), 'sheet ' + i);
     same(C.attLeaveBalance(a.employees()[0], a.leaves(), {}, 2026, C.attWorkedMap(log, a.employees(), {}, a.leaves())[ME]), O.attLeaveBalance(b.employees()[0], b.leaves(), {}, 2026, O.attWorkedMap(log, b.employees(), {}, b.leaves())[ME]));
     same(C.attDayBoard(log, a.employees(), {}, f, a.leaves()), O.attDayBoard(log, b.employees(), {}, f, b.leaves()));
   }
@@ -140,11 +195,11 @@ if (server) {
     vm.runInContext('str_ = function (v) { return String(v == null ? "" : v); }; stamp_ = str_;', S);
     var real = S.store_(); st.leaves = real.leaves; st.saveLeave = real.saveLeave; st.rows = rows; return st;
   };
-  quarterSuite(S, 'السيرفر والشيت: ', sheetStore);
-  ok('السيرفر والشيت: عمود «نص اليوم» فيه ربع يوم، والنصين زي ما هما', function () {
-    var st = sheetStore(); ask(S, st, { from: '2026-12-21' }); ask(S, st, { type: 'casual', from: '2026-12-22', half: 'am' }); ask(S, st, { type: 'casual', from: '2026-12-23', half: 'pm' }); ask(S, st, { from: '2026-12-24', half: '' });
-    same(st.rows.map(function (r) { return [r[3], r[6], r[28]]; }), [['عذر تأخير', 0.25, 'ربع يوم'], ['عارضة', 0.5, 'الصبح'], ['عارضة', 0.5, 'آخر اليوم'], ['عذر تأخير', 1, '']]);
-    same(st.leaves().map(function (l) { return l.half; }), ['q1', 'am', 'pm', '']);
+  quarterSuite(S, 'السيرفر والشيت: ', sheetStore); hoursSuite(S, 'السيرفر والشيت: ', sheetStore);
+  ok('السيرفر والشيت: عمود «نص اليوم» فيه المدة، والنوع بالاسم القديم، والقديم والجديد بيتقروا صح', function () {
+    var st = sheetStore(); ['h1', 'h2', 'h3'].forEach(function (h, k) { ask(S, st, { from: '2026-12-2' + (k + 1), half: h }); }); ask(S, st, { from: '2026-12-24' }); ask(S, st, { from: '2026-12-26', half: '' }); ask(S, st, { type: 'casual', from: '2026-12-27', half: 'am' }); ask(S, st, { type: 'casual', from: '2026-12-28', half: 'pm' });
+    same(st.rows.map(function (r) { return [r[3], r[6], r[28]]; }), [['عذر تأخير', 0.11, 'ساعة'], ['عذر تأخير', 0.22, 'ساعتين'], ['عذر تأخير', 0.33, '3 ساعات'], ['عذر تأخير', 0.25, 'ربع يوم'], ['عذر تأخير', 1, ''], ['عارضة', 0.5, 'الصبح'], ['عارضة', 0.5, 'آخر اليوم']]);
+    st.rows[0][3] = 'إذن تأخير'; same(st.leaves().map(function (l) { return [l.type, l.half]; }), [['excuse', 'h1'], ['excuse', 'h2'], ['excuse', 'h3'], ['excuse', 'q1'], ['excuse', ''], ['casual', 'am'], ['casual', 'pm']]);
   });
 }
 console.log('كله تمام: ' + n);

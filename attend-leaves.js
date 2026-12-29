@@ -89,24 +89,24 @@ function lvFormHtml(forAdmin) {
     (forAdmin ? '' : '<div id="lv_rep" class="hide"><label>التقرير الطبي (مطلوب)</label><label class="btn ghost block" style="margin:0">⬆ <span>اختار صورة أو PDF</span><input type="file" accept="image/*,application/pdf" class="hide" onchange="lvPick(this)"></label>' +
       '<div id="lv_repName" style="margin-top:6px"></div><div class="muted">التقرير بتفتحه إنت والموارد البشرية بس.</div></div>') +
     '<label>' + (forAdmin ? 'ملاحظة' : 'السبب (اختياري)') + '</label><textarea id="lv_note" rows="2"></textarea>' +
-    (forAdmin ? '<div class="muted">الإجازة اللي بتسجّلها الإدارة بتتسجل «موافقة» على طول.</div>' : '<div class="muted">الطلب بيروح لمدير قسمك، وبعده لمدير مشروعك لو متعيّن على مشروع، وآخر موافقة هي النهائية، والموارد البشرية بتتبلّغ. لو مالكش مدير مباشر، الطلب بيروح لمجلس الإدارة. لو الرصيد مش كفاية، الأيام الزيادة بس بتتخصم من الراتب.</div>') +
+    (forAdmin ? '<div class="muted">الإجازة اللي بتسجّلها الإدارة بتتسجل «موافقة» على طول.</div>' : '') +
     '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="lvSubmit(' + (forAdmin ? 'true' : 'false') + ')">' + (forAdmin ? 'تسجيل' : 'ابعت الطلب') + '</button>' +
     '<button class="btn ghost" onclick="LV.form=false;LV.add=false;lvRR()">إلغاء</button></div></div>';
 }
-/** اختيارات المدة حسب النوع: ربع اليوم لعذر التأخير بس، ونص اليوم لباقي الإجازات. */
+/** اختيارات المدة حسب النوع: الساعات لإذن التأخير بس، ونص اليوم لباقي الإجازات. */
 function lvHalfHtml(t) {
-  return t === 'excuse' ? '<option value="">التأخير كله</option><option value="' + LEAVE_QUARTER + '">ربع يوم: ' + LEAVE_QUARTER_AR + '</option>'
+  return t === 'excuse' ? Object.keys(LEAVE_HOURS).map(function (k) { return '<option value="' + k + '">' + LEAVE_HOURS[k] + '</option>'; }).join('')
     : '<option value="">يوم كامل أو أكتر</option><option value="am">نص يوم: ' + LEAVE_HALF.am + '</option><option value="pm">نص يوم: ' + LEAVE_HALF.pm + '</option>';
 }
 /** النوع اتغيّر: نبدّل اختيارات المدة، واللي مختاره بيفضل لو لسه موجود. */
 function lvHalfOpts() {
   var el = $('lv_half'), v = el.value; el.innerHTML = lvHalfHtml($('lv_type').value); el.value = v;
-  if (el.selectedIndex < 0) el.value = '';
+  if (el.selectedIndex < 0) el.selectedIndex = 0;
   $('lv_to').disabled = !!el.value;
 }
 function lvCount() {
   var n = lvDays($('lv_from').value, $('lv_to').value), el = $('lv_count');
-  if (el && n && $('lv_half') && $('lv_half').value === LEAVE_QUARTER) { el.innerHTML = '<b>ربع يوم</b> (بيعفي من التأخير لحد ربع ساعات يومك)'; return; }
+  if (el && n && $('lv_half') && LEAVE_HOURS[$('lv_half').value]) { el.innerHTML = '<b>إذن تأخير ' + LEAVE_HOURS[$('lv_half').value] + '</b> <span>(التأخير لحد المدة دي ما بيتحسبش)</span>'; return; }
   if (el && n && $('lv_half') && $('lv_half').value) { el.innerHTML = '<b>نص يوم</b> (بيتحسب 0.5 يوم)'; return; }
   if (el) el.innerHTML = n ? '<b>' + n + '</b> يوم عمل (من غير أيام الإجازة الأسبوعية)' : '<span style="color:var(--err)">الفترة دي ما فيهاش أيام عمل، أو التاريخ غلط.</span>';
 }
@@ -133,7 +133,7 @@ function lvType() {
   $('lv_rep').classList.toggle('hide', t !== 'sick');
   $('lv_rule').textContent = t === 'annual' ? 'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح: ' + fmtDayAr(first)
     : t === 'sick' ? 'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.'
-    : t === 'excuse' ? 'لو اتأخرت لظرف طارئ: اختار اليوم واكتب السبب. لو اتوافق عليه، التأخير ده ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك. لو اخترت ربع يوم، العذر بيغطي لحد ربع ساعات يومك، والتأخير اللي بعده بيتحسب عادي.'
+    : t === 'excuse' ? 'لو اتأخرت لظرف طارئ: اختار المدة واليوم واكتب السبب. لو اتوافق عليه، التأخير لحد المدة دي ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك. والتأخير اللي بعد المدة بيتحسب عادي.'
     : t === 'mission' ? 'لو طالع مأمورية شغل ومش رايح موقع: اختار اليوم (أو الأيام) واكتب المأمورية فين وليه. اطلبها قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام. لو اتوافق عليها، اليوم ما بيتحسبش غياب ولا بيتخصم من رصيدك، ولو رحت موقع بعدها التأخير ما بيتحسبش. ولو عندك نص يوم إجازة في نفس اليوم، المأمورية بتتحسب في النص التاني.' : '';
   lvCount();
 }
@@ -175,6 +175,7 @@ function lvSubmit(forAdmin) {
   if (l.half) l.to = l.from;
   if (!lvDays(l.from, l.to)) return alert('اختار فترة فيها أيام عمل.');
   var rule = forAdmin ? '' : attLeaveRule(l, A.me.now.date, A.me.settings, !!LV.report);
+  if (!rule && l.type === 'excuse' && !attExcuseHours(l)) rule = LEAVE_HOURS_MSG;
   if (rule) return alert(rule);
   busy(forAdmin ? 'بسجّل الإجازة…' : 'ببعت الطلب…');
   var call = forAdmin ? ATT.call('leaveAdd', { email: $('lv_emp').value, leave: l }) : ATT.call('leaveRequest', { leave: l, report: l.type === 'sick' ? LV.report : undefined });
@@ -196,7 +197,7 @@ function lvMine() {
     '<div class="muted">العارضة: اتاخد ' + b.casualUsed + ' من ' + b.casualMax + (b.sick ? ' · مرضي: ' + b.sick + ' يوم' : '') + (b.unpaid ? ' · بدون أجر: ' + b.unpaid + ' يوم' : '') + (b.salary ? ' · بخصم من الراتب (الرصيد ما كفاش): ' + b.salary + ' يوم' : '') + '</div></div>';
   h += LV.form ? lvFormHtml(false) : '<button class="btn block big" onclick="LV.form=true;lvRR();lvCount()">+ طلب إجازة أو مأمورية</button>';
   h += '<div class="card"><h3>طلباتك</h3>' + (me.leaves.length ? me.leaves.map(function (l) {
-    return '<div class="entry"><div class="row"><span class="chip ' + LEAVE_CHIP[l.status] + '">' + LEAVE_STATUS[l.status] + '</span><b class="grow">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</b>' +
+    return '<div class="entry"><div class="row"><span class="chip ' + LEAVE_CHIP[l.status] + '">' + LEAVE_STATUS[l.status] + '</span><b class="grow">' + LEAVE_TYPES[l.type] + ' — ' + attLeaveDur(l) + '</b>' +
       (l.status === 'pending' ? '<button class="btn ghost small" onclick="lvCancel(\'' + jsArg(l.id) + '\')">إلغاء الطلب</button>' : '') + '</div>' +
       '<div class="muted">' + fmtRange(l) + (l.note ? ' · ' + esc(l.note) : '') + '</div>' + lvStageHtml(l) +
       (l.reply ? '<div class="muted">رد الإدارة: ' + esc(l.reply) + '</div>' : '') + lvRepHtml(l) + '</div>';
@@ -230,7 +231,7 @@ function lvReqList() {
   var bal = {}; d.balances.forEach(function (b) { bal[b.email] = b; });
   pend.forEach(function (l) {
     var b = bal[l.email];
-    h += '<div class="entry"><div class="row"><b class="grow">' + esc(l.name) + '</b><span class="chip">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
+    h += '<div class="entry"><div class="row"><b class="grow">' + esc(l.name) + '</b><span class="chip">' + LEAVE_TYPES[l.type] + ' — ' + attLeaveDur(l) + '</span></div>' +
       staffLine(l.email) + '<div class="muted">' + fmtRange(l) + ' · اتطلب ' + esc(l.requested) + '</div>' + (l.note ? '<div>' + esc(l.note) + '</div>' : '') +
       lvStageHtml(l) + lvRepHtml(l) +
       (b && (l.type === 'annual' || l.type === 'casual') ? '<div class="muted">رصيده المتبقي بعد الطلب ده: ' + b.remaining + ' يوم</div>' : '') +
@@ -240,14 +241,14 @@ function lvReqList() {
   if (waiting.length) {
     h += '<h3 class="section-head">مستنية حد تاني (' + waiting.length + ')</h3>';
     waiting.forEach(function (l) {
-      h += '<div class="entry"><div class="row"><b class="grow">' + esc(l.name) + '</b><span class="chip">' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
+      h += '<div class="entry"><div class="row"><b class="grow">' + esc(l.name) + '</b><span class="chip">' + LEAVE_TYPES[l.type] + ' — ' + attLeaveDur(l) + '</span></div>' +
         staffLine(l.email) + '<div class="muted">' + fmtRange(l) + '</div>' + lvStageHtml(l) + lvRepHtml(l) + '</div>';
     });
   }
   h += '<h3 class="section-head">السجل</h3>';
   if (!rest.length) h += '<div class="muted" style="margin:0 4px">مفيش.</div>';
   rest.forEach(function (l) {
-    h += '<div class="entry"><div class="row"><span class="chip ' + LEAVE_CHIP[l.status] + '">' + LEAVE_STATUS[l.status] + '</span><b class="grow">' + esc(l.name) + '</b><span>' + LEAVE_TYPES[l.type] + ' — ' + l.days + ' يوم</span></div>' +
+    h += '<div class="entry"><div class="row"><span class="chip ' + LEAVE_CHIP[l.status] + '">' + LEAVE_STATUS[l.status] + '</span><b class="grow">' + esc(l.name) + '</b><span>' + LEAVE_TYPES[l.type] + ' — ' + attLeaveDur(l) + '</span></div>' +
       staffLine(l.email) + '<div class="muted">' + fmtRange(l) + (l.reply ? ' · ' + esc(l.reply) : '') + '</div>' + lvSalHtml(l) + lvRepHtml(l) +
       (l.status === 'approved' && hr ? '<button class="btn ghost small" style="margin-top:6px" onclick="lvDecide(\'' + jsArg(l.id) + '\',\'rejected\',true)">إلغاء الموافقة</button>' : '') + '</div>';
   });

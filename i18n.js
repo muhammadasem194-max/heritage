@@ -566,6 +566,7 @@
     'تغيير الرصيد السنوي أو أقصى عارضة بيبدأ من أول السنة الجاية، والسنة دي بتفضل زي ما هي.': 'A change of the yearly balance or the casual maximum starts next year, and this year stays as it is.',
     'يوم، وأقصى عارضة': 'days, casual maximum', 'السنة دي': 'This year', 'مستني من': 'Pending from',
     'تغيير الساعات بيبدأ من النهارده، والأيام اللي فاتت بتفضل محسوبة على القديم. يوم التغيير نفسه بيتحسب بالأسهل من القديم والجديد.': 'A change of hours starts today, and earlier days stay on the old value. The day of the change itself is counted with the easier of the old and the new.',
+    'ما قدرتش أتأكد إن مكانك جديد، لأن السيرفر لسه ما ردّش. استنى شوية وجرّب تاني.': 'Could not confirm that your location is new, because the server has not replied yet. Wait a little and try again.',
     'مكانك اتحدد من أكتر من 3 دقايق، فما اتبعتش. جرّب تاني.': 'Your location was taken more than 3 minutes ago, so it was not sent. Try again.',
     'تاريخ المواعيد القديمة في شيت الحضور بايظ': 'The saved old hours in the attendance sheet are damaged',
     'خانة hist في شيت الإعدادات مش مقرية كلها، فالشهور القديمة ممكن تتحسب على المواعيد الحالية. حفظ الإعدادات واقف لحد ما ترجع من سجل نسخ الشيت. البصمة شغالة عادي، وما تطبعش مرتبات قبلها.': 'The hist cell in the settings sheet cannot be fully read, so past months may be calculated on the current hours. Saving settings is blocked until the cell is restored from the sheet version history. Check-in works as usual. Do not print payroll before that.',
@@ -582,6 +583,9 @@
     // ===== الإجازات =====
     'طلب إجازة': 'Leave request', 'طلب': 'request', 'إجازة': 'leave', 'الرصيد': 'Balance', 'متبقي': 'remaining', 'رصيدك المتبقي': 'Your remaining balance',
     'أرصدة الإجازات': 'Leave balances', 'أرصدة القسم': 'Department balances', 'بتاعتي': 'Mine',
+    'إذن تأخير': 'Late permission', 'ساعة': 'hour', 'ساعتين': '2 hours', '٣ ساعات': '3 hours', 'التأخير لحد المدة دي ما بيتحسبش': 'lateness up to this time is not counted',
+    'لو اتأخرت لظرف طارئ: اختار المدة واليوم واكتب السبب. لو اتوافق عليه، التأخير لحد المدة دي ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك. والتأخير اللي بعد المدة بيتحسب عادي.': 'If you were late for an urgent reason: choose the duration and the day, and write the reason. If approved, lateness up to this duration does not use a grace time or count as a violation, and is not taken from your balance. Lateness beyond it counts as usual.',
+    'بحدّث بياناتك': 'Updating your data', 'ما قدرتش أحدّث بياناتك. المعروض آخر حاجة محفوظة.': 'Could not update your data. This is the last saved view.', 'بياناتك اتحدّثت.': 'Your data was updated.', 'اعرضها': 'Show it',
     'اعتيادية': 'Annual', 'عارضة': 'Casual', 'مرضي': 'Sick', 'مرضية': 'Sick', 'بدون أجر': 'Unpaid',
     'اختار نوع الإجازة': 'Choose the leave type', 'اختار تاريخ البداية والنهاية': 'Choose the start and end dates',
     'تاريخ النهاية قبل البداية': 'The end date is before the start date',
