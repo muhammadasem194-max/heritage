@@ -32,7 +32,7 @@ function lvDays(from, to) {
 }
 function fmtRange(l) { return (l.from === l.to ? fmtDayAr(l.from) : fmtDayAr(l.from) + ' ← ' + fmtDayAr(l.to)) + (LEAVE_HALF[l.half] ? ' · نص يوم (' + LEAVE_HALF[l.half] + ')' : attIsQuarter(l) ? ' · ربع يوم (' + LEAVE_QUARTER_AR + ')' : ''); }
 function renderLeaves() {
-  if (!A.me) { $('app').innerHTML = ''; busy('بحمّل بياناتك…'); return ATT.call('me').then(function (me) { A.me = me; done(); renderLeaves(); }).catch(fail); }
+  if (!A.me || A.me.lite) { $('app').innerHTML = ''; busy('بحمّل بياناتك…'); return ATT.call('me').then(function (me) { A.me = me; done(); renderLeaves(); }).catch(fail); }
   var me = A.me, admin = me.role === 'admin' || !!me.leaveApprover, hr = admin && S.from === 'hr', h = '';
   if (admin) {
     h += '<div class="tabs no-print">' + (hr ? [] : [['mine', 'إجازاتي']]).concat([['req', 'الطلبات' + (me.pendingLeaves ? ' (' + me.pendingLeaves + ')' : '')], ['bal', me.role === 'admin' ? 'الأرصدة' : 'أرصدة القسم']]).map(function (t) {

@@ -173,9 +173,10 @@
  * المسار الخفيف: شاشة الاختيار، والحضور والانصراف. مفيش هنا أي قاعدة ولا حساب للحضور:
  * الشاشة والبصمة والكاميرا من attend-me.js، والدخول من accounts.js، نفس الملفات اللي التطبيق الكامل بيستخدمها.
  */
-var FILES = ['base.js?v=51', 'icons.js?v=51', 'config.js?v=51', 'attend-core.js?v=51', 'attend-me.js?v=51', 'sb.js?v=51', 'accounts.js?v=51', 'refresh.js?v=51'];
+var FILES = ['base.js?v=52', 'icons.js?v=52', 'config.js?v=52', 'attend-core.js?v=52', 'attend-me.js?v=52', 'sb.js?v=52', 'accounts.js?v=52', 'refresh.js?v=52'];
 // الإجازات بتنزل لما تتفتح بس، والتقرير الطبي لما يتفتح بس، علشان البصمة تفضل خفيفة
-var LEAVE = ['sector.js?v=51', 'attend-leaves.js?v=51'], REPORT = ['xlsx.js?v=51', 'photos.js?v=51'];
+var LEAVE = ['sector.js?v=52', 'attend-leaves.js?v=52'], REPORT = ['xlsx.js?v=52', 'photos.js?v=52'];
+var ATT_LITE = 1; // الحضور هنا بيطلب النهارده بس (attOnce في attend-me.js)
 var V = FILES[0].split('v=')[1], EN = document.documentElement.lang === 'en', DEMO = /[?&]mock=1/.test(location.search);
 if (EN) FILES.unshift('i18n.js?v=' + V); // الترجمة للي مختار الإنجليزي بس
 if (DEMO) FILES.push('sector.js?v=' + V, 'attend.js?v=' + V); // النسخة التجريبية بس
@@ -444,7 +445,12 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
       var watch = function (w) { if (w) w.addEventListener('statechange', skip); };
       skip(); watch(r.installing); r.addEventListener('updatefound', function () { watch(r.installing); });
       return sw.ready;
-    }).then(function (r) { if (EN) r.active.postMessage({ fill: 'en' }); }).catch(function () { });
+    }).then(function (r) {
+      if (EN) r.active.postMessage({ fill: 'en' });
+      // حساب ليه «الإدارة الفنية»: ملفاتها بتنزل في الخلفية بعد شوية (ملف ورا ملف)، علشان لما يفتحها تفتح من الموبايل على طول
+      var c = navigator.connection;
+      if (!DEMO && tech() === 1 && !(c && c.saveData)) setTimeout(function () { if (r.active) r.active.postMessage({ fill: 'pre' }); }, 8000);
+    }).catch(function () { });
   }
   // نسخة جديدة نزلت: بتستلم وإحنا في شاشة الاختيار بس. لو الحضور مفتوح بتستنى للمرة الجاية
   function idle() { return S.view === 'home' && !RENEWING && document.getElementById('overlay').style.display !== 'flex' && document.getElementById('menu').classList.contains('hide'); }

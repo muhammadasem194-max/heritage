@@ -1201,9 +1201,11 @@ function attHandle(store, email, action, p, now, extra) {
   if (action === 'me') {
     var sites = store.sites();
     var month = now.date.slice(0, 7);
-    var my0 = attDateAdd(month + '-01', -1), wf = emp ? workedFrom(leaves().filter(function (l) { return l.email === email; })) : '';
-    var mine = emp ? store.recs(wf && wf < my0 ? wf : my0, now.date).filter(function (r) { return r.email === email; }) : [];
-    workedM[email] = attWorkedMap(mine, [emp], settings, leaves());
+    // lite: شاشة الحضور الخفيفة. النهارده وإمبارح بس (شيفت الليل واليوم المفتوح)، من غير الشهر والإجازات والرصيد
+    var lite = !!(p.lite && emp);
+    var my0 = attDateAdd(month + '-01', -1), wf = emp && !lite ? workedFrom(leaves().filter(function (l) { return l.email === email; })) : '';
+    var mine = emp ? store.recs(lite ? attDateAdd(now.date, -1) : wf && wf < my0 ? wf : my0, now.date).filter(function (r) { return r.email === email; }) : [];
+    if (!lite) workedM[email] = attWorkedMap(mine, [emp], settings, leaves());
     var mt = emp ? shiftToday(false, function (d) { return mine.filter(function (r) { return r.date === d; }); }) : [], ml = mt[mt.length - 1];
     var pendingCount = isApprover ? leaves().filter(canAct).length : 0;
     return {
@@ -1212,8 +1214,8 @@ function attHandle(store, email, action, p, now, extra) {
       sites: emp ? attOpenSites(sites).map(function (s) { return { id: s.id, name: s.name, lat: +s.lat, lng: +s.lng, radius: +s.radius }; }) : [],
       today: mt.map(attPublicRec), shift: attShiftOn(emp, now.date), last: emp && emp.last || '',
       lateOpen: !!(ml && ml.type === 'in' && ml.date < now.date && !attShiftOn(emp, ml.date)), // يوم إمبارح لسه مفتوح بعد نص الليل
-      month: emp ? attMonthReport(mine, withHire([emp]), settings, month, now.date, leaves()).employees[0] : null,
-      leaves: emp ? myLeaves() : [], balance: emp ? balanceOf(emp, now.date.slice(0, 4), email) : null,
+      month: emp && !lite ? attMonthReport(mine, withHire([emp]), settings, month, now.date, leaves()).employees[0] : null,
+      leaves: emp && !lite ? myLeaves() : [], balance: emp && !lite ? balanceOf(emp, now.date.slice(0, 4), email) : null, lite: lite,
       pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok', noFace: !!(emp && emp.noFace), isSuper: isSuper, pcBoss: isPcBoss,
       devPending: (isHrDev || isPcBoss) && store.devices ? (store.devices() || []).filter(function (x) { return isHrDev && x.pend || isPcBoss && x.pcPend; }).length : 0
     };

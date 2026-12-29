@@ -91,7 +91,7 @@ function vSbxWho(pid) {
   vModal('المسؤول عن مستخلصات مقاولين الباطن', '<p class="muted">الشخص ده بس (ومعاه رئيس القطاع) هو اللي بيعمل المستخلصات ويشوفها في المشروع ده.</p><select id="v_sbx"><option value="">— رئيس القطاع بس —</option>' + l.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.n + (p.job ? ' — ' + p.job : '')) + '</option>'; }).join('') + '</select><div id="v_err"></div>',
     '<button class="btn" onclick="vSbxWhoOk(\'' + pid + '\')">' + ic('check') + '<span>حفظ</span></button>');
 }
-function vSbxWhoOk(pid) { var u = $('v_sbx').value || null; vClose(); vDo(vRpc('v36_set_sbx', { p_project: pid, p_user: u }), function () { vLoad(1).then(function () { toast('✔ اتحفظ'); vRR(); }); }); }
+function vSbxWhoOk(pid) { var u = $('v_sbx').value || null; vClose(); vDo(vRpc('v36_set_sbx', { p_project: pid, p_user: u }), function () { toast('✔ اتحفظ'); vRR(); }); }
 /** اختيار بنود للمقاول من قايمة المقايسة مرة واحدة. */
 function vSbPick(sid) {
   var s = vGet('sbc', sid), have = vAll('sbi').filter(function (i) { return i.sub === sid; }).map(function (i) { return i.boq; }), l = vBoq(s.project).filter(function (b) { return have.indexOf(b.no) < 0; });
@@ -132,7 +132,7 @@ function vEfuSet(pid) {
   vModal('مهندس المتابعة من الإدارة الهندسية', '<p class="muted">بيتابع المشروع من الإدارة الهندسية، وبيوصله إشعار بالتعيين.</p><select id="v_efu"><option value="">— من غير —</option>' + l.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.n + (p.job ? ' — ' + p.job : '')) + '</option>'; }).join('') + '</select><div id="v_err"></div>',
     '<button class="btn" onclick="vEfuOk(\'' + pid + '\')">' + ic('check') + '<span>حفظ</span></button>');
 }
-function vEfuOk(pid) { var u = $('v_efu').value || null; vClose(); vDo(vRpc('v36_set_efu', { p_project: pid, p_user: u }), function () { vLoad(1).then(function () { toast('✔ اتحفظ'); vRR(); }); }); }
+function vEfuOk(pid) { var u = $('v_efu').value || null; vClose(); vDo(vRpc('v36_set_efu', { p_project: pid, p_user: u }), function () { toast('✔ اتحفظ'); vRR(); }); }
 /** المسؤولين عن التوثيق قبل الأعمال في المشروع (v36_set_bwr): رئيس الإدارة الهندسية بيختارهم من قسم التراث أو المكتب الفني بالموقع. */
 function vBwr(pid) { return (vDb().bwrm || {})[pid] || []; }
 function vBwrSet() { return isSuper() || vR.adm('engineering'); }
@@ -150,14 +150,14 @@ function vBwrEdit(pid) {
 }
 function vBwrOk(pid) {
   var ids = [].slice.call(document.querySelectorAll('.v_bwr')).filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
-  vClose(); vDo(vRpc('v36_set_bwr', { p_project: pid, p_users: ids }), function () { vLoad(1).then(function () { toast('✔ اتحفظ'); vRR(); }); });
+  vClose(); vDo(vRpc('v36_set_bwr', { p_project: pid, p_users: ids }), function () { toast('✔ اتحفظ'); vRR(); });
 }
 /** الموقع ده مش مشروع (زي الفرع الرئيسي): بيتشال من المشروعات ويفضل موقع حضور. */
 function vNpSet(pid, on) {
   var p = vProj(pid) || { name: vProjName(pid) };
   askBox({ icon: 'heritage', title: on ? 'ده مش مشروع؟' : 'ترجّعه مشروع؟', text: on ? '«' + p.name + '» هيتشال من قايمة المشروعات والتكاليف، ويفضل موقع حضور وانصراف زي ما هو.' : '«' + p.name + '» هيرجع يظهر في قايمة المشروعات.', ok: on ? 'شيله من المشروعات' : 'رجّعه', cancel: 'إلغاء' }).then(function (y) {
     if (!y) return;
-    vDo(vRpc('v36_set_np', { p_project: pid, p_on: !!on }), function () { vLoad(1).then(function () { toast('✔ اتحفظ'); if (on) vgo('projects'); else vRR(); }); });
+    vDo(vRpc('v36_set_np', { p_project: pid, p_on: !!on }), function () { toast('✔ اتحفظ'); if (on) vgo('projects'); else vRR(); });
   });
 }
 (function () {

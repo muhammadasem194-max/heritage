@@ -439,22 +439,26 @@ var SERVER = (function () {
 
   function loadProject(id, fresh) {
     if (cache[id] && !fresh) return Promise.resolve(cache[id]);
-    return D.findFile(id, 'project.json').then(function (jid) {
+    // رقم ملف المشروع معروف من قبل كده: بنقراه على طول (طلب واحد بدل اتنين). لو القراية فشلت بندوّر عليه من الأول
+    var known = cache[id] && cache[id].jsonId;
+    var text = function (jid) {
       if (!jid) throw new Error('ملف المشروع مش موجود');
-      return D.readText(jid).then(function (t) {
-        var p = typeof t === 'string' ? JSON.parse(t) : t;
-        cleanProject_(p, id);
-        p.rows.forEach(polyOf_); p.types = p.types || { W: [], D: [] };
-        p.folders.names = p.folders.names || {}; p.photoMeta = p.photoMeta || {};
-        return (cache[id] = { p: p, jsonId: jid });
-      });
+      return D.readText(jid).then(function (t) { return { jid: jid, t: t }; });
+    };
+    var find = function () { return D.findFile(id, 'project.json').then(text); };
+    return (known ? text(known).catch(find) : find()).then(function (x) {
+      var p = typeof x.t === 'string' ? JSON.parse(x.t) : x.t;
+      cleanProject_(p, id);
+      p.rows.forEach(polyOf_); p.types = p.types || { W: [], D: [] };
+      p.folders.names = p.folders.names || {}; p.photoMeta = p.photoMeta || {};
+      return (cache[id] = { p: p, jsonId: x.jid });
     });
   }
 
   var sheetTimers = {};
   function saveProject(entry, p) {
     p.updated = new Date().toISOString();
-    var blob = new Blob([JSON.stringify(p, null, 1)], { type: 'application/json' });
+    var blob = new Blob([JSON.stringify(p)], { type: 'application/json' });
     var w = entry.jsonId ? D.writeMedia(entry.jsonId, blob) : D.uploadFile('project.json', p.id, blob).then(function (jid) { entry.jsonId = jid; });
     return w.then(function () {
       entry.p = p; cache[p.id] = entry;

@@ -4,7 +4,9 @@
 //   APP: باقي التطبيق. بينزل لما «الإدارة الفنية» تتفتح، مش قبل كده.
 // النسخة الجديدة بتنزل في الخلفية وبتستنى. بتستلم لما الصفحة تقول (شاشة الاختيار، أو التطبيق الكامل بعد ما يحمّل) أو لما التطبيق يتقفل، فمفيش بصمة بتتقطع ولا ملفات نسختين بتتخلط.
 // أي تعديل في أي ملف لازم معاه رقم نسخة جديد: ‎node tools/set-version.js <رقم>
-var VER = '51', LIGHT = 'heritage-v' + VER, APP = 'heritage-app-v' + VER, NET_WAIT = 4000;
+var VER = '52', LIGHT = 'heritage-v' + VER, APP = 'heritage-app-v' + VER, NET_WAIT = 4000;
+// ملفات النسخة دي اللي الصفحة نزّلتها قبل ما طقم التطبيق يكمل: بتتحفظ هنا (بعد فحص البصمة)، والطقم بياخدها من هنا بدل ما يطلبها من النت تاني
+var PART = APP + '-part';
 var LIGHT_JS = ['base.js', 'icons.js', 'config.js', 'attend-core.js', 'attend-me.js', 'sb.js', 'accounts.js', 'refresh.js', 'push.js', 'sector.js', 'attend-leaves.js', 'xlsx.js', 'photos.js'];
 var LIGHT_FILES = ['light.html', 'logo.svg'].concat(LIGHT_JS.map(ver));
 var APP_JS = ['i18n.js', 'coding.js', 'drive.js', 'attend.js', 'chat.js', 'upload.js', 'pdf.js', 'plan.js', 'boq.js', 'labor.js', 'safety.js', 'posts.js', 'sheets.js', 'payroll.js', 'projrep.js', 'ui.js', 'v36-core.js', 'v36-ui.js', 'v36-hr.js', 'v36-proj.js', 'v36-proc.js', 'v36-perm.js', 'v36-ext.js', 'v36-org.js'];
@@ -12,7 +14,7 @@ var APP_FILES = ['index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192
 function ver(f) { return f + '?v=' + VER; }
 
 // بصمة كل ملف في النسخة دي (tools/set-version.js بيكتبها). ملف من نسخة تانية ما بيتخزّنش، حتى لو السيرفر بعته بالغلط
-var HASH = {"light.html":"d47c1afe0852602d","logo.svg":"cb65ff4dbf292519","base.js":"306528181adfdf30","icons.js":"bffa8c55e5fe02a0","config.js":"d6116450e2e113fc","attend-core.js":"6c499b410a869c37","attend-me.js":"7771eb3a809326d0","sb.js":"c74eaa9e4461cec8","accounts.js":"e95ae8a1df859af0","refresh.js":"add5ecba0dc175bf","push.js":"36c6db1d74bf3701","sector.js":"e372e4828ac24882","attend-leaves.js":"c7a5108d7ba506c8","xlsx.js":"81412223dfb10fc7","photos.js":"5c525ee891be5996","index.html":"95e4931fd92e1caf","manifest.webmanifest":"b9c6845fcb209331","icon-180.png":"1ea96db73a0d54c8","icon-192.png":"61b825dffff179a5","icon-512.png":"3f17f70f58c7097e","hero1.jpg":"860308898b0fbca9","lh-top.jpg":"c4e3335b27d98e71","lh-mark.jpg":"0ff3e25a97ade757","logo-dark.svg":"ed2b66051d12fd6b","i18n.js":"44bd63e33d7fa696","coding.js":"9683db2fe3b21e04","drive.js":"40b9deb06844b9db","attend.js":"04cc3819f72fee98","chat.js":"487b80eda92f7486","upload.js":"276f6b8ef8ad42e2","pdf.js":"b88dde14ef831a64","plan.js":"63060c0d640c55ca","boq.js":"734fba1f6eb00153","labor.js":"5731cde164cef299","safety.js":"f82a39067b0b9c1e","posts.js":"51aec1e67c9ab2d2","sheets.js":"6e1e6106c4b1bfc5","payroll.js":"d33d2a8d1e7fcffa","projrep.js":"1fe16bd0739e4dc3","ui.js":"610f0530d97eaff9","v36-core.js":"4c1592000fd9e103","v36-ui.js":"20138a0e555ac191","v36-hr.js":"5a4e5f73641fd10a","v36-proj.js":"8fcc19059f7500b5","v36-proc.js":"2bd14e3b142f3f44","v36-perm.js":"3ad77a02347cca59","v36-ext.js":"0cf0c350221acd87","v36-org.js":"fc6f7d494c15c6d5"};
+var HASH = {"light.html":"3caa95aeecf0a7b5","logo.svg":"cb65ff4dbf292519","base.js":"306528181adfdf30","icons.js":"bffa8c55e5fe02a0","config.js":"d6116450e2e113fc","attend-core.js":"5be74f9bb9ef2c0c","attend-me.js":"c0d42ee189127286","sb.js":"c74eaa9e4461cec8","accounts.js":"e95ae8a1df859af0","refresh.js":"add5ecba0dc175bf","push.js":"36c6db1d74bf3701","sector.js":"e372e4828ac24882","attend-leaves.js":"661ff95a121f55ad","xlsx.js":"81412223dfb10fc7","photos.js":"5c525ee891be5996","index.html":"8a98325cf7a28e05","manifest.webmanifest":"b9c6845fcb209331","icon-180.png":"1ea96db73a0d54c8","icon-192.png":"61b825dffff179a5","icon-512.png":"3f17f70f58c7097e","hero1.jpg":"860308898b0fbca9","lh-top.jpg":"c4e3335b27d98e71","lh-mark.jpg":"0ff3e25a97ade757","logo-dark.svg":"ed2b66051d12fd6b","i18n.js":"44bd63e33d7fa696","coding.js":"9683db2fe3b21e04","drive.js":"c1e04855463140ed","attend.js":"04cc3819f72fee98","chat.js":"487b80eda92f7486","upload.js":"276f6b8ef8ad42e2","pdf.js":"b88dde14ef831a64","plan.js":"63060c0d640c55ca","boq.js":"734fba1f6eb00153","labor.js":"5731cde164cef299","safety.js":"f82a39067b0b9c1e","posts.js":"51aec1e67c9ab2d2","sheets.js":"6e1e6106c4b1bfc5","payroll.js":"d33d2a8d1e7fcffa","projrep.js":"1fe16bd0739e4dc3","ui.js":"610f0530d97eaff9","v36-core.js":"4c1592000fd9e103","v36-ui.js":"20138a0e555ac191","v36-hr.js":"5a4e5f73641fd10a","v36-proj.js":"8fcc19059f7500b5","v36-proc.js":"2bd14e3b142f3f44","v36-perm.js":"3ad77a02347cca59","v36-ext.js":"d423768dfccacba0","v36-org.js":"fc6f7d494c15c6d5"};
 function plain(f) { return f.split('?')[0]; }
 function pause(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 /** أول 16 حرف من SHA-256. ملفات النص من غير CR، علشان الرقم يطلع واحد على ويندوز وعلى السيرفر. */
@@ -35,11 +37,17 @@ function olds() { return caches.keys().then(function (l) { return l.filter(funct
 /** ملف للطقم: لو ما اتغيّرش من نسخة قديمة على الموبايل بناخده منها، وإلا من السيرفر. وفي الحالتين لازم بصمته تطابق. */
 function piece(f, old) {
   var good = function (x) { return sum(f, x.b).then(function (h) { return h === HASH[plain(f)]; }); };
+  var mine = caches.match(f, { cacheName: PART }).then(function (r) { return r && whole(r).then(function (y) { return good(y).then(function (ok) { return ok ? y : null; }); }); });
   return old.reduce(function (p, k) {
     return p.then(function (x) {
       return x || caches.match(plain(f), { cacheName: k, ignoreSearch: true }).then(function (r) { return r && whole(r).then(function (y) { return good(y).then(function (ok) { return ok ? y : null; }); }); });
     });
-  }, Promise.resolve(null)).then(function (x) { return x || load(f, good); });
+  }, mine.catch(function () { return null; })).then(function (x) { return x || load(f, good); });
+}
+/** ملف من النسخة دي نزل للصفحة: بيتحفظ في PART لو بصمته مظبوطة. */
+function keep(f, x) {
+  if (!HASH[plain(f)]) return;
+  sum(f, x.b).then(function (h) { if (h === HASH[plain(f)]) return caches.open(PART).then(function (c) { return c.put(f, reply(x)); }); }).catch(function () { });
 }
 /** الطقم كله أو ولا حاجة. slow: ملف ورا ملف، علشان ما يزاحمش الحضور على النت الضعيف. */
 function fill(name, files, slow) {
@@ -61,7 +69,7 @@ function fillOnce(name, files, slow) {
 }
 /** طقم التطبيق الكامل، وبعد ما يكمل النسخ القديمة بتتمسح. */
 function fillApp(slow) {
-  return fillOnce(APP, APP_FILES, slow).then(function (ok) { return ok && olds().then(function (l) { return Promise.all(l.map(function (k) { return caches.delete(k); })); }); });
+  return fillOnce(APP, APP_FILES, slow).then(function (ok) { return ok && olds().then(function (l) { return Promise.all(l.map(function (k) { return caches.delete(k); }).concat(caches.delete(PART))); }); });
 }
 
 self.addEventListener('install', function (e) { e.waitUntil(fill(LIGHT, LIGHT_FILES)); });
@@ -73,6 +81,8 @@ self.addEventListener('activate', function (e) {
     return olds();
   }).then(function (l) {
     return Promise.all(l.map(function (k) { return hit(k, 'index.html').then(function (app) { return app || caches.delete(k); }); }));
+  }).then(function () { // ملفات نص طقم من نسخ قديمة
+    return caches.keys().then(function (l) { return Promise.all(l.filter(function (k) { return /-part$/.test(k) && k !== PART; }).map(function (k) { return caches.delete(k); })); });
   }));
 });
 self.addEventListener('message', function (e) {
@@ -80,6 +90,7 @@ self.addEventListener('message', function (e) {
   if (d.skip) self.skipWaiting();
   if (d.ask && e.source) e.source.postMessage({ ver: VER });
   if (d.fill === 'app') e.waitUntil(fillApp());
+  if (d.fill === 'pre') e.waitUntil(fillApp(true)); // حساب ليه «الإدارة الفنية»: الطقم بينزل في الخلفية ملف ورا ملف، علشان التطبيق الكامل يفتح من الموبايل
   if (d.fill === 'old') e.waitUntil(olds().then(function (l) { return l.length ? fillApp(true) : null; })); // كان عنده التطبيق الكامل من نسخة قديمة
   if (d.fill === 'en') e.waitUntil(fillOnce(LIGHT, [ver('i18n.js')])); // اللي مختار الإنجليزي: ملف الترجمة مع الحضور
 });
@@ -123,7 +134,7 @@ self.addEventListener('fetch', function (e) {
   }
   var key = f + url.search, js = /\.js$/.test(f) && /^\?v=\d+$/.test(url.search);
   // ملفات النسخة دي من الكاش على طول. نسخة تانية (index أحدث من الـ worker) من النت، وعمرها ما بتاخد ملف نسخة تانية
-  if (LIGHT_FILES.indexOf(key) >= 0 || url.search === '?v=' + VER) return e.respondWith(hit(LIGHT, key).then(function (r) { return r || hit(APP, key); }).then(function (r) { return r || (js ? load(e.request.url).then(reply) : net(e.request)); }));
+  if (LIGHT_FILES.indexOf(key) >= 0 || url.search === '?v=' + VER) return e.respondWith(hit(LIGHT, key).then(function (r) { return r || hit(APP, key); }).then(function (r) { return r || hit(PART, key); }).then(function (r) { return r || (js ? load(e.request.url).then(function (x) { if (url.search === '?v=' + VER) keep(key, x); return reply(x); }) : net(e.request)); }));
   // شاشة الحضور أقدم من الـ worker (النسخة اتبدّلت وهي بتحمّل): السيرفر هيدّيها ملف أحدث منها، فبنقول لها (STALE)، وهي بتبدأ من جديد بالنسخة الجديدة كلها، مرة واحدة بس.
   // التطبيق الكامل (app=) بره القاعدة دي: صفحته من النت، ولو رجعنا لنسخة قديمة لازم ملفاتها تيجي عادي
   var v = /^\?v=(\d+)$/.exec(url.search);

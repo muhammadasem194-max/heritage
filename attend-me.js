@@ -226,13 +226,20 @@ document.addEventListener('click', function (e) { if (e.target.matches && e.targ
 document.addEventListener('cancel', function (e) { if (ATT_PICK && e.target.type === 'file') { ATT_PICK = false; attSettle(); } }, true);
 /** طلب واحد بس لنفس البيانات: لو فيه طلب لسه ماشي، الشاشات كلها بتستنى نفسه (السيرفر بيمشّي الطلبات ورا بعض). */
 var ATT_WAIT = {};
-function attOnce(action, again) {
-  var who = (SB.session() || {}).access || Auth.token() || '', w = ATT_WAIT[action];
+function attOnce(action, again, full) {
+  // شاشة الحضور الخفيفة: «me» بيرجّع النهارده بس (lite). الشهر والإجازات والرصيد بيتطلبوا لما تفتحهم. السيرفر القديم بيرجّع كله زي الأول
+  var lite = action === 'me' && window.ATT_LITE && !full, key = action + (lite ? ':lite' : '');
+  var who = (SB.session() || {}).access || Auth.token() || '', w = ATT_WAIT[key];
   if (w && w.who === who && !again) return w.p;
-  w = ATT_WAIT[action] = { who: who };
-  var end = function () { if (ATT_WAIT[action] === w) ATT_WAIT[action] = null; };
-  w.p = ATT.call(action).then(function (r) { end(); return r; }, function (e) { end(); throw e; });
+  w = ATT_WAIT[key] = { who: who };
+  var end = function () { if (ATT_WAIT[key] === w) ATT_WAIT[key] = null; };
+  w.p = ATT.call(action, lite ? { lite: 1 } : undefined).then(function (r) { end(); return r; }, function (e) { end(); throw e; });
   return w.p;
+}
+/** «الشهر ده» في شاشة الحضور الخفيفة: بيتحمّل لما يدوس عليه بس. */
+function attMonthOpen() {
+  busy('بحمّل الشهر…');
+  attOnce('me', true, true).then(function (r) { done(); A.me = r; if (S.view === 'att') renderAtt(); }).catch(fail);
 }
 /** مدير في الموارد البشرية؟ من بيانات الحساب على طول (نفس قاعدة السيرفر) من غير ما نستنى سيرفر الحضور. */
 function hrAdmin() { return A.me ? A.me.role === 'admin' : isSuper() || adminDepts().indexOf('hr') >= 0; }
@@ -312,6 +319,7 @@ function attMeHtml(me) {
     }).join('') + '</div>';
   }
   var m = me.month;
+  if (!m && me.lite && me.employee) h += '<div class="card"><button class="btn ghost block" onclick="attMonthOpen()">📅 الشهر ده: أيام الحضور والغياب والتأخير</button></div>';
   if (m) {
     h += '<div class="card"><h3>الشهر ده</h3><div class="rep-stats"><div><b>' + m.present + '</b>يوم حضور</div><div><b>' + m.absent + '</b>غياب</div><div><b>' + m.lateDays + '</b>أيام تأخير</div><div><b>' + minsAr(m.mins).replace(' و ', '<br>') + '</b>ساعات</div></div>' +
       (me.now.date >= ATT_RULES_FROM ? '<div class="muted" style="margin-top:6px">فترة السماح: استخدمت <b>' + (m.graceUsed || 0) + '</b> من ' + ATT_GRACE_MAX + ' مرات الشهر ده' + (m.viol ? ' · <span style="color:var(--err)">مخالفات التأخير: <b>' + m.viol + '</b> (' + LATE_STEPS[Math.min(4, m.viol)] + ')</span>' : '') + '</div>' : '') + attForgotLine(m) +
