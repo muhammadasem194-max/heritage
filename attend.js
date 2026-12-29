@@ -46,8 +46,8 @@ function attDayRow(e) {
     '<span class="chip ' + (e.status === 'in' ? 'stage-after' : e.status === 'out' || e.status === 'leave' ? 'stage-before' : 'stage-during') + '">' + (e.status === 'in' ? 'في الموقع' : e.status === 'out' ? 'انصرف' : e.status === 'leave' ? (e.leave === 'holiday' ? 'إجازة رسمية' : attDayLeave(e)) : 'لسه') + '</span>' +
     '<b class="grow">' + esc(e.name) + '</b>' + (e.faceReview ? '<span class="chip warn" style="font-size:11px">مراجعة الوش</span>' : '') + (e.firstIn ? '<span>' + e.firstIn + (e.lastOut ? ' ← ' + e.lastOut : '') + '</span>' : '') + '</div>' +
     (e.late || e.mins ? '<div class="muted">' + [e.late ? '<span style="color:var(--err)">تأخير ' + minsAr(e.late) + '</span>' : '', e.mins ? minsAr(e.mins) : ''].filter(Boolean).join(' · ') + '</div>' : '');
-  var sup = A.admin && A.admin.isSuper, q = "'" + jsArg(e.email) + "'";
-  if (e.voided) h += '<div class="alert warn" style="margin:6px 0 0">الحضور اتلغى بقرار مجلس الإدارة' + (e.voided !== 'اتلغى' ? ': ' + esc(e.voided) : '') + ' — بيتحسب غياب بخصم يوم.' +
+  var sup = attVoidOk(e.email), q = "'" + jsArg(e.email) + "'";
+  if (e.voided) h += '<div class="alert warn" style="margin:6px 0 0">الحضور اتلغى' + (e.voided !== 'اتلغى' ? ': ' + esc(e.voided) : '') + ' — بيتحسب غياب بخصم يوم.' +
     (sup ? '<div><button class="btn ghost small" style="margin-top:6px" onclick="event.stopPropagation();attVoid(' + q + ',true)">رجّع الحضور</button></div>' : '') + '</div>';
   else if (sup && A.open[e.email] && (e.status === 'in' || e.status === 'out')) h += '<button class="btn ghost small" style="margin-top:6px" onclick="event.stopPropagation();attVoid(' + q + ')">إلغاء حضور اليوم</button>';
   if (A.open[e.email] && e.pairs.length) {
@@ -59,14 +59,64 @@ function attDayRow(e) {
   }
   return h + '</div>';
 }
-/** عضو مجلس الإدارة بيلغي حضور موظف في اليوم المعروض (بخصم يوم)، أو يرجّعه. */
+/** زرار الإلغاء في «حضور اليوم»: للي يقدر يلغي لأي موظف (voidRole من السيرفر)، ومش لنفسه. السيرفر القديم: المالك بس. */
+function attVoidOk(email) { var r = A.me && A.me.voidRole; return (r ? r.all : !!(A.admin && A.admin.isSuper)) && email !== String(A.me && A.me.email || '').toLowerCase(); }
+/** إلغاء حضور موظف في اليوم المعروض (بخصم يوم)، أو ترجيعه. السبب مطلوب في الاتنين. */
 function attVoid(email, undo) {
-  var e = (A.day.employees || []).filter(function (x) { return x.email === email; })[0] || { name: email }, date = A.day.date, reason = '';
-  if (!undo) { reason = prompt('سبب إلغاء حضور ' + e.name + ' يوم ' + date + ':'); if (reason === null) return; reason = reason.trim(); if (!reason) return alert('اكتب سبب الإلغاء'); }
+  var e = (A.day.employees || []).filter(function (x) { return x.email === email; })[0] || { name: email }, date = A.day.date;
+  var reason = prompt((undo ? 'سبب ترجيع حضور ' : 'سبب إلغاء حضور ') + e.name + ' يوم ' + date + ':'); if (reason === null) return;
+  reason = reason.trim(); if (!reason) return alert(undo ? 'اكتب سبب ترجيع الحضور' : 'اكتب سبب الإلغاء');
+  attVoidSend(e, date, reason, undo, attRR);
+}
+/** التأكيد والإرسال، للزرار ولشاشة «إلغاء حضور يوم». after بعد ما السيرفر يرد، حتى لو رفض (الحالة ممكن تكون اتغيّرت). */
+function attVoidSend(e, date, reason, undo, after) {
   askBox({ icon: 'warn', title: undo ? 'ترجّع حضور ' + e.name + '؟' : 'تلغي حضور ' + e.name + ' يوم ' + date + '؟', text: undo ? 'اليوم هيرجع يتحسب بالبصمات اللي اتسجّلت.' : 'البصمات هتفضل محفوظة، بس اليوم هيتحسب غياب بخصم يوم من الراتب. الموظف والموارد البشرية هيوصلهم إشعار.', ok: undo ? 'رجّع الحضور' : 'إلغاء الحضور', cancel: 'رجوع', warn: !undo }).then(function (y) {
     if (!y) return; busy();
-    ATT.call('voidDay', { email: email, date: date, reason: reason, undo: !!undo }).then(function () { A.day = null; SH.data = null; A.rep = null; done(); toast(undo ? '✔ الحضور رجع' : '✔ الحضور اتلغى'); attRR(); }).catch(fail);
+    ATT.call('voidDay', { email: e.email, date: date, reason: reason, undo: !!undo }).then(function (r) { done(); if (r && r.warn) alert(r.warn); else toast(undo ? '✔ الحضور رجع' : '✔ الحضور اتلغى'); }, fail).then(function () { A.day = null; SH.data = null; A.rep = null; after(); });
   });
+}
+// ---------- إلغاء حضور يوم (المجلس، ورئيس الإدارة الهندسية، ورئيس قطاع المشروعات) ----------
+// المالك ومدير الموارد البشرية بيعملوها من «حضور اليوم». الشاشة دي بتعرض حالة موظف واحد في يوم واحد بس
+var VD = {};
+/** تظهر في القايمة؟ من رد السيرفر، ولحد ما ييجي من صلاحيات الحساب (نفس قاعدة السيرفر attVoidRole). */
+function canVoidDay() {
+  if (!SB.signedIn() || !PROF || PROF.status !== 'active') return false;
+  var r = A.me ? A.me.voidRole : attVoidRole({ super: isSuper(), admin: adminDepts().indexOf('hr') >= 0, techAll: techAll(), deptAdmin: adminDepts() });
+  return !!r && !(r.all && hrP('att'));
+}
+function openVoidDay() { S.view = 'voidday'; VD = {}; render(); }
+function vdRR() { if (S.view === 'voidday') { var y = window.scrollY; renderVoidDay(); window.scrollTo(0, y); } }
+function renderVoidDay() {
+  if (!A.me) { $('app').innerHTML = ''; busy('بحمّل بياناتك…'); attOnce('me').then(function (me) { A.me = me; done(); vdRR(); }).catch(fail); return; }
+  if (!A.me.voidRole) { $('app').innerHTML = '<div class="empty">إلغاء حضور يوم مش متاح لحسابك.</div>'; return; }
+  if (!VD.people) {
+    $('app').innerHTML = ''; busy('بحمّل الموظفين…'); var v = VD;
+    ATT.call('voidLook').then(function (r) { done(); v.people = r.people.sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); }); if (VD === v) vdRR(); }).catch(fail); return;
+  }
+  VD.date = VD.date || A.me.now.date;
+  var h = '<div class="card"><label for="vd_who">الموظف</label><select id="vd_who" class="nt" onchange="VD.email=this.value;vdLook()"><option value="">' + (I18N.lang === 'en' ? I18N.tr('اختار الموظف') : 'اختار الموظف') + '</option>' +
+    VD.people.map(function (p) { return '<option value="' + esc(p.email) + '"' + (p.email === VD.email ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select>' +
+    '<label for="vd_date">اليوم</label><input type="date" id="vd_date" max="' + A.me.now.date + '" value="' + esc(VD.date) + '" onchange="VD.date=this.value;vdLook()"></div>', l = VD.look;
+  if (!VD.people.length) h += '<div class="empty">مفيش موظفين تقدر تلغي حضورهم.</div>';
+  if (l) {
+    var off = l.state === 'void';
+    h += '<div class="card"><div class="row"><b class="grow nt">' + esc(l.name) + '</b><span class="chip ' + (off || l.state === 'none' ? 'stage-during' : 'stage-after') + '">' + { in: 'حضر', out: 'انصرف', void: 'ملغي', none: 'مفيش حضور' }[l.state] + '</span></div><div class="muted">' + fmtDayAr(l.date) + '</div>';
+    if (off) h += '<div class="alert warn"><div><span>لغاه:</span> <b class="nt">' + esc(l.by) + '</b></div><div><span>السبب:</span> <span class="nt">' + esc(l.reason) + '</span></div></div>';
+    if (l.state === 'none') h += '<div class="muted" style="margin-top:8px">الموظف ده مالوش حضور متسجّل في اليوم ده، فمفيش حاجة تتلغي.</div>';
+    else h += '<label for="vd_why">السبب (مطلوب)</label><input id="vd_why" maxlength="200"><button class="btn block" style="margin-top:10px" onclick="vdSave()">' + (off ? 'رجّع الحضور' : 'إلغاء حضور اليوم') + '</button>';
+    h += '</div>';
+  }
+  $('app').innerHTML = h;
+}
+function vdLook() {
+  var v = VD, k = v.email + '|' + v.date; v.look = null; vdRR();
+  if (!v.email || !v.date) return;
+  busy(); ATT.call('voidLook', { email: v.email, date: v.date }).then(function (r) { done(); if (VD === v && k === v.email + '|' + v.date) { v.look = r; vdRR(); } }).catch(fail);
+}
+function vdSave() {
+  var l = VD.look, undo = l.state === 'void', why = $('vd_why').value.trim();
+  if (!why) return alert(undo ? 'اكتب سبب ترجيع الحضور' : 'اكتب سبب الإلغاء');
+  attVoidSend(l, l.date, why, undo, vdLook);
 }
 // ---------- تصحيح الانصراف (الموارد البشرية) ----------
 var FX = { month: '', data: null };
@@ -720,6 +770,7 @@ var AttMock = {
       saveSettings: function (o) { Object.assign(d.settings, o); },
       voids: function () { return JSON.parse(JSON.stringify(d.voids || [])); },
       saveVoid: function (v) { d.voids = d.voids || []; var i = d.voids.map(function (x) { return x.email + '|' + x.date; }).indexOf(v.email + '|' + v.date); if (i >= 0) d.voids[i] = v; else d.voids.push(v); },
+      saveVoidLog: function (l) { (d.voidLog = d.voidLog || []).push(l); },
       fixes: function () { return JSON.parse(JSON.stringify(d.fixes || [])); },
       saveFix: function (v) { (d.fixes = d.fixes || []).push(v); },
       leaves: function () { return JSON.parse(JSON.stringify(d.leaves)); },
@@ -737,7 +788,7 @@ var AttMock = {
       if (u && u.status === 'suspended') throw new Error('حسابك مقفول. كلّم الموارد البشرية.');
       if (!u || u.status !== 'active') throw new Error('حسابك مش مفعّل لسه.');
       as = u.email;
-      extra = { name: u.full_name, exempt: !u.attendance_required, super: !!u.is_super_admin,
+      extra = { name: u.full_name, exempt: !u.attendance_required, super: !!u.is_super_admin, techAll: !!u.is_super_admin,
         projects: (SBMock.db().members || []).filter(function (m) { return m.user === u.id; }).map(function (m) { return { id: m.project, role: m.role }; }),
         admin: u.is_super_admin || u.departments.some(function (x) { return x.id === 'hr' && x.role === 'admin'; }), hr: SBMock.hr(u),
         depts: u.departments.map(function (x) { return x.id; }), deptAdmin: u.departments.filter(function (x) { return x.role === 'admin'; }).map(function (x) { return x.id; }) };

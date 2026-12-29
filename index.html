@@ -619,6 +619,7 @@ function render() {
   else if (S.view === 'new') { $('title').textContent = S.newFor ? S.newFor.name : 'مشروع جديد'; renderNew(); }
   else if (HR_VIEWS[S.view]) { $('title').textContent = HR_VIEWS[S.view].title; renderAtt(); }
   else if (S.view === 'att') { $('title').textContent = 'الحضور والانصراف'; renderAtt(); }
+  else if (S.view === 'voidday') { $('title').textContent = 'إلغاء حضور يوم'; renderVoidDay(); }
   else if (S.view === 'leaves') { $('title').textContent = 'الإجازات'; renderLeaves(); }
   else if (S.view === 'accounts') { $('title').textContent = 'الحسابات والصلاحيات'; renderAccounts(); }
   else if (S.view === 'project') { $('title').textContent = S.project.name; if (S.mode === 'during') renderDuring(); else renderProject(); }
@@ -655,6 +656,7 @@ function go(view, from) {
   if (view === 'accounts') return openAccounts();
   if (view === 'att') return openAtt();
   if (view === 'leaves') return openLeaves();
+  if (view === 'voidday') return openVoidDay();
   if (HR_VIEWS[view]) { S.from = S.from || 'hr'; return openHrView(view); }
   if (view === 'notif') return openNotif();
   if (view === 'posts') return openPosts();
