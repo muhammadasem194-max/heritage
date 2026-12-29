@@ -1349,10 +1349,10 @@ function attHandle(store, email, action, p, now, extra) {
     }
   }
 
-  // مين حضر في موقع المشروع في يوم: لمدير المشروع ده، ورئيس القطاع، والموارد البشرية
+  // مين حضر في موقع المشروع في يوم: لمدير المشروع ده بس
   if (action === 'projectDay') {
     var pj = String(p.project || ''), pd = p.date || now.date;
-    if (!pj || !isAdmin && !isSuper && ownDepts.indexOf('projects') < 0 && pmProjects.indexOf(pj) < 0) throw new Error('التقرير ده لمدير المشروع ورئيس القطاع بس.');
+    if (!pj || pmProjects.indexOf(pj) < 0) throw new Error('حضور الموقع لمدير المشروع بس.');
     if (!attValidDate(pd) || pd > now.date) throw new Error('اختار تاريخ النهارده أو قبله');
     var pSt = store.sites().filter(function (s) { return s.project === pj; }), ids = pSt.map(function (s) { return String(s.id); }), who = {}, seen = {};
     var empOf = function (em) { return emps.filter(function (e) { return e.email === em; })[0] || null; };

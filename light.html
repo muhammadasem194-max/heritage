@@ -222,9 +222,37 @@ function noFiles(att) {
 
 // ---------- التنقل ----------
 function signedIn() { if (DEMO) return true; try { return !!(JSON.parse(localStorage.getItem('hc_sb')) || {}).refresh; } catch (e) { return false; } }
+/**
+ * «الإدارة الفنية» مفتوحة للحساب ده؟ 1 أيوه، 0 لأ، null لسه مش معروف. العلامة بيكتبها techSave في accounts.js كل ما بيانات الحساب تتحمّل.
+ * دي للشكل بس: التطبيق الكامل بيفحص بنفسه وهو بيفتح، والسيرفر بيرفض أي بيانات.
+ */
+function tech() {
+  if (DEMO) return 1;
+  try { var t = JSON.parse(localStorage.getItem('hc_tech')), s = JSON.parse(localStorage.getItem('hc_sb')); if (t && s && t.e === String(s.email).toLowerCase()) return t.o ? 1 : 0; } catch (e) { }
+  return null;
+}
+/** التسجيل المستقل للحساب ده من غير «الإدارة الفنية»: l العمالة، s السيفتي (techRec في accounts.js). */
+function rec() { try { return tech() === 0 && JSON.parse(localStorage.getItem('hc_tech')).r || ''; } catch (e) { return ''; } }
+function recGo(go) { return go === 'labor' || go === 'safety'; }
+var ASKED = false;
+/** أول فتح للحساب على الموبايل ده: بيسأل السيرفر مرة واحدة في الخلفية. لو ما ردّش، الزرار بيظهر والتطبيق الكامل هو اللي بيقرر. */
+function ask() {
+  if (ASKED || tech() !== null || !signedIn()) return;
+  var end = function () { ASKED = true; if (S.view === 'home') render(); };
+  need().then(function () { return loadProfile(); }).then(end, end);
+}
+/** لينك أو إشعار لحساب مالوش «الإدارة الفنية»: الحضور والإجازات بيفتحوا هنا، والباقي رسالة. */
+function local(go) {
+  if (go === 'leaves') return openAttend().then(function () { if (S.view === 'att' && window.A && A.me) toLeaves(); });
+  if (go === 'att') return openAttend();
+  if (go && go !== 'home') alert(EN ? 'This page is not available for your account. You have attendance and leaves here.' : 'الصفحة دي مش مفتوحة لحسابك. عندك هنا الحضور والانصراف والإجازات.');
+}
+/** لينك تأكيد الإيميل أو الباسورد الجديد: دايمًا في التطبيق الكامل. */
+function mail() { return /[#&](access_token|error|error_code|type)=/.test(location.hash); }
 /** التطبيق الكامل، بنفس باقي اللينك (?go= من إشعار، أو #… من لينك إيميل أو ملف). */
 function openFull(go) {
-  var q = location.search.replace(/^\?/, '').split('&').filter(function (x) { return x && !/^(app|go)=/.test(x); });
+  if (tech() === 0 && !mail() && !recGo(go)) return local(go || (location.hash ? 'no' : ''));
+  var q = location.search.replace(/^\?/, '').split('&').filter(function (x) { return x && !/^(app|go|lt)=/.test(x); });
   if (go) q.push('go=' + encodeURIComponent(go));
   var a = document.createElement('a'); a.href = './?' + ['app=1'].concat(q).join('&') + location.hash;
   if (a.href === location.href) location.reload(); else location.href = a.href; // نفس اللينك وفيه #: المتصفح مش بيفتحه من جديد لوحده
@@ -234,23 +262,25 @@ function closeMenu() { document.getElementById('menu').classList.add('hide'); }
 function drawAcct() { }
 function go(view) { S.view = view; render(); }
 function render() {
-  var id = function (x) { return document.getElementById(x); }, lv = S.view === 'leaves', att = S.view === 'att' || lv, inn = signedIn();
+  var id = function (x) { return document.getElementById(x); }, lv = S.view === 'leaves', att = S.view === 'att' || lv, inn = signedIn(), full = inn && (tech() || tech() === null && ASKED);
   if (window.CAM) camClose();
   if (!att && S.view !== 'home') { // مدير مش بيسجّل بصمة: شاشته في التطبيق الكامل، زي ما بيحصل هناك
     try { localStorage.setItem('hc_ui', JSON.stringify({ view: S.view, from: S.from })); sessionStorage.removeItem('v36_p'); } catch (e) { }
+    if (tech() === 0) { S.view = 'home'; return render(); }
     return openFull();
   }
   document.body.classList.toggle('gate', !inn);
-  id('backBtn').classList.toggle('hide', !att); id('fullBtn').classList.toggle('hide', !att); id('langBtn').classList.toggle('hide', att); id('acctBtn').classList.toggle('hide', inn);
+  id('backBtn').classList.toggle('hide', !att); id('fullBtn').classList.toggle('hide', !att || !full); id('langBtn').classList.toggle('hide', att); id('acctBtn').classList.toggle('hide', inn);
   id('langBtn').textContent = EN ? 'ع' : 'EN'; id('acctBtn').textContent = EN ? 'Sign in' : 'دخول'; id('fullBtn').textContent = EN ? 'Technical Management' : 'الإدارة الفنية';
   id('title').textContent = lv ? (EN ? 'Leaves' : 'الإجازات') : att ? (EN ? 'Attendance' : 'الحضور والانصراف') : EN ? 'Egyrestorer' : 'المرمم المصري';
   if (att && inn) return lv ? renderLeaves() : renderAtt();
   id('app').innerHTML = !inn ? '<section class="gate-in"><img src="logo.svg" alt="Egyrestorer">' + (EN ? '' : '<p>الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر</p>') + '</section>' : '<div class="hello"><h2>' + (EN ? 'Choose where to go' : 'اختار اللي هتشتغل عليه') + '</h2></div><div class="pick2">' +
     '<button class="main" onclick="openAttend()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>' + (EN ? 'Attendance' : 'الحضور والانصراف') + '</b><small>' + (EN ? 'Check in and out from your site' : 'سجّل حضورك وانصرافك من موقعك') + '</small></span></button>' +
-    '<button onclick="openFull()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M9 11h.01M15 11h.01"/></svg><span><b>' + (EN ? 'Technical Management' : 'الإدارة الفنية') + '</b><small>' + (EN ? 'Projects, departments and the rest of the app' : 'المشروعات والإدارات وباقي التطبيق') + '</small></span></button></div>';
+    (!full ? '' : '<button onclick="openFull()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M9 11h.01M15 11h.01"/></svg><span><b>' + (EN ? 'Technical Management' : 'الإدارة الفنية') + '</b><small>' + (EN ? 'Projects, departments and the rest of the app' : 'المشروعات والإدارات وباقي التطبيق') + '</small></span></button>') + recBtn('l', 'labor', EN ? 'Record labour' : 'تسجيل العمالة', EN ? 'Workers on your site today' : 'عمال موقعك النهارده') + recBtn('s', 'safety', EN ? 'Safety violations' : 'مخالفات السيفتي', EN ? 'Record a violation with photos' : 'سجّل مخالفة بالصور') + '</div>';
   if (inn) pending();
   window.scrollTo(0, 0);
 }
+function recBtn(k, go, t, s) { return rec().indexOf(k) < 0 ? '' : '<button onclick="openFull(\'' + go + '\')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4"/></svg><span><b>' + t + '</b><small>' + s + '</small></span></button>'; }
 /** صور مستنية رفع (upload.js في التطبيق الكامل هو اللي بيرفعها). بنقرا بس، ولو المخزن مش موجود ما بنعملوش. */
 function pending() {
   var me = '', r;
@@ -264,7 +294,7 @@ function pending() {
       var n = q.result.reduce(function (a, j) { return a + (me && String(j.who).toLowerCase() !== me ? 0 : j.n - (j.up || []).filter(Boolean).length); }, 0), at = document.querySelector('.pick2'), d;
       if (!n || !at || document.getElementById('upNote')) return;
       d = document.createElement('div'); d.id = 'upNote'; d.className = 'alert warn';
-      d.textContent = EN ? n + ' photos not uploaded yet. Open Technical Management to finish uploading.' : n + ' صورة لسه ما اترفعتش. افتح «الإدارة الفنية» علشان الرفع يكمّل.';
+      d.textContent = rec().indexOf('s') >= 0 ? (EN ? n + ' photos not uploaded yet. Open Safety violations to finish uploading.' : n + ' صورة لسه ما اترفعتش. افتح «مخالفات السيفتي» علشان الرفع يكمّل.') : tech() === 0 ? (EN ? n + ' photos not uploaded yet, and Technical Management is not open for your account. Tell your manager.' : n + ' صورة لسه ما اترفعتش، والإدارة الفنية مش مفتوحة لحسابك. بلّغ مديرك.') : EN ? n + ' photos not uploaded yet. Open Technical Management to finish uploading.' : n + ' صورة لسه ما اترفعتش. افتح «الإدارة الفنية» علشان الرفع يكمّل.';
       at.parentNode.insertBefore(d, at);
     };
   };
@@ -273,7 +303,7 @@ function pending() {
 // ---------- الدخول (accounts.js) ----------
 function login() { wait(EN ? 'Loading…' : 'جاري التحميل…'); need().then(function () { wait(); loginSheet(); }, function () { noFiles(); }).catch(function (e) { wait(); alert(e.message); }); }
 function showSignIn(err) { S.view = 'home'; render(); loginSheet('', '', err); }
-function signOutNow() { SB.signOut(); PROF = null; A.me = null; ATT_EARLY = null; S.view = 'home'; render(); }
+function signOutNow() { SB.signOut(); PROF = null; A.me = null; ATT_EARLY = null; ASKED = false; S.view = 'home'; render(); }
 
 // ---------- الحضور ----------
 /** بياناتي وبيانات الحضور والمكان بيبدأوا مع بعض. الشاشة نفسها attMe في attend-me.js. */
@@ -340,7 +370,7 @@ function pushSync() {
 }
 // رجوع من التطبيق الكامل بزرار الرجوع: المتصفح بيوري الشاشة زي ما كانت، وممكن الحضور اتسجّل هناك. بنبدأ من شاشة الاختيار
 window.addEventListener('pageshow', function (e) { if (e.persisted) { wait('…'); location.reload(); } });
-function render0() { S.view = 'home'; render(); S.view = 'att'; $('backBtn').classList.remove('hide'); $('fullBtn').classList.remove('hide'); $('app').innerHTML = '<div class="card"><div class="empty">بياناتك ما اتحمّلتش.</div><button class="btn block" onclick="openAttend()">جرّب تاني</button></div>'; }
+function render0() { S.view = 'home'; render(); S.view = 'att'; $('backBtn').classList.remove('hide'); $('fullBtn').classList.toggle('hide', !tech() && !ASKED); $('app').innerHTML = '<div class="card"><div class="empty">بياناتك ما اتحمّلتش.</div><button class="btn block" onclick="openAttend()">جرّب تاني</button></div>'; }
 // قبل السيلفي على طول: لو قراية المكان قدمت، واحدة جديدة تبدأ والكاميرا بتفتح
 document.addEventListener('click', function (e) {
   if (S.view === 'att' && window.A && A.me && e.target.closest && e.target.closest('#attBody label.btn, #attBody [onclick^="camOpen"], #camGo')) attPosEarly();
@@ -349,16 +379,24 @@ document.addEventListener('click', function (e) {
 // ---------- البداية ----------
 (function () {
   var q = location.search, off = /[?&]app=/.test(q);
-  if (!off && (/[?&]go=/.test(q) || location.hash)) { var g = /[?&]go=([^&]*)/.exec(q); return openFull(g && decodeURIComponent(g[1])); }
-  if (/light\.html$/.test(location.pathname)) history.replaceState(null, '', './' + q); // اللينك يفضل زي ما هو
+  if (!off && (/[?&]go=/.test(q) || location.hash)) {
+    var g = /[?&]go=([^&]*)/.exec(q); g = g ? decodeURIComponent(g[1]) : '';
+    if (tech() !== 0 || mail() || recGo(g)) return openFull(g);
+    q = '?lt=' + (g === 'leaves' || g === 'att' ? g : 'no');
+  }
+  var lt = (/[?&]lt=(\w+)/.exec(q) || [])[1]; // راجع من التطبيق الكامل: مش مفتوح للحساب ده
+  if (lt) q = q.replace(/([?&])lt=\w+&?/, '$1').replace(/[?&]$/, '');
+  if (lt || /light\.html$/.test(location.pathname)) history.replaceState(null, '', './' + q); // اللينك يفضل زي ما هو
   render();
-  if (off) alert(EN ? 'Technical Management needs an internet connection. Attendance opens from here.' : 'الإدارة الفنية محتاجة نت علشان تفتح. جرّب تاني لما النت يرجع.');
+  if (lt && lt !== 'home') local(lt);
+  if (off && tech() !== 0) alert(EN ? 'Technical Management needs an internet connection. Attendance opens from here.' : 'الإدارة الفنية محتاجة نت علشان تفتح. جرّب تاني لما النت يرجع.');
   try { if (signedIn() && sessionStorage.getItem('hc_tap')) openAttend(); } catch (e) { }
   // بعد ما الشاشة تظهر: ملفات الحضور بتنزل في الخلفية (بتفتح من الكاش بعد أول مرة)، وبعدها الـ service worker
   window.addEventListener('load', function () {
     var left = FILES.length, next = function () { if (!--left) worker(); };
     FILES.forEach(function (f) { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = f; l.onload = l.onerror = next; document.head.appendChild(l); });
     setTimeout(function () { if (left > 0) { left = -1; worker(); } }, 30000);
+    ask();
   });
   function worker() {
     var sw = navigator.serviceWorker;

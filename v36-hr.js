@@ -24,7 +24,7 @@ function vAttOf(p, m) {
 }
 /** النهارده: العامل من كشف العمالة. الموظف من شاشة «كشفات الحضور» (فاضي هنا). */
 function vTodayOf(p) {
-  if (p.k === 'wrk') { var l = vLab(vMonth()).filter(function (x) { return x.day === today() && x.workers.some(function (w) { return w.c ? w.c === p.code : w.n === p.n; }); })[0]; return l ? 'حاضر' : 'مش في كشف النهارده'; }
+  if (p.k === 'wrk' && vPres()) { var l = vLab(vMonth()).filter(function (x) { return x.day === today() && x.workers.some(function (w) { return w.c ? w.c === p.code : w.n === p.n; }); })[0]; return l ? 'حاضر' : techMe().old || p.projs.some(function (x) { return vPres(x.id); }) ? 'مش في كشف النهارده' : ''; }
   return '';
 }
 /** رصيد الإجازات: بتاعي بس من نظام الحضور. الباقي في شاشة الإجازات. */
@@ -169,7 +169,7 @@ V.T.pays = { one: 'كشف مرتبات', many: 'اعتماد كشوف المرت
 function vHrCheck() { return canDept('hr') && vR.hr(); }
 function vKpiHr() {
   var p = vPeople().filter(function (x) { return x.on; }), e = p.filter(function (x) { return x.k === 'emp'; }), here = p.filter(function (x) { var t = vTodayOf(x); return t === 'حاضر' || t === 'انصرف'; }).length, due = vDue(p);
-  return vKpi([['قوة العمل', p.length, 'users', 'people', '', e.length + ' موظف · ' + (p.length - e.length) + ' عامل'], ['عمالة النهارده', here, 'helmet', '', '', 'من كشف العمالة اليومي'], ['طلبات مستنية', vTasks().filter(function (x) { return x.c === 'adv' || x.c === 'pays'; }).length + (A.me && A.me.pendingLeaves || 0), 'check', 'tasks', '', 'إجازات وسلف وكشوف'], ['عقود ومستندات محتاجة متابعة', due.length, 'folder', 'docsdue', due.length ? 'warn' : '']]);
+  return vKpi([['قوة العمل', p.length, 'users', 'people', '', e.length + ' موظف · ' + (p.length - e.length) + ' عامل'], techMe().old ? ['عمالة النهارده', here, 'helmet', '', '', 'من كشف العمالة اليومي'] : null, ['طلبات مستنية', vTasks().filter(function (x) { return x.c === 'adv' || x.c === 'pays'; }).length + (A.me && A.me.pendingLeaves || 0), 'check', 'tasks', '', 'إجازات وسلف وكشوف'], ['عقود ومستندات محتاجة متابعة', due.length, 'folder', 'docsdue', due.length ? 'warn' : '']]);
 }
 function vDue(l) { return l.filter(function (p) { return vCState(p) !== 'ساري' || vDocsOk(p) < VDOCS.length; }); }
 V.P.hrhome = function () {
@@ -187,11 +187,13 @@ function vPplRows() {
   var f = V.flt.ppl = V.flt.ppl || { q: '' }, q = vNorm(f.q);
   return vPeople().filter(function (p) { return (!q || vNorm([p.n, p.code, p.job, p.email].join(' ')).indexOf(q) >= 0) && (!f.k || p.k === f.k) && (!f.d || p.k === 'emp' && p.deps.some(function (d) { return vDeptUnder(d.id, f.d); })) && (!f.p || (f.p === 'none' ? !p.projs.length : p.projs.some(function (x) { return x.id === f.p; }))) && (!f.s || (f.s === 'on') === !!p.on); });
 }
+/** خانة النهارده لمدير المشروع بس، ولغيره بتبقى حالة الحساب. */
+function vPplH() { var h = VPPL_H.slice(); if (!vPres()) h[5] = 'الحالة'; return h; }
 var VPPL_H = ['الاسم', 'الكود', 'الوظيفة', 'الإدارة', 'المشروع', 'النهارده', 'العقد', 'المستندات'];
-function vPplRow(p) { return ['<span class="vwho"><span class="vav">' + vIni(p.n) + '</span><b class="nt">' + esc(p.n) + '</b></span>', '<span class="code">' + esc(p.code) + '</span>', '<span class="nt">' + esc(p.job) + '</span>', p.k === 'wrk' ? 'عمالة' : vDeps(p), vProjsOf(p), esc(p.on ? vTodayOf(p) : 'موقوف'), vB(vCState(p)), vDocsOk(p) + ' / ' + VDOCS.length]; }
+function vPplRow(p) { return ['<span class="vwho"><span class="vav">' + vIni(p.n) + '</span><b class="nt">' + esc(p.n) + '</b></span>', '<span class="code">' + esc(p.code) + '</span>', '<span class="nt">' + esc(p.job) + '</span>', p.k === 'wrk' ? 'عمالة' : vDeps(p), vProjsOf(p), esc(!p.on ? 'موقوف' : vPres() ? vTodayOf(p) : 'نشط'), vB(vCState(p)), vDocsOk(p) + ' / ' + VDOCS.length]; }
 function vPplBody() {
   var l = vPplRows(), N = 12, n = Math.max(1, Math.ceil(l.length / N)), pg = Math.min(V.pg.ppl || 1, n);
-  return '<div class="muted vcount">' + l.length + ' فرد</div>' + vTable(VPPL_H, l.slice((pg - 1) * N, pg * N).map(function (p) { return { go: 'emp/' + p.id, c: vPplRow(p) }; })) + (n > 1 ? '<div class="vpg"><button class="btn ghost small" ' + (pg < 2 ? 'disabled' : '') + ' onclick="V.pg.ppl=' + (pg - 1) + ';vPplDraw()">السابق</button><span>' + pg + ' / ' + n + '</span><button class="btn ghost small" ' + (pg >= n ? 'disabled' : '') + ' onclick="V.pg.ppl=' + (pg + 1) + ';vPplDraw()">التالي</button></div>' : '');
+  return '<div class="muted vcount">' + l.length + ' فرد</div>' + vTable(vPplH(), l.slice((pg - 1) * N, pg * N).map(function (p) { return { go: 'emp/' + p.id, c: vPplRow(p) }; })) + (n > 1 ? '<div class="vpg"><button class="btn ghost small" ' + (pg < 2 ? 'disabled' : '') + ' onclick="V.pg.ppl=' + (pg - 1) + ';vPplDraw()">السابق</button><span>' + pg + ' / ' + n + '</span><button class="btn ghost small" ' + (pg >= n ? 'disabled' : '') + ' onclick="V.pg.ppl=' + (pg + 1) + ';vPplDraw()">التالي</button></div>' : '');
 }
 function vPplDraw() { $('ppl').innerHTML = vPplBody(); }
 function vPplF(k, v) { V.flt.ppl[k] = v; V.pg.ppl = 1; vPplDraw(); }
@@ -199,7 +201,7 @@ V.P.people = function () {
   if (!vHrCheck()) return vDeny(); V.title = 'ملفات الموظفين والعمالة'; V.crumb = [['الرئيسية', 'home'], VHOME_HR, ['ملفات الموظفين والعمالة']];
   vPplRows(); var f = V.flt.ppl, sel = function (k, all, l) { return '<select aria-label="' + all + '" onchange="vPplF(\'' + k + '\',this.value)"><option value="">' + all + '</option>' + l.map(function (o) { return '<option value="' + o[0] + '"' + (f[k] === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
   return '<div class="vhd"><h2>ملفات الموظفين والعمالة</h2><p class="muted">افتح أي فرد علشان تشوف ملفه كامل.</p></div><section class="card vlist"><div class="vbar no-print"><input data-q type="search" placeholder="🔍 الاسم أو الكود أو الوظيفة" aria-label="بحث" value="' + esc(f.q) + '" oninput="vPplF(\'q\',this.value)">' + sel('k', 'موظفين وعمال', [['emp', 'موظفين'], ['wrk', 'عمال']]) + sel('d', 'كل الإدارات', Object.keys(DEPT_AR).map(function (d) { return [d, DEPT_AR[d]]; })) + sel('p', 'كل المشروعات', [['none', 'مش متعيّن على أي مشروع']].concat(vProjects(true).map(function (p) { return [p.id, p.short]; }))) + sel('s', 'كل الحالات', [['on', 'نشط'], ['off', 'موقوف']]) +
-    '<span class="vbtns">' + vBtn('Excel', 'vCsv(\'ملفات الأفراد\',VPPL_H,vPplRows().map(vPplRow))', 'download', 'ghost') + vBtn('إضافة عامل', 'vForm(\'newp\')', 'plus', '') + '</span></div><div id="ppl">' + vPplBody() + '</div></section>';
+    '<span class="vbtns">' + vBtn('Excel', 'vCsv(\'ملفات الأفراد\',vPplH(),vPplRows().map(vPplRow))', 'download', 'ghost') + vBtn('إضافة عامل', 'vForm(\'newp\')', 'plus', '') + '</span></div><div id="ppl">' + vPplBody() + '</div></section>';
 };
 
 // ================= ملف الموظف =================
@@ -235,7 +237,7 @@ function vRenameOk(id) {
 function vEmpOver(p, hr, me, base) {
   var a = vAttOf(p, vMonth()), b = p.k === 'emp' && vBal(p), full = hr || me, as = vAll('asset').filter(function (x) { return x.person === p.id && x.status === 'مسلمة'; }), acts = vAll('act').filter(function (x) { return x.owner === p.id && x.status !== 'مكتمل'; });
   return vKpi([a ? ['أيام الحضور الشهر ده', a.days, 'clock', base + '/work'] : ['الحضور', '—', 'clock', base + '/work', '', 'من شاشة الحضور'], full && b ? ['رصيد الإجازات', Math.max(0, b.remaining) + ' <small>يوم</small>', 'calendar', base + '/leaves'] : null, full ? ['المستندات المكتملة', vDocsOk(p) + ' / ' + VDOCS.length, 'folder', base + '/contract', vDocsOk(p) < VDOCS.length ? 'warn' : ''] : null, full ? ['العهدة الحالية', as.length, 'box', base + '/assets'] : ['أعمال مسؤول عنها', acts.length, 'projects']]) +
-    vSec('البيانات الأساسية', vKV([['الإدارة', p.k === 'wrk' ? 'عمالة المواقع' : vDeps(p)], ['الوظيفة', '<span class="nt">' + esc(p.job) + '</span>'], p.k === 'emp' && p.x.grade ? ['الدرجة', esc(vGradeName(p.x.grade))] : null, p.x.spec ? ['التخصص', '<span class="nt">' + esc(p.x.spec) + '</span>'] : null, ['المشروع', vProjsOf(p)], p.k === 'wrk' ? ['النهارده', vTodayOf(p)] : null, full ? ['نوع العقد', esc(p.x.ctype || '')] : null, full ? ['نهاية العقد', p.x.end ? vDate(p.x.end) + ' ' + vB(vCState(p)) : ''] : null, ['تاريخ التعيين', vDate(p.hire)], p.email ? ['الإيميل', '<span class="nt" dir="ltr">' + esc(p.email) + '</span>'] : null])) +
+    vSec('البيانات الأساسية', vKV([['الإدارة', p.k === 'wrk' ? 'عمالة المواقع' : vDeps(p)], ['الوظيفة', '<span class="nt">' + esc(p.job) + '</span>'], p.k === 'emp' && p.x.grade ? ['الدرجة', esc(vGradeName(p.x.grade))] : null, p.x.spec ? ['التخصص', '<span class="nt">' + esc(p.x.spec) + '</span>'] : null, ['المشروع', vProjsOf(p)], p.k === 'wrk' && vTodayOf(p) ? ['النهارده', vTodayOf(p)] : null, full ? ['نوع العقد', esc(p.x.ctype || '')] : null, full ? ['نهاية العقد', p.x.end ? vDate(p.x.end) + ' ' + vB(vCState(p)) : ''] : null, ['تاريخ التعيين', vDate(p.hire)], p.email ? ['الإيميل', '<span class="nt" dir="ltr">' + esc(p.email) + '</span>'] : null])) +
     (acts.length ? vSec('أعمال مسؤول عنها في البرنامج الزمني', vTable(['النشاط', 'المشروع', 'النهاية', 'الإنجاز', 'الحالة'], acts.map(vActRow))) : '');
 }
 function vEmpInfo(p, hr) {

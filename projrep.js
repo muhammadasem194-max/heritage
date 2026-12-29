@@ -26,12 +26,17 @@ function prRepAcc(pid) { try { return typeof vMyAcc === 'function' && window.V &
 function openPrep(pid) { PR = prNew(); PR.pid = pid; S.view = 'prep'; render(); }
 function prRR() { var y = window.scrollY; renderPrep(); window.scrollTo(0, y); }
 function prProject() { return S.projects.filter(function (p) { return p.id === PR.pid; })[0]; }
+/** «متابعة الأعمال» لأصحاب صور التوثيق (المكتب الفني والإدارة الهندسية)، و«قوة العمل» لمدير المشروع. التصدير والرفع على الدرايف بنفس الكلام. */
+function prPh() { return vR.tab(PR.pid, 'photos') > 0; }
+function prOk(k) { return k === 'works' ? prPh() : k !== 'force' || vPres(PR.pid); }
+function prTypes() { return PR_TYPES.filter(function (t) { return prOk(t.id); }); }
 function renderPrep() {
   if (!canProjRep(PR.pid)) { $('app').innerHTML = '<div class="empty">تقارير المشروع لمدير المشروع ورئيس القطاع ورئيس الإدارة الهندسية، واللي اتفتحتله من تبويب «الصلاحيات».</div>'; return; }
   if (!secReady()) return;
   var p = prProject(); if (!p) { $('app').innerHTML = '<div class="empty">المشروع ده مش موجود.</div>'; return; }
+  if (!prOk(PR.tab)) PR.tab = prTypes()[0].id;
   $('app').innerHTML = '<div class="card no-print"><h2 class="nt" style="margin:0">' + esc(p.name) + '</h2>' + (p.site ? '<div class="muted nt">' + esc(p.site) + '</div>' : '') + '</div>' +
-    '<div class="tabs no-print">' + PR_TYPES.map(function (t) { return '<button class="' + (PR.tab === t.id ? 'on' : '') + '" onclick="PR.tab=\'' + t.id + '\';prRR()">' + t.title + '</button>'; }).join('') + '</div><div id="prBody"></div>';
+    '<div class="tabs no-print">' + prTypes().map(function (t) { return '<button class="' + (PR.tab === t.id ? 'on' : '') + '" onclick="PR.tab=\'' + t.id + '\';prRR()">' + t.title + '</button>'; }).join('') + '</div><div id="prBody"></div>';
   PR_TYPES.filter(function (t) { return t.id === PR.tab; })[0].fn();
 }
 /** اختيار يوم بسهمين. set = اسم الدالة اللي بتاخد التاريخ الجديد. */
@@ -199,24 +204,26 @@ function prDrvPeriod(k, d) {
 }
 /** التقارير اللي ينفع تترفع، واللي متعلّم عليها. */
 var PR_DRV = ['works', 'sched', 'force'];
-function prDrvPicked() { return PR_DRV.filter(function (k) { return PR.dsel && PR.dsel[k]; }); }
-function prDrvAll() { var on = prDrvPicked().length < PR_DRV.length; PR_DRV.forEach(function (k) { PR.dsel[k] = on; }); prRR(); }
+function prDrvL() { return PR_DRV.filter(prOk); }
+function prDrvPicked() { return prDrvL().filter(function (k) { return PR.dsel && PR.dsel[k]; }); }
+function prDrvAll() { var on = prDrvPicked().length < prDrvL().length; prDrvL().forEach(function (k) { PR.dsel[k] = on; }); prRR(); }
 function prDDay(d) { if (!d || d > today()) d = today(); PR.dd = d; PR.dres = null; prRR(); }
 function prDrive() {
   if (!PR.dk) PR.dk = 'w'; if (!PR.dd) PR.dd = today(); if (!PR.dsel) PR.dsel = { works: true, sched: true, force: true };
   var p = prProject(), per = prDrvPeriod(PR.dk, PR.dd), sch = typeof vAll === 'function' && vDb();
+  PR_DRV.forEach(function (k) { if (!prOk(k)) PR.dsel[k] = false; });
   var h = '<div class="card no-print"><h2 style="margin-top:0">⬆ رفع التقارير على الدرايف</h2><div class="row">' + [['w', 'أسبوعي'], ['m', 'شهري']].map(function (t) {
     return '<button class="btn small ' + (PR.dk === t[0] ? '' : 'ghost') + '" onclick="PR.dk=\'' + t[0] + '\';PR.dres=null;prRR()">' + t[1] + '</button>'; }).join('') + '</div>' +
     '<label>' + (PR.dk === 'm' ? 'آخر يوم في الشهر اللي عايزه' : 'آخر يوم في الأسبوع اللي عايزه') + '</label>' + prDayHtml(PR.dd, 'prDDay') +
     '<div class="alert" style="margin-top:10px"><span>الفترة</span>: <b>' + fmtDate(per.from) + ' ← ' + fmtDate(per.to) + '</b></div>' +
-    '<div class="row"><div class="muted grow">اختار التقارير اللي عايز ترفعها (ملفات PDF):</div><button class="btn ghost small" onclick="prDrvAll()">' + (prDrvPicked().length === PR_DRV.length ? 'شيل الكل' : 'اختار الكل') + '</button></div>' +
+    '<div class="row"><div class="muted grow">اختار التقارير اللي عايز ترفعها (ملفات PDF):</div><button class="btn ghost small" onclick="prDrvAll()">' + (prDrvPicked().length === prDrvL().length ? 'شيل الكل' : 'اختار الكل') + '</button></div>' +
     [['works', 'متابعة الأعمال بالصور' + (p.during ? '' : ' <b>(التوثيق أثناء الأعمال لسه ما بدأش، فمش هيطلع)</b>')],
       ['sched', '<span>البرنامج الزمني A3 لحد</span> ' + fmtDate(per.to) + ' (<span>' + prSchedMode(PR.qm || (sch ? vQMode() : 'c')) + '</span>)'],
-      ['force', 'قوة العمل لكل يوم في الفترة']].map(function (t) {
+      ['force', 'قوة العمل لكل يوم في الفترة']].filter(function (t) { return prOk(t[0]); }).map(function (t) {
       return '<label class="row" style="margin-top:6px"><input type="checkbox" style="width:auto"' + (PR.dsel[t[0]] ? ' checked' : '') + ' onchange="PR.dsel[\'' + t[0] + '\']=this.checked;prRR()"> <span class="muted">' + t[1] + '</span></label>';
     }).join('') +
     '<div class="muted" style="margin-top:6px"><span>مكانهم في فولدر المشروع:</span> <span class="nt">التقارير / ' + (PR.dk === 'm' ? 'شهري' : 'أسبوعي') + ' / ' + per.from + ' إلى ' + per.to + '</span>. <span>لو رفعت نفس الفترة تاني، الملفات القديمة بتتبدّل.</span></div>' +
-    (typeof vBqWarn === 'function' ? vBqWarn() : '') + '<button class="btn block" style="margin-top:10px" onclick="prDriveGo()"' + (typeof V !== 'undefined' && V.bqErr ? ' disabled' : '') + '>⬆ ' + (prDrvPicked().length === PR_DRV.length ? 'رفع الكل على الدرايف' : 'رفع المختار على الدرايف (' + prDrvPicked().length + ')') + '</button></div>' + prRemHtml();
+    (typeof vBqWarn === 'function' ? vBqWarn() : '') + '<button class="btn block" style="margin-top:10px" onclick="prDriveGo()"' + (typeof V !== 'undefined' && V.bqErr ? ' disabled' : '') + '>⬆ ' + (prDrvPicked().length === prDrvL().length ? 'رفع الكل على الدرايف' : 'رفع المختار على الدرايف (' + prDrvPicked().length + ')') + '</button></div>' + prRemHtml();
   var r = PR.dres;
   if (r) h += '<div class="card">' + (r.ok.length ? '<div class="alert ok">✔ <span>اترفعوا</span>: ' + r.ok.map(esc).join('، ') + '</div>' : '') +
     r.bad.map(function (e) { return '<div class="alert err">✕ ' + esc(e) + '</div>'; }).join('') +
@@ -317,7 +324,7 @@ function prDriveGo() {
   var nm = function (t) { return safeFile(t + ' ' + (p.name || '') + ' ' + tag).trim() + '.pdf'; };
   var add = function (name) { return function (b) { if (b) files.push({ name: name, blob: b }); }; };
   var oops = function (what) { return function (e) { if (/^AUTH:/.test(e.message)) throw e; res.bad.push(what + ': ' + e.message); }; };
-  var want = PR.dsel || { works: true, sched: true, force: true };
+  var want = {}; prDrvL().forEach(function (k) { want[k] = !PR.dsel || !!PR.dsel[k]; });
   if (!want.works && !want.sched && !want.force) return toast('اختار تقرير واحد على الأقل', 2500);
   busy('بجهّز التقارير…');
   // 1) متابعة الأعمال

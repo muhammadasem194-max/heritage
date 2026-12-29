@@ -12,6 +12,16 @@ function deptName(id) { return DEPT_AR[id] || id; }
 /** اسم دور المدير في القسم ده. */
 function adminRole(id) { return id === 'projects' ? 'رئيس القطاع' : id === 'engineering' ? 'رئيس الإدارة الهندسية' : id === 'eng_heritage' || id === 'eng_arch' ? 'مدير القسم' : 'مدير الإدارة'; }
 function isSuper() { return !!(PROF && PROF.status === 'active' && PROF.is_super_admin); }
+/** صلاحية «الإدارة الفنية» من السيرفر (phase29): open يفتحها، photos 0 مفيش صور / 2 حسب شغله. قاعدة بيانات أقدم: زي ما كانت. */
+function techMe() { return PROF && PROF.tech || { open: true, photos: 2, old: true }; }
+function techOpen() { return !!techMe().open; }
+/** تسجيل مستقل من غير «الإدارة الفنية»: l = مكلّف بتسجيل العمالة، s = مسؤول سيفتي في مشروع متعيّن عليه. */
+function techRec() {
+  var on = function (l) { return (PROF.projects || []).some(function (p) { return (l || []).indexOf(p.id) >= 0; }); };
+  return PROF ? (on(PROF.labor_lead) ? 'l' : '') + (on(PROF.safety_lead) ? 's' : '') : '';
+}
+/** شاشة الاختيار (light.html) بتعرف من هنا تظهر أنهي زراير. الحساب اللي لسه ما اتفعّلش: مفيش علامة، علشان يشوف حالته. */
+function techSave() { try { if (PROF && PROF.status === 'active') localStorage.setItem('hc_tech', JSON.stringify({ e: String(PROF.email).toLowerCase(), o: techOpen() ? 1 : 0, r: techRec() })); else localStorage.removeItem('hc_tech'); } catch (e) { } }
 function adminDepts() { return PROF && PROF.status === 'active' ? PROF.departments.filter(function (d) { return d.role === 'admin'; }).map(function (d) { return d.id; }) : []; }
 function canAccounts() { return isSuper() || adminDepts().length > 0; }
 function memberOf(id) { return isSuper() || !!(PROF && PROF.departments.some(function (d) { return d.id === id; })); }
@@ -22,7 +32,7 @@ function loadProfile() {
   NT.state = NT.state || '';
   return SB.rpc('my_profile').then(function (p) {
     if (!p) throw new Error('AUTH: الحساب ده مش موجود — سجّل دخول تاني');
-    PROF = p; return p;
+    PROF = p; techSave(); return p;
   });
 }
 
@@ -101,6 +111,7 @@ function accLogin() {
 function afterLogin() {
   closeMenu(); A.me = null; STAFF.list = null; drawAcct();
   if (PROF && PROF.status !== 'active') { S.view = 'home'; return render(); }
+  if (window.techShut && techShut()) return toLight(); // التطبيق الكامل بس
   toast('أهلًا ' + (PROF ? PROF.full_name : ''), 3000);
   render(); if (ACC.target) go(ACC.target, ACC.from);
 }

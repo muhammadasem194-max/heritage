@@ -346,5 +346,5 @@ function vBoqSee(pid) { return vR.tab(pid, 'boq') > 0; }
 (function () {
   var doc0 = canDocument, open0 = openProject;
   canDocument = function (pid) { return doc0(pid) && vR.tab(pid, 'photos') >= 2; };
-  openProject = function (id, mode) { if (!vDocOk(id)) return toast('توثيق المشروع ده مش من صلاحيتك.', 3500); return open0(id, mode); };
+  openProject = function (id, mode) { if (!vDocOk(id) || (mode || S.mode) === 'before' && !vR.tab(id, 'photos')) return toast('توثيق المشروع ده مش من صلاحيتك.', 3500); return open0(id, mode); };
 })();

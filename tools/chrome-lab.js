@@ -93,7 +93,7 @@ async function lab(o) {
       if (q.method === 'OPTIONS') return send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 204, responseHeaders: CORS }, s);
       if (/script\.google/.test(q.url)) L.posts.push(body);
       var a = api(q.url, body); await wait(a[1]);
-      send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: CORS, body: Buffer.from(JSON.stringify(a[0])).toString('base64') }, s).then(function (x) { L.api.push(q.url.split('/').pop().slice(0, 20) + (x && x.error ? ' ✘ ' + x.error.message : '')); });
+      send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: a[2] || 200, responseHeaders: CORS, body: Buffer.from(JSON.stringify(a[0])).toString('base64') }, s).then(function (x) { L.api.push(q.url.split('/').pop().slice(0, 20) + (x && x.error ? ' ✘ ' + x.error.message : '')); });
     } else if (m.method === 'Network.requestWillBeSent') reqs[s + p.requestId] = { u: p.request.url, sw: s !== page, b: 0 };
     else if (m.method === 'Network.responseReceived' && reqs[s + p.requestId]) reqs[s + p.requestId].via = p.response.fromServiceWorker;
     else if (m.method === 'Network.loadingFinished' && reqs[s + p.requestId]) { var w = reqs[s + p.requestId]; w.b = p.encodedDataLength; if (!w.via && w.u.indexOf(base) === 0) L.wire.push(w); }
@@ -120,5 +120,5 @@ async function lab(o) {
   return L;
 }
 // داخل بحساب وهمي، ورقم جهاز ثابت
-var SIGNED = 'if(location.pathname.indexOf("/heritage/")===0){if(!localStorage.hc_sb&&!window.NOSIGN)localStorage.hc_sb=' + JSON.stringify(JSON.stringify({ access: 'fake', refresh: 'fake', exp: 4e12, email: PROFILE.email })) + ';localStorage.hc_dev="d' + 'a'.repeat(24) + '"}';
+var SIGNED = 'if(location.pathname.indexOf("/heritage/")===0){if(!localStorage.hc_sb&&!window.NOSIGN)localStorage.hc_sb=' + JSON.stringify(JSON.stringify({ access: 'fake', refresh: 'fake', exp: 4e12, email: PROFILE.email })) + ';if(!localStorage.hc_tech&&!window.NOSIGN)localStorage.hc_tech=' + JSON.stringify(JSON.stringify({ e: PROFILE.email, o: 1 })) + ';localStorage.hc_dev="d' + 'a'.repeat(24) + '"}';
 module.exports = { lab: lab, files: files, wait: wait, root: root, SIGNED: SIGNED, ME: ME, PROFILE: PROFILE };

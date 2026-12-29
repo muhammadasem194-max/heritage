@@ -4,7 +4,7 @@
  * والقواعد اللي هنا بتخفي الزراير اللي مش من صلاحية الحساب بس.
  * المسار: vgo('po/PO-0001'). الشاشات في V.P، وأنواع السجلات في V.T.
  */
-var V = { d: null, T: {}, P: {}, p: 'home', stack: [], ret: null, flt: {}, pg: {}, fm: null, open: {}, files: {}, lab: {}, pay: {}, ready: false };
+var V = { d: null, T: {}, P: {}, p: 'home', stack: [], ret: null, flt: {}, pg: {}, fm: null, open: {}, files: {}, lab: {}, pay: {}, site: {}, ready: false };
 
 // ================= البيانات =================
 /** كل اللي الحساب ده يقدر يشوفه بيتحمّل مرة لما يدخل، وبيتحمّل تاني بعد كل حفظ. */
@@ -33,7 +33,7 @@ function vLoad(fresh) {
     Object.keys(s).forEach(function (k) { if (k.indexOf('pdef:') === 0) d.pdef[k.slice(5)] = s[k]; else if (k.indexOf('mgacc:') === 0) d.mgacc[k.slice(6)] = s[k]; else if (k.indexOf('efu:') === 0) { d.efum[k.slice(4)] = s[k].u || ''; d.bwrm[k.slice(4)] = s[k].b || []; } else if (k.indexOf('sbx:') === 0) d.sbxm[k.slice(4)] = s[k].u; });
     (L.access || []).forEach(function (a) { var k = a.project + ':' + a.user; d.prole[k] = a.role; if (a.acc && Object.keys(a.acc).length) d.pacc[k] = a.acc; });
     (L.records || []).forEach(function (r) { (d[r._k] = d[r._k] || []).push(r); });
-    d.bqm = x[3] || {}; V.perm = x[4]; V.permOk = true; V.bqErr = bqE; V.d = d; V.ppl = x[1] || { users: [], workers: [] }; V.prj = x[2] || []; V.ready = true; V.err = ''; V.c = null; V.lab = {}; V.pay = {};
+    d.bqm = x[3] || {}; V.perm = x[4]; V.permOk = true; V.bqErr = bqE; V.d = d; V.ppl = x[1] || { users: [], workers: [] }; V.prj = x[2] || []; V.ready = true; V.err = ''; V.c = null; V.lab = {}; V.pay = {}; V.site = {};
     if (typeof STAFF !== 'undefined') STAFF.list = null; if (typeof CW !== 'undefined') CW.list = null;
     if (typeof vOrgSync === 'function') vOrgSync();
   });
@@ -121,7 +121,8 @@ function vLabRange(key, list, from, to) {
     .then(function (all) { [].concat.apply([], all).forEach(function (x) { o.push(x); }); if (o.length) { V.c = null; vLater(); } });
   return o;
 }
-function vLabSees(pid) { return vR.hr() || vR.head() || vR.mgr(pid); }
+/** الموارد البشرية: الأيام اللي فاتت بس (يوميات العمال)، والسيرفر هو اللي بيشيل النهارده. */
+function vLabSees(pid) { return vR.hr() || techMe().old && vR.head() || vR.mgr(pid); }
 function vLab(m) {
   var e = new Date(+m.slice(0, 4), +m.slice(5, 7), 0);
   return vLabRange('m:' + m, vProjects(true).filter(function (p) { return vLabSees(p.id); }).map(function (p) { return p.id; }), m + '-01', m + '-' + pad(e.getDate(), 2));
@@ -237,12 +238,30 @@ function vLocked(pid) { return !vMgAcc(pid).cost; }
 /** توزيع شغل الإدارة الهندسية (2026-12-21، نفس v36_tab في phase21): المستندات ترفعها الإدارة الهندسية بس، والجدول الزمني يسجّل فيه القسم المعماري ورئيس الإدارة الهندسية بس، وحصر الكميات مفتوح للإدارة الهندسية كمان. */
 function vEngAny() { return ['engineering', 'eng_heritage', 'eng_arch'].some(memberOf); }
 function vTabLv(pid, k) {
+  if (k === 'photos') return vPhotoLv(pid);
   var n = vTabLv0(pid, k);
   if (vR.sup() || vR.head()) return n;
   if (k === 'docs') return vEngAny() ? 2 : Math.min(n, 1);
   if (k === 'plan') return memberOf('eng_arch') || vR.adm('engineering') ? 2 : Math.min(n, 1);
   if (k === 'boq' && vEngAny()) return 2;
   return n;
+}
+/** صور التوثيق وعددها (نفس v36_photo_lv في phase29): المكتب الفني والإدارة الهندسية بس. غيرهم لأ، حتى مدير المشروع. */
+function vPhotoLv(pid) {
+  var t = techMe(); if (t.old) return vTabLv0(pid, 'photos');
+  return !t.photos || !vR.seesP(pid) ? 0 : Math.max(1, vTabLv0(pid, 'photos'));
+}
+/** حضور الموقع (أسماء وأعداد): مدير المشروع ده بس. من غير مشروع: مدير أي مشروع. التعيينات والتسجيل مش من هنا. */
+function vPres(pid) { return !!techMe().old || (pid ? vR.mgr(pid) : (PROF && PROF.projects || []).some(function (p) { return vR.mgr(p.id); })); }
+/** كارت «الموجودين النهارده». */
+function vSiteOk(pid) { return techMe().old ? vR.tab(pid, 'team') > 0 : vPres(pid); }
+/** الموجودين النهارده في المشروع من السيرفر (v36_site_today)، وهو اللي بيرفض أي حد تاني. null = لسه بيتحمّل. */
+function vSite(pid) {
+  if (techMe().old) { var f = vForce(pid); return { here: f.here, labor: f.labor }; }
+  var o = V.site[pid]; if (o) return o.d;
+  o = V.site[pid] = { d: null };
+  vRpc('v36_site_today', { p_project: pid }).then(function (r) { o.d = { here: (r.staff || []).length, labor: (r.workers || []).length }; }, function (e) { o.d = { err: e.message }; }).then(vLater);
+  return null;
 }
 function vTabLv0(pid, k) {
   if (VCOSTOFF && (k === 'cost' || k === 'contract')) return 0;

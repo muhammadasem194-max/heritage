@@ -44,7 +44,9 @@ function laborNew(pid) { return { pid: pid || '', day: today(), data: null, list
 var LB = { pid: '', list: [], dirty: false };
 /** المشروعات اللي بسجّل عمالتها: أنا مديرها، أو المدير كلّفني بيها. */
 function myLabor() { var l = PROF && PROF.labor_lead || []; return PROF && PROF.status === 'active' ? (PROF.projects || []).filter(function (p) { return p.role === 'manager' || l.indexOf(p.id) >= 0; }) : []; }
-function laborViewer() { return SB.signedIn() && (sectorHead() || adminDepts().indexOf('hr') >= 0); }
+/** يوميات العمال للموارد البشرية (والمالك). أسماء النهارده لمدير المشروع واللي بيسجّل بس، والسيرفر بيرجّع لغيرهم الأيام اللي فاتت. */
+function laborViewer() { return SB.signedIn() && (techMe().old ? sectorHead() : isSuper()) || SB.signedIn() && adminDepts().indexOf('hr') >= 0; }
+function laborPast(pid) { return !techMe().old && !laborRuns(pid); }
 function canLabor() { return SB.signedIn() && !!PROF && (myLabor().length > 0 || laborViewer()); }
 function laborRuns(pid) { return myLabor().some(function (p) { return p.id === pid; }); }
 function laborProjects() { return laborViewer() ? LB.projects || [] : myLabor(); }
@@ -79,9 +81,10 @@ function renderLabor() {
   var ps = laborProjects();
   if (!ps.length) { $('app').innerHTML = hrTabs() + '<div class="empty">لسه مفيش مشروعات ليها مدير مشروع. حدّد مدير لكل مشروع من «التعيين على المشروعات».</div>'; return; }
   if (!ps.some(function (p) { return p.id === LB.pid; })) LB.pid = (ps.filter(function (p) { return laborRuns(p.id); })[0] || ps[0]).id;
+  var past = laborPast(LB.pid); if (past) LB.tab = 'month';
   var h = hrTabs() + '<div class="card"><label style="margin-top:0">المشروع</label><select class="nt" aria-label="المشروع" onchange="if(laborLeave()){LB.pid=this.value;LB.data=null;LB.rep=null;LB.leadOpen=false}renderLabor()">' + ps.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === LB.pid ? ' selected' : '') + '>' + esc(p.name) + (p.noMgr ? ' — لسه من غير مدير' : '') + '</option>'; }).join('') + '</select>' +
     (ps.some(function (p) { return p.id === LB.pid && p.noMgr; }) ? '<div class="alert warn"><span>المشروع ده لسه مالوش مدير.</span> <span>مدير المشروع هو اللي بيسجّل العمالة.</span> <button class="btn small" onclick="if(laborLeave())go(\'assign\')">تحديد المدير</button></div>' : '') + '</div>' +
-    '<div class="tabs">' + [['day', 'عمالة اليوم'], ['month', 'كشف الشهر']].map(function (t) { return '<button class="' + (LB.tab === t[0] ? 'on' : '') + '" onclick="LB.tab=\'' + t[0] + '\';renderLabor()">' + t[1] + '</button>'; }).join('') + '</div><div id="lbBody"></div>';
+    '<div class="tabs">' + (past ? [] : [['day', 'عمالة اليوم']]).concat([['month', 'كشف الشهر']]).map(function (t) { return '<button class="' + (LB.tab === t[0] ? 'on' : '') + '" onclick="LB.tab=\'' + t[0] + '\';renderLabor()">' + t[1] + '</button>'; }).join('') + '</div><div id="lbBody"></div>';
   $('app').innerHTML = h;
   if (LB.tab === 'month') laborMonth(); else laborDay();
 }
@@ -241,10 +244,11 @@ function laborMonth() {
   }
   var by = laborSum(LB.rep), sum = function (k) { return by.reduce(function (n, w) { return n + w[k]; }, 0); };
   $('lbBody').innerHTML = '<div class="card"><label style="margin-top:0">الشهر</label><input type="month" value="' + m + '" max="' + today().slice(0, 7) + '" onchange="LB.month=this.value||today().slice(0,7);LB.rep=null;renderLabor()">' +
+    (laborPast(pid) ? '<div class="muted" style="margin-top:8px">عمالة النهارده بتظهر لمدير المشروع ومسؤول التسجيل بس.</div>' : '') +
     '<div class="rep-stats"><div><b>' + LB.rep.length + '</b>يوم اتسجّل</div><div><b>' + by.length + '</b>عامل</div><div><b>' + sum('days') + '</b>يوم عمل</div><div><b>' + sum('nights') + '</b>سهرة</div></div>' +
     (LB.rep.length ? '<button class="btn block" onclick="laborXlsx()">⬇ <span>تحميل الكشف (Excel)</span></button>' : '') + '</div>' +
     (by.length ? '<div class="table-wrap"><table><tr><th>العامل</th><th>المهنة</th><th>عدد الأيام</th><th>عدد السهرات</th></tr>' + by.map(function (w) { return '<tr><td class="nt"><b>' + esc(w.n) + '</b>' + (w.c ? ' <small class="muted">' + esc(w.c) + '</small>' : '') + '</td><td>' + esc(w.j || '—') + '</td><td>' + w.days + '</td><td>' + w.nights + '</td></tr>'; }).join('') + '</table></div>' : '<div class="empty">مفيش عمالة متسجلة في الشهر ده.</div>') +
-    LB.rep.slice().reverse().map(function (d) { return '<div class="list-item" style="margin-top:8px" onclick="if(laborLeave()){LB.tab=\'day\';LB.day=\'' + d.day + '\';LB.data=null;renderLabor()}"><b class="grow">' + fmtDate(d.day) + '</b><span class="chip">' + d.workers.length + ' عامل</span></div>'; }).join('');
+    LB.rep.slice().reverse().map(function (d) { return '<div class="list-item" style="margin-top:8px"' + (laborPast(pid) ? '' : ' onclick="if(laborLeave()){LB.tab=\'day\';LB.day=\'' + d.day + '\';LB.data=null;renderLabor()}"') + '><b class="grow">' + fmtDate(d.day) + '</b><span class="chip">' + d.workers.length + ' عامل</span></div>'; }).join('');
 }
 /** قيمة اليوم: كامل 1، ونص يوم 0.5. العمالة القديمة (من غير d و s) بتتحسب يوم كامل. */
 function laborVal(w) { return w.h ? 0.5 : w.d !== false ? 1 : 0; }

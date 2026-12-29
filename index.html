@@ -347,6 +347,8 @@ window.addEventListener('error', function (e) {
   .ask-acts .btn { min-height: 46px; }
   body.gate { --bar: 0px; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; padding-inline-start: 0; background: #30251e; }
   .gate #side, .gate #bar, .gate #menuBtn { display: none; }
+  /* تسجيل العمالة أو السيفتي لوحده: من غير قوايم */
+  body.rec { --bar: 0px; padding-inline-start: 0; } .rec #side, .rec #bar, .rec #menuBtn, .rec #vSearchBtn { display: none; }
   .gate header .brand-logo { display: block !important; width: 40px; height: 42px; }
   .gate #acctBtn { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; padding: 5px 16px; }
   .gate main { flex: 1; display: grid; width: 100%; max-width: none !important; padding: 0 !important; }
@@ -1480,25 +1482,27 @@ function renderDuring() {
       (canCode() ? '<button class="btn ghost block" style="margin-top:8px" onclick="vOpenDoc(\'' + p.id + '\',\'coding\')">📐 التكويد والمساقط</button>' : '') + '</div>';
     return;
   }
-  var nPh = 0; d.entries.forEach(function (e) { nPh += e.photos.length; });
+  var nPh = 0, ph = vR.tab(p.id, 'photos') > 0; d.entries.forEach(function (e) { nPh += e.photos.length; }); // ph: من غير صلاحية الصور بتظهر المقايسة بس
   var h = '<div class="card no-print"><div class="row"><div class="grow"><b>' + esc(p.name) + '</b> <span class="chip stage-during">🏗 أثناء الأعمال</span>' +
-    '<div class="muted">' + boqItems().length + ' بند في المقايسة · ' + d.entries.length + ' توثيق · ' + nPh + ' صورة</div></div>' +
-    (run ? '<a class="btn secondary small" target="_blank" href="' + d.folderUrl + '">فولدر التوثيق</a>' : '') +
-    (run && d.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + d.sheetUrl + '">سجل الأعمال</a>' : '') +
-    (p.onlyDuring || !canEng() && !canBefore(p.id) ? '' : '<button class="btn ghost small" onclick="S.mode=\'before\';render()">📐 قبل الأعمال</button>') + '</div>' + chatBtn(p.id) + '</div>';
+    '<div class="muted">' + boqItems().length + ' بند في المقايسة' + (ph ? ' · ' + d.entries.length + ' توثيق · ' + nPh + ' صورة' : '') + '</div></div>' +
+    (run && ph ? '<a class="btn secondary small" target="_blank" href="' + d.folderUrl + '">فولدر التوثيق</a>' : '') +
+    (run && ph && d.sheetUrl ? '<a class="btn secondary small" target="_blank" href="' + d.sheetUrl + '">سجل الأعمال</a>' : '') +
+    (p.onlyDuring || !ph || !canEng() && !canBefore(p.id) ? '' : '<button class="btn ghost small" onclick="S.mode=\'before\';render()">📐 قبل الأعمال</button>') + '</div>' + chatBtn(p.id) + '</div>';
   var bqEd = vBoqEd(p.id);
   if (S.dtab === 'boq' ? !bqEd : !run && S.dtab !== 'report' || S.dtab === 'coding') S.dtab = 'log';
+  if (!ph) S.dtab = bqEd ? 'boq' : '';
   h += (canCode() ? '<div class="row no-print" style="justify-content:flex-end;margin:-4px 0 8px"><button class="btn ghost small" onclick="vOpenDoc(\'' + p.id + '\',\'coding\')">📐 التكويد والمساقط</button></div>' : '') +
-    '<div class="tabs no-print">' + [['log', '📷 التوثيق']].concat(bqEd ? [['boq', 'المقايسة']] : [], [['report', 'التقارير']]).map(function (t) {
+    '<div class="tabs no-print">' + (ph ? [['log', '📷 التوثيق']] : []).concat(bqEd ? [['boq', 'المقايسة']] : [], ph ? [['report', 'التقارير']] : []).map(function (t) {
     return '<button class="' + (S.dtab === t[0] ? 'on' : '') + '" onclick="goDTab(\'' + t[0] + '\')">' + t[1] + '</button>';
   }).join('') + '</div><div id="tab"></div>';
   $('app').innerHTML = h;
   if (S.dtab === 'boq') renderBoq();
+  else if (!ph) $('tab').innerHTML = '<div class="empty">صور التوثيق للمكتب الفني والإدارة الهندسية بس.</div>';
   else if (S.dtab === 'report') renderReportTab();
   else renderWorkLog();
 }
 function goDTab(t) {
-  if (t === 'boq' ? !vBoqEd(S.project.id) : t === 'coding') return;
+  if (t === 'boq' ? !vBoqEd(S.project.id) : t === 'coding' || !vR.tab(S.project.id, 'photos')) return;
   S.dtab = t; render();
 }
 function setVerbatim(v) {
@@ -2003,16 +2007,33 @@ function showSignIn(err) { S.view = 'home'; drawAcct(); render(); loginSheet('',
 function canDocs() { return MOCK ? (!MOCK_OUT && !SB.signedIn() && !/[?&]staff=1/.test(location.search)) || sbDocs() : Auth.hasDrive() || sbDocs(); }
 /** داخل بإيميل الشركة ومن موظفين قطاع المشروعات؟ بيشتغل على المشاريع عن طريق السيرفر (المتعيّن عليها بس، إلا لو من الإدارة الهندسية أو مدير). */
 function sbDocs() { return sectorMember(); }
+/** حساب مفعّل و«الإدارة الفنية» مش من شغله (techOpen في accounts.js)؟ */
+function techShut() { return !!PROF && PROF.status === 'active' && !techOpen(); }
+/** التسجيل المستقل مفتوح من غير «الإدارة الفنية»: عمالة المشروع اللي أنا مكلّف بيه، والمخالفات (تسجيل مسؤول السيفتي، واللي متسجّل عليّ). السيرفر بيرد باللي يخصني بس. */
+function recOk(v) { return v === 'safety' || v === 'labor' && myLabor().length > 0; }
+/** بيرجع لمسار الحضور (light.html): الإجازات وشاشة الحضور بيفتحوا هناك، وأي حاجة تانية بترجع لشاشة الاختيار. */
+function toLight() {
+  var g = (/[?&]go=([^&]*)/.exec(location.search) || [])[1] || '';
+  localStorage.removeItem('hc_ui'); try { sessionStorage.removeItem('v36_p'); } catch (e) { }
+  busy(); location.replace('./?lt=' + (g === 'leaves' || g === 'att' ? g : g && !recOk(g) || location.hash ? 'no' : 'home'));
+}
 function start() {
   if (window.NOFILE) return; // رسالة الاتصال ظاهرة
+  if (SB.signedIn() && techShut()) {
+    var rec = (/[?&]go=([^&]*)/.exec(location.search) || [])[1] || '';
+    if (!recOk(rec)) return toLight();
+    drawAcct(); PUSH.sync(); return rec === 'labor' ? openLabor() : openSafety('', 'home'); // ?go= بيفضل في اللينك علشان التحديث يرجع لنفس الشاشة
+  }
   // راجع من لينك في الإيميل (تأكيد الحساب / باسورد جديد)؟
   var hr = SB.enabled() ? SB.consumeHash() : null;
   if (hr && hr.error) return showSignIn(hr.error);
   if (SB.signedIn() && !PROF) {
     busy('بحمّل حسابك…');
     return loadProfile().then(function () {
-      done(); drawAcct();
-      if (hr && hr.type === 'recovery') { S.view = 'home'; render(); ACC.target = ''; return accMode('newpw'); }
+      done();
+      if (techShut() && !(hr && hr.type === 'recovery')) return start();
+      drawAcct();
+      if (hr && hr.type === 'recovery') { S.view = 'home'; if (techShut()) $('app').innerHTML = ''; else render(); ACC.target = ''; return accMode('newpw'); }
       if (hr && hr.type === 'signup') toast('✔ إيميلك اتأكد', 3500);
       start();
     }).catch(function (e) {
@@ -2049,6 +2070,12 @@ document.addEventListener('click', function (e) { if (e.target && e.target.type 
 var NOTIF_VIEWS = ['leaves', 'accounts', 'projects', 'teams', 'notif', 'labor', 'posts', 'safety'];
 /** صفحات V36 في الإشعار بتيجي x:مسار (زي x:sat/2027-01). */
 function notifView(v) { return NOTIF_VIEWS.indexOf(v) >= 0 || /^x:[A-Za-z0-9\/_-]+$/.test(v || ''); }
+// رجوع بزرار المتصفح لصفحة كانت مفتوحة: لو الحساب اتغيّر أو قفل من ساعتها، الصفحة بتبدأ من الأول
+window.addEventListener('pageshow', function (e) {
+  if (!e.persisted || MOCK) return;
+  var s = SB.session(), t = null; try { t = JSON.parse(localStorage.getItem('hc_tech')); } catch (x) { }
+  if (!PROF !== !s || s && (String(s.email || PROF.email).toLowerCase() !== String(PROF.email).toLowerCase() || t && t.e === String(PROF.email).toLowerCase() && !t.o)) location.reload();
+});
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // النسخة الجديدة بتستلم بعد ما الصفحة تخلص تحميل، علشان ملفات نسختين ما يتخلطوش. وبعدها ملفات التطبيق بتتخزّن كطقم واحد
   var swApp = function () { var c = navigator.serviceWorker.controller; if (c) c.postMessage({ fill: 'app' }); };

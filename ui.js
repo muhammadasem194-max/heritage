@@ -39,6 +39,7 @@ function toggleMenu() {
 function drawNav() {
   document.body.setAttribute('data-view', S.view);
   document.body.classList.toggle('gate', !signedIn());
+  document.body.classList.toggle('rec', techShut()); if (techShut()) return; // تسجيل مستقل من غير «الإدارة الفنية»: مفيش قوايم
   var side = $('side'), y = side.scrollTop;
   side.innerHTML = menuHtml(); side.scrollTop = y;
   var dep = S.view !== 'home' && (deptOf(S.view) || S.view === 'list' || S.view === 'new' || S.view === 'project' || S.view === 'assign' || S.view === 'labor' || S.view === 'safety');
