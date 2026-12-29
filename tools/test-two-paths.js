@@ -1,5 +1,5 @@
 /**
- * node tools/test-two-paths.js [جزء]      الأجزاء: static punch gps clock nav login photos extras leaves sw swtap swfull swbad weak keep (من غير اسم: كلهم مع بعض)
+ * node tools/test-two-paths.js [جزء]      الأجزاء: static punch gps clock saved nav login photos extras leaves sw swtap swfull swbad weak keep (من غير اسم: كلهم مع بعض)
  * المسار الخفيف للحضور (light.html) قصاد التطبيق الكامل، والـ service worker. Chrome مخفي وبيانات وهمية (chrome-lab.js).
  */
 var assert = require('assert'), cp = require('child_process'), fs = require('fs'), path = require('path'), X = require('./chrome-lab.js');
@@ -35,18 +35,12 @@ T.static = async function () {
   // نسخة واحدة من كل دالة بين الملفات المشتركة والتطبيق
   var seen = {}; ['base.js', 'attend-me.js', 'attend-leaves.js', 'attend.js'].concat('index.html').forEach(function (f) { (rd(f).match(/^function [\w$]+/gm) || []).forEach(function (x) { assert.ok(!seen[x], x + ' في ' + f + ' و ' + seen[x]); seen[x] = f; }); });
   ['attPunch(', 'compressImage(', 'attGetPos('].forEach(function (x) { assert.ok(li.indexOf('function ' + x) < 0); }); ok('مفيش نسخة تانية من أي دالة حضور');
-  // اللي اتنقل من attend.js و index.html اتنقل بالحرف
-  var git = function (f) { return cp.execFileSync('git', ['show', OLD + ':' + f], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }).replace(/\r\n/g, '\n'); }, was = git('attend.js'), me = rd('attend-me.js');
-  // المتغيّر بس: بداية المكان بدري، وشرط «قراية جديدة» بقى في attPosNew علشان يتفحص مرتين
-  var swap = function (x, y) { assert.strictEqual(me.split(x).length, 2, x); me = me.replace(x, function () { return y; }); };
-  var a = me.indexOf('/**\n * المسار الخفيف (light.html) بيبدأ'), b = me.indexOf('function attPunch('); me = me.slice(0, a) + me.slice(b); swap('attPunchPos()', 'attGetPos()');
-  a = me.indexOf('/** قراية عمرها age'); b = me.indexOf('/**\n * فاحص لقرايات'); var rule = /return c \? (.*); }/.exec(me.slice(a, b))[1]; me = me.slice(0, a) + me.slice(b);
-  swap('    var near = age', '    var c = ATT_CLOCK, near = age'); swap('    if (!attPosNew(age) && !live)', '    var fresh = c ? ' + rule + ';\n    if (!fresh && !live)'); swap(', age: age, live: !!live };', ' };');
-  assert.strictEqual(me, was.slice(0, was.indexOf('// ---------- النهارده (الإدارة)'))); ok('attend-me.js = أول attend.js القديم بالحرف، غير بداية المكان بدري وفحصه');
-  // attend-leaves.js + attend.js = باقي القديم بالحرف
-  var cut = function (x, p, q) { var i = x.indexOf(p), j = x.indexOf(q); assert.ok(i >= 0 && j > i, p); return [x.slice(0, i), x.slice(i, j), x.slice(j)]; };
-  var c1 = cut(was.slice(was.indexOf('// ---------- النهارده (الإدارة)')), '// ---------- دليل الموظفين', '// ---------- التقارير ----------'), c2 = cut(c1[2], '// ================= الإجازات', '// ================= نسخة تجريبية');
-  assert.strictEqual(rd('attend-leaves.js').split('*/\n').slice(1).join('*/\n'), c1[1] + c2[1]); assert.strictEqual(rd('attend.js').slice(rd('attend.js').indexOf('// ---------- النهارده (الإدارة)')), c1[0] + c2[0] + c2[2]); ok('attend-leaves.js و attend.js = باقي القديم بالحرف');
+  // أي دالة بره القايمة دي لازم تفضل زي آخر نسخة نزلت (v49) بالحرف، علشان مفيش حاجة تتغيّر من غير قصد في v50
+  var git = function (f, v) { return cp.execFileSync('git', ['show', (v || OLD) + ':' + f], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }).replace(/\r\n/g, '\n'); };
+  var parts = function (x) { var o = {}; x.split(/\n(?=(?:function|var) )/).forEach(function (p) { o[/^(?:function|var) ([\w$]+)/.test(p) ? RegExp.$1 : '^'] = p.split('\n/**')[0].split('\n//')[0].trim(); }); return o; };
+  [['attend-me.js', ['ATT', 'attLoadMe', 'attMe', 'attPunch', 'camClose']], ['attend-leaves.js', ['lvFormHtml', 'lvHalfHtml', 'lvHalfOpts', 'lvCount', 'lvType', 'lvSubmit', 'lvMine', 'lvReqList']], ['attend.js', []]].forEach(function (f) {
+    var a = parts(git(f[0], '4007767')), b = parts(rd(f[0])), diff = Object.keys(a).filter(function (k) { return a[k] !== b[k]; }); assert.deepStrictEqual(diff.sort(), f[1].slice().sort(), f[0]);
+  }); ok('attend-me.js و attend-leaves.js و attend.js: الدوال اللي اتغيّرت عن v49 هي المقصودة بس');
   var oi = git('index.html'); rd('base.js').split('\n').slice(4).forEach(function (l) { assert.ok(oi.indexOf(l) >= 0, l); }); ok('base.js من index.html القديم بالحرف');
 };
 
@@ -65,7 +59,55 @@ T.punch = async function () {
   assert.strictEqual(r[0].body.length, 1); assert.ok(JSON.parse(r[0].body[0]).selfie.length > 20000);
   assert.deepStrictEqual(r[1].body, r[0].body); assert.deepStrictEqual(r[2].body, r[0].body); ok('طلب البصمة نفس البايتات بالظبط: v48 = الكامل = الخفيف (' + r[0].body[0].length + ' حرف)');
   assert.strictEqual(r[1].html, r[0].html); assert.strictEqual(r[2].html, r[0].html); assert.ok(/وقت القراية: \d/.test(r[0].after)); assert.strictEqual(noMin(r[2].after), noMin(r[0].after)); assert.strictEqual(noMin(r[1].after), noMin(r[0].after)); ok('شاشة الحضور نفس الـ HTML بالظبط قبل البصمة وبعدها');
-  assert.deepStrictEqual(r[2].acts.filter(function (x) { return x !== 'devStatus'; }), ['me', 'punch', 'me']); assert.strictEqual(r[2].acts.filter(function (x) { return x === 'devStatus'; }).length, 1); ok('الخفيف بيبعت: me و devStatus و punch و me بس');
+  assert.deepStrictEqual(r[2].acts.filter(function (x) { return x !== 'devStatus'; }), ['me', 'punch', 'me']); assert.strictEqual(r[2].acts.filter(function (x) { return x === 'devStatus'; }).length, 0); ok('الخفيف بيبعت: me و punch و me بس (من غير devStatus)');
+};
+
+/** آخر رد محفوظ: الزرار بيظهر قبل السيرفر، ومتى لأ، والرد الجديد ما بيرسمش الزرار والكاميرا مفتوحة أو البصمة بتتبعت. */
+T.saved = async function () {
+  var S = X.files(), KEY = 'JSON.parse(localStorage.hc_me||"null")', NOTE = '($("attNote")||{}).innerText||""', BTN = '(document.querySelector("#attBody .att-btn")||{}).innerText||""';
+  var open = async function (L) { await L.go(); await L.until(CHOICE); await L.ev('openAttend();0'); };
+  var set = function (L, js) { return L.ev('(function(){var o=' + KEY + ',me=o.me,n=me.now;' + js + ';localStorage.hc_me=JSON.stringify(o)})()'); };
+  // رد me بيستنى لحد ما L.hold يخلص
+  var api = function (u, b, L) { if (!/script\.google/.test(u)) { if (L.prof && /my_profile/.test(u)) return [L.prof, 20]; return; } var a = JSON.parse(b || '{}').action; if (a === 'me' && L.bad) return [{ ok: false, code: L.bad, error: 'رفض تجربة' }, 100]; if (a === 'punch' && L.no) return [{ ok: false, error: L.no }, L.slow || 100]; if (a === 'punch' && L.slow) return [{ ok: true, data: { time: '09:00', siteName: 'موقع', late: 0, now: { iso: new Date().toISOString() } } }, L.slow]; if (a === 'devStatus' && L.dev) return [{ ok: true, data: L.dev }, 20]; if (a === 'me') return [{ ok: true, data: Object.assign({}, L.me, { now: Object.assign({}, L.me.now, { iso: new Date().toISOString() }) }) }, L.gas || 50]; };
+  var IN = [{ type: 'in', date: '2026-12-28', time: '08:00', mins: 480, siteName: 'موقع' }], OUT = IN.concat({ type: 'out', date: '2026-12-28', time: '17:00', mins: 1020, siteName: 'موقع' }), base = Object.assign({}, X.ME, { lateOpen: false });
+  await Promise.all([
+    withLab({ set: S, api: api }, async function (L) {
+      L.me = base; await open(L); await L.until(READY); assert.strictEqual(await L.ev(KEY + '.me.email'), X.PROFILE.email);
+      L.gas = 2500; await open(L); await L.until(READY + '&&A.stale', 1500); assert.ok(/بحدّث/.test(await L.ev(NOTE))); assert.ok(/تسجيل حضور/.test(await L.ev(BTN))); await L.ev('window.K=document.querySelector("#attBody .att-btn");0'); await L.until('!A.stale'); assert.strictEqual(await L.ev(NOTE), ''); ok('نفس اليوم: الزرار من المحفوظ قبل رد السيرفر، وسطر «بحدّث» بيختفي مع الرد');
+      assert.ok(await L.ev('K===document.querySelector("#attBody .att-btn")')); ok('الرد زي المعروض: الزرار ما بيترسمش من جديد');
+      L.me = Object.assign({}, base, { today: IN }); await open(L); await L.until(READY + '&&A.stale'); assert.ok(/تسجيل حضور/.test(await L.ev(BTN))); await L.until('!A.stale'); assert.ok(/تسجيل انصراف/.test(await L.ev(BTN))); ok('الرد مختلف عن المحفوظ: الشاشة بتتحدّث');
+      // الكاميرا مفتوحة وقت ما الرد يوصل
+      L.me = Object.assign({}, base, { today: OUT }); await open(L); await L.until(READY + '&&A.stale'); await L.ev('window.K=document.querySelector("#attBody .att-btn");camOpen("out",K);0'); await L.until('A.next'); assert.ok(await L.ev('A.stale&&K.isConnected&&!!CAM')); assert.ok(/اتحدّثت/.test(await L.ev(NOTE))); await L.ev('camClose()'); await L.until('!A.stale'); assert.ok(/تسجيل حضور/.test(await L.ev(BTN))); ok('الكاميرا مفتوحة: الرد بيستنى، وبعد ما تتقفل الشاشة بتتحدّث');
+      // كاميرا الموبايل (input) مفتوحة، وبعدها إلغاء
+      L.me = base; await open(L); await L.until(READY + '&&A.stale'); await L.ev('window.K=document.querySelector("#attBody input[type=file]");K.addEventListener("click",function(e){e.preventDefault()});K.click();0'); await L.until('A.next'); await wait(900); assert.ok(await L.ev('A.stale&&K.isConnected')); await L.ev('K.dispatchEvent(new Event("cancel",{bubbles:true}));0'); await L.until('!A.stale'); ok('كاميرا الموبايل مفتوحة: الرد بيستنى لحد ما تتقفل');
+      // البصمة من المعروض المحفوظ: رد me اللي اتطلب قبلها ما بيتاخدش
+      await L.ev('localStorage.hc_me'); L.gas = 1500; L.slow = 2500; await open(L); await L.until(READY + '&&A.stale'); L.posts.length = 0; await L.ev('window.K=document.querySelector("#attBody .att-btn");0'); await L.ev(PUNCH); await L.until('ATT_SENDING'); await wait(1700); assert.ok(await L.ev('K.isConnected&&ATT_SENDING')); L.me = Object.assign({}, base, { today: IN }); await L.until('$("toast").textContent.indexOf("اتسجّل")>=0'); assert.ok(!await L.ev('localStorage.hc_me')); await L.until(READY + '&&!A.stale'); assert.ok(/تسجيل انصراف/.test(await L.ev(BTN))); assert.strictEqual(acts(L).filter(function (x) { return x === 'punch'; }).length, 1); assert.ok(await L.ev(KEY + '.me.today.length===1')); clean(L); ok('البصمة وهي بتتبعت: مفيش رسم، والمحفوظ بيتمسح، والرد القديم ما بيرجّعش الزرار الغلط');
+      L.slow = 0; L.no = 'إنت مسجّل حضور بالفعل'; await open(L); await L.until(READY + '&&A.stale'); await L.ev(PUNCH); await L.until('!A.stale&&!ATT_SENDING&&$("overlay").style.display!=="flex"'); assert.ok(/مسجّل حضور/.test(L.alerts.join())); L.alerts.length = 0; ok('السيرفر رفض البصمة: رسالته بتظهر، والشاشة بتتحدّث لوحدها'); clean(L);
+      await L.ev('signOutNow()'); assert.ok(!await L.ev('localStorage.hc_me')); ok('تسجيل الخروج بيمسح المحفوظ');
+    }),
+    withLab({ set: S, api: api }, async function (L) {
+      L.me = Object.assign({}, base, { today: OUT, shift: '', month: Object.assign({}, base.month, { shift: '' }) }); await open(L); await L.until(READY); var K0 = await L.ev('localStorage.hc_me');
+      var see = async function (js) { await L.ev('localStorage.hc_me=' + JSON.stringify(K0)); await set(L, js); return L.ev('(function(){var m=attSavedMe();return m&&[m.now.date,m.today.length,m.month?1:0].join()})()'); }, H = 3600000;
+      assert.strictEqual(await see(''), '2026-12-28,2,1'); assert.strictEqual(await see('o.at-=5*' + H), '2026-12-28,2,1'); ok('نفس اليوم بيتعرض');
+      assert.strictEqual(await see('o.at-=23*' + H), '2026-12-29,0,1'); assert.strictEqual(await see('n.date="2026-12-31";me.today[1].date=n.date;o.at-=23*' + H), '2027-01-01,0,0'); ok('يوم جديد وإمبارح انتهى بانصراف: «تسجيل حضور»، وشهر جديد من غير جدول الشهر القديم');
+      var none = { 'إمبارح من غير انصراف': 'me.today.pop();o.at-=23*H', 'إمبارح من غير بصمات': 'me.today=[];o.at-=23*H', 'بعد يومين': 'o.at-=47*H', 'شيفت مسائي يوم جديد': 'me.shift="night";o.at-=23*H', 'شيفت مسائي جاي': 'me.month.shift="night";o.at-=23*H', 'شيفت مسائي عدّى الضهر': 'me.shift="night";o.at-=4*H', 'إمبارح مفتوح وعدّت 6': 'n.mins=60;me.lateOpen=true;o.at-=8*H',
+        'حساب تاني': 'me.email="x@example.invalid"', 'موبايل تاني': 'o.dev="dother"', 'معفي': 'me.exempt=true', 'مش موظف': 'me.employee=false', 'موبايل مش مقبول': 'me.devState="other"', 'كمبيوتر مربوط': 'me.devState="pc"', 'ساعة الموبايل رجعت لورا': 'o.at+=H', 'بعد آخر يوم عمل': 'me.last="2026-12-28";o.at-=23*H' };
+      for (var k in none) assert.strictEqual(await see(none[k].replace(/\bH\b/g, H)), null, k); ok('بيستنى السيرفر: ' + Object.keys(none).join('، '));
+      await L.ev('localStorage.hc_me="{bad"'); assert.strictEqual(await L.ev('attSavedMe()'), null);
+      await L.ev('localStorage.hc_me=' + JSON.stringify(K0)); L.bad = 'X'; await open(L); await L.until('/ما قدرتش/.test(' + NOTE + ')'); assert.ok(await L.ev(READY)); clean(L); L.bad = ''; await L.ev('$("attNote").querySelector("button").click()'); await L.until('!A.stale'); ok('التحديث فشل: سطر وزرار «جرّب تاني»، والزرار شغال');
+      L.bad = 'DEVICE'; L.dev = { state: 'other' }; await open(L); await L.until('$("devLock")'); assert.ok(!await L.ev('localStorage.hc_me')); ok('السيرفر رفض الموبايل: شاشة القفل، والمحفوظ بيتمسح'); L.bad = ''; L.dev = null; L.alerts.length = 0;
+      L.posts.length = 0; await open(L); await L.until(READY); await wait(300); assert.ok(acts(L).indexOf('devStatus') < 0); L.me = Object.assign({}, base, { role: 'admin', devState: 'other' }); L.posts.length = 0; L.dev = { state: 'other', admin: true }; await open(L); await L.until('/جهازك المسجّل بس/.test($("attBody").innerText)'); await wait(300); assert.ok(acts(L).indexOf('devStatus') >= 0 && !await L.ev('!!$("devLock")')); ok('devStatus: مش بيتبعت للموظف العادي، وبيتبعت لمدير من جهاز تاني بس، ومن غير قفل'); L.dev = null;
+      L.me = Object.assign({}, base, { today: IN, balance: { year: 2026, remaining: 7, used: 0, pending: 0, annual: 21, casualUsed: 0, casualMax: 6 }, leaves: [] }); await open(L); await L.until(READY + '&&!A.stale'); L.gas = 1500; L.me.balance.remaining = 5; await open(L); await L.until(READY + '&&A.stale'); await L.ev('toLeaves();0'); await L.until('$("lvBody")&&/5/.test($("lvBody").querySelector(".rep-stats b").textContent)'); assert.ok(!await L.ev('A.stale')); ok('الإجازات بتستنى رد السيرفر، مش من المحفوظ');
+      L.gas = 0; await open(L); await L.until(READY + '&&!A.stale'); L.prof = Object.assign({}, X.PROFILE, { status: 'suspended' }); await open(L); await L.until('/app=1/.test(location.search)&&document.querySelector(".acc-status")'); ok('حساب اتوقف: المحفوظ ما بيعدّيش حالة الحساب'); L.errs.length = 0;
+    }),
+    // C: الجلسة بتتجدد في شاشة الاختيار
+    withLab({ set: S, signed: false, api: function (u, b, L) { if (/auth\/v1\/token/.test(u)) { L.ren = (L.ren || 0) + 1; return L.dead ? null : [{ access_token: 'new', refresh_token: 'new2', expires_in: 3600, user: { email: X.PROFILE.email } }, 50]; } } }, async function (L) {
+      var ses = function (ms) { return 'localStorage.hc_dev="d' + 'a'.repeat(24) + '";localStorage.hc_sb=JSON.stringify({access:"old",refresh:"r",exp:Date.now()+' + ms + ',email:"' + X.PROFILE.email + '"})'; };
+      await L.go(); await L.until('document.querySelector(".gate-in")'); assert.strictEqual(await L.ev('document.querySelectorAll("link[rel=preconnect]").length'), 0); await L.ev(ses(600000)); await L.go(); await L.until(CHOICE); await wait(1500); assert.strictEqual(L.ren || 0, 0); assert.strictEqual(await L.ev('document.querySelectorAll("script[src]").length'), 0);
+      var cfg = rd('config.js'), hs = await L.ev('HOSTS'); assert.ok(cfg.indexOf(hs[0]) >= 0 && cfg.indexOf(hs[1] + '/') >= 0); assert.strictEqual(await L.ev('document.querySelectorAll("link[rel=preconnect][crossorigin=anonymous]").length'), 3); ok('شاشة الاختيار: الاتصالات بس، ومفيش طلب ولو الجلسة لسه طويلة مفيش تجديد');
+      await L.ev(ses(30000)); await L.go(); await L.until(CHOICE); await L.until('JSON.parse(localStorage.hc_sb).access==="new"'); assert.strictEqual(L.ren, 1); assert.ok(await L.ev(CHOICE + '&&S.view==="home"')); L.posts.length = 0; await L.ev('openAttend();0'); await L.until(READY); assert.strictEqual(L.ren, 1); assert.strictEqual(JSON.parse(L.posts[0]).token, 'new'); clean(L); ok('الجلسة قرّبت تخلص: بتتجدد مرة واحدة في شاشة الاختيار، والحضور بياخد الجديدة');
+    })
+  ]);
 };
 
 T.gps = function () {
@@ -184,7 +226,8 @@ T.clock = function () {
       assert.ok(acts(L).indexOf('punch') < 0, 'مكان قديم اتبعت'); assert.ok(/مكان قديم/.test(L.alerts.join()), L.alerts.join()); L.alerts.length = 0;
       // نفس الساعة الغلط، والقراية جديدة فعلًا بوقت القمر الصناعي
       await L.pre('G.old=0'); await L.go(); await L.until(rev ? HOME : CHOICE); await L.ev(rev ? 'go("att");0' : 'openAttend();0'); await L.until(READY);
-      if (!rev) { assert.ok(await L.ev('attEarlyOk(ATT_EARLY.pos)')); await L.ev('window.W0=G.w'); }
+      if (!rev) { // الزرار ظهر من المحفوظ: القراية ما بتتاخدش قبل ما وقت السيرفر يتعرف
+        assert.ok(await L.ev('A.stale&&ATT_CLOCK===null&&!attEarlyOk(ATT_EARLY.pos||{timestamp:TRUE(),coords:{latitude:30,longitude:31,accuracy:5}})')); await L.until('!A.stale&&ATT_EARLY.pos'); assert.ok(await L.ev('attEarlyOk(ATT_EARLY.pos)')); await L.ev('window.W0=G.w'); }
       await L.ev(PUNCH); await L.until('$("toast").textContent.indexOf("اتسجّل")>=0'); if (!rev) assert.strictEqual(await L.ev('G.w-W0'), 0); clean(L);
     });
   };
@@ -256,7 +299,8 @@ T.leaves = async function () {
       clean(L); out.body = L.posts.filter(function (b) { return /^(leaveRequest|leaveDecide|leaveReport|leaves)$/.test(JSON.parse(b).action); }); return out;
     });
   }, N = X.files(), O = X.files(OLD);
-  var a = await Promise.all([run(O, '', false), run(N, '?app=1', false), run(N, '', true)]); assert.deepStrictEqual(a[1], a[0]); assert.deepStrictEqual(a[2], a[0]); assert.ok(a[0].body.length >= 2); ok('الموظف: الرصيد والطلبات والنموذج، والطلب نفسه، والتقرير الطبي: v48 = الكامل = مسار الحضور');
+  var a = await Promise.all([run(O, '', false), run(N, '?app=1', false), run(N, '', true)]), P = /<div class="muted">الطلب بيروح لمدير قسمك[^<]*<\/div>/; assert.ok(P.test(a[0].form) && !/الطلب بيروح|مجلس الإدارة/.test(a[1].form + a[2].form));
+  a[0].form = a[0].form.replace(P, '').replace('عذر تأخير', 'إذن تأخير'); assert.deepStrictEqual(a[1], a[0]); assert.deepStrictEqual(a[2], a[0]); assert.ok(a[0].body.length >= 2); ok('الموظف: الرصيد والطلبات والنموذج، والطلب نفسه، والتقرير الطبي: v48 = الكامل = مسار الحضور');
   var b = await Promise.all([run(O, '', false, true), run(N, '', true, true)]); assert.deepStrictEqual(b[1], b[0]); ok('اللي بيوافق: الطلبات والأرصدة والموافقة زي v48، والعدد ظاهر على التبويب، والبصمة شغالة بعد الرجوع');
 };
 

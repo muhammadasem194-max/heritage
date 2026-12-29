@@ -173,9 +173,9 @@
  * المسار الخفيف: شاشة الاختيار، والحضور والانصراف. مفيش هنا أي قاعدة ولا حساب للحضور:
  * الشاشة والبصمة والكاميرا من attend-me.js، والدخول من accounts.js، نفس الملفات اللي التطبيق الكامل بيستخدمها.
  */
-var FILES = ['base.js?v=49', 'icons.js?v=49', 'config.js?v=49', 'attend-core.js?v=49', 'attend-me.js?v=49', 'sb.js?v=49', 'accounts.js?v=49', 'refresh.js?v=49'];
+var FILES = ['base.js?v=50', 'icons.js?v=50', 'config.js?v=50', 'attend-core.js?v=50', 'attend-me.js?v=50', 'sb.js?v=50', 'accounts.js?v=50', 'refresh.js?v=50'];
 // الإجازات بتنزل لما تتفتح بس، والتقرير الطبي لما يتفتح بس، علشان البصمة تفضل خفيفة
-var LEAVE = ['sector.js?v=49', 'attend-leaves.js?v=49'], REPORT = ['xlsx.js?v=49', 'photos.js?v=49'];
+var LEAVE = ['sector.js?v=50', 'attend-leaves.js?v=50'], REPORT = ['xlsx.js?v=50', 'photos.js?v=50'];
 var V = FILES[0].split('v=')[1], EN = document.documentElement.lang === 'en', DEMO = /[?&]mock=1/.test(location.search);
 if (EN) FILES.unshift('i18n.js?v=' + V); // الترجمة للي مختار الإنجليزي بس
 if (DEMO) FILES.push('sector.js?v=' + V, 'attend.js?v=' + V); // النسخة التجريبية بس
@@ -246,10 +246,26 @@ function render() {
   id('title').textContent = lv ? (EN ? 'Leaves' : 'الإجازات') : att ? (EN ? 'Attendance' : 'الحضور والانصراف') : EN ? 'Egyrestorer' : 'المرمم المصري';
   if (att && inn) return lv ? renderLeaves() : renderAtt();
   id('app').innerHTML = !inn ? '<section class="gate-in"><img src="logo.svg" alt="Egyrestorer">' + (EN ? '' : '<p>الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر</p>') + '</section>' : '<div class="hello"><h2>' + (EN ? 'Choose where to go' : 'اختار اللي هتشتغل عليه') + '</h2></div><div class="pick2">' +
-    '<button class="main" onclick="openAttend()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>' + (EN ? 'Attendance' : 'الحضور والانصراف') + '</b><small>' + (EN ? 'Check in and out from your site' : 'سجّل حضورك وانصرافك من موقعك') + '</small></span></button>' +
+    '<button class="main" onpointerdown="warm()" onclick="openAttend()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>' + (EN ? 'Attendance' : 'الحضور والانصراف') + '</b><small>' + (EN ? 'Check in and out from your site' : 'سجّل حضورك وانصرافك من موقعك') + '</small></span></button>' +
     '<button onclick="openFull()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M9 11h.01M15 11h.01"/></svg><span><b>' + (EN ? 'Technical Management' : 'الإدارة الفنية') + '</b><small>' + (EN ? 'Projects, departments and the rest of the app' : 'المشروعات والإدارات وباقي التطبيق') + '</small></span></button></div>';
-  if (inn) pending();
+  if (inn) { pending(); warm(); }
   window.scrollTo(0, 0);
+}
+/** وإحنا في شاشة الاختيار: الاتصال بالسيرفرات بيتفتح بدري (من غير أي طلب). نفس عناوين config.js وتحويلة جوجل. */
+var HOSTS = ['https://ugrpvcjtvnnjdusitqyo.supabase.co', 'https://script.google.com', 'https://script.googleusercontent.com'];
+function warm() {
+  if (DEMO || S.view !== 'home' || !signedIn()) return;
+  [].forEach.call(document.querySelectorAll('link[rel=preconnect]'), function (l) { l.remove(); });
+  HOSTS.forEach(function (h) { var l = document.createElement('link'); l.rel = 'preconnect'; l.crossOrigin = 'anonymous'; l.href = h; document.head.appendChild(l); });
+}
+var RENEWING = false;
+/** الجلسة قرّبت تخلص (نفس شرط SB.fresh): بتتجدد هنا بدل ما الموظف يستناها بعد ما يدوس. */
+function early() {
+  var s = null; try { s = JSON.parse(localStorage.getItem('hc_sb')); } catch (e) { }
+  if (DEMO || RENEWING || S.view !== 'home' || !s || !s.refresh || s.exp - Date.now() > 90000 || navigator.onLine === false) return;
+  RENEWING = true;
+  var end = function () { RENEWING = false; if (S.view === 'home' && !signedIn()) render(); };
+  need().then(function () { return SB.fresh(); }).then(end, end);
 }
 /** صور مستنية رفع (upload.js في التطبيق الكامل هو اللي بيرفعها). بنقرا بس، ولو المخزن مش موجود ما بنعملوش. */
 function pending() {
@@ -273,7 +289,7 @@ function pending() {
 // ---------- الدخول (accounts.js) ----------
 function login() { wait(EN ? 'Loading…' : 'جاري التحميل…'); need().then(function () { wait(); loginSheet(); }, function () { noFiles(); }).catch(function (e) { wait(); alert(e.message); }); }
 function showSignIn(err) { S.view = 'home'; render(); loginSheet('', '', err); }
-function signOutNow() { SB.signOut(); PROF = null; A.me = null; ATT_EARLY = null; S.view = 'home'; render(); }
+function signOutNow() { SB.signOut(); PROF = null; A.me = null; A.stale = false; A.next = null; ATT_EARLY = null; S.view = 'home'; render(); }
 
 // ---------- الحضور ----------
 /** بياناتي وبيانات الحضور والمكان بيبدأوا مع بعض. الشاشة نفسها attMe في attend-me.js. */
@@ -281,15 +297,19 @@ function openAttend() {
   tapped(1);
   wait(EN ? 'Loading…' : 'جاري التحميل…');
   return need().then(function () {
-    hook(); tapped(0); A.me = null; S.view = 'att'; $('app').innerHTML = ''; attPosEarly();
+    hook(); tapped(0); A.me = null; A.stale = false; A.next = null; ATT_PICK = false; S.view = 'att'; $('app').innerHTML = ''; attPosEarly();
     if (!SB.signedIn()) return render(); // التجريبي من غير حساب
-    busy('بحمّل بياناتك…');
-    var me = attOnce('me'); me.catch(function () { });
+    var old = attSavedMe(), n = ME_N, me = attOnce('me'); me.catch(function () { });
+    if (old) { A.me = old; A.stale = true; done(); render(); attNote('wait'); } else busy('بحمّل بياناتك…'); // الزرار من آخر رد محفوظ
     return loadProfile().then(function (p) {
-      if (p.status !== 'active') return openFull(); // حالة الحساب بتظهر هناك زي العادي
-      devGate();
-      return me.then(function (r) { A.me = r; done(); if (S.view === 'att') render(); pushSync(); });
+      if (p.status !== 'active') { attDropMe(); return openFull(); } // حالة الحساب بتظهر هناك زي العادي
+      return me.then(function (r) {
+        if (old) attFresh(r, n); else { A.me = r; done(); if (S.view === 'att') render(); }
+        if (r.devState !== 'ok') devGate(); // me بيفحص الموبايل بنفسه. ده لمدير من جهاز تاني بس: التنبيه بيوصل زي ما هو
+        pushSync();
+      });
     }).catch(function (e) {
+      if (old) return attFreshErr(e);
       fail(e);
       if (S.view !== 'att' || A.me) return;
       render0();
@@ -318,7 +338,10 @@ function toLeaves() {
   return need(LEAVE).then(function () {
     done(); if (S.view !== 'att') return;
     if (!HOOKED.renderLeaves) { var rep = window.lvReport; window.lvReport = function (id, from) { busy('بفتح التقرير…'); need(REPORT).then(function () { rep(id, from); }, function () { done(); alert(EN ? 'Connection problem. Try again.' : 'مشكلة في الاتصال. جرّب تاني.'); }); }; }
-    after('renderLeaves'); S.from = 'home'; openLeaves();
+    after('renderLeaves'); S.from = 'home';
+    if (!A.stale) return openLeaves();
+    busy('بحمّل بياناتك…'); // الرصيد والطلبات من السيرفر، مش من المحفوظ
+    return (A.next ? Promise.resolve(A.next) : attOnce('me')).then(function (r) { done(); if (S.view !== 'att') return; A.me = r; A.stale = false; A.next = null; openLeaves(); }).catch(fail);
   }, function () { noFiles(true); });
 }
 /** السحب لتحت (refresh.js): نفس تحديث الحضور في التطبيق الكامل، بياناتي من الأول. */
@@ -346,6 +369,8 @@ document.addEventListener('click', function (e) {
   if (S.view === 'att' && window.A && A.me && e.target.closest && e.target.closest('#attBody label.btn, #attBody [onclick^="camOpen"], #camGo')) attPosEarly();
 }, true);
 
+document.addEventListener('visibilitychange', function () { if (!document.hidden && S.view === 'home') { warm(); early(); } });
+
 // ---------- البداية ----------
 (function () {
   var q = location.search, off = /[?&]app=/.test(q);
@@ -361,6 +386,7 @@ document.addEventListener('click', function (e) {
     setTimeout(function () { if (left > 0) { left = -1; worker(); } }, 30000);
   });
   function worker() {
+    early();
     var sw = navigator.serviceWorker;
     if (!sw || location.protocol !== 'https:') return;
     sw.register('sw.js').then(function (r) {
@@ -371,7 +397,7 @@ document.addEventListener('click', function (e) {
     }).then(function (r) { if (EN) r.active.postMessage({ fill: 'en' }); }).catch(function () { });
   }
   // نسخة جديدة نزلت: بتستلم وإحنا في شاشة الاختيار بس. لو الحضور مفتوح بتستنى للمرة الجاية
-  function idle() { return S.view === 'home' && document.getElementById('overlay').style.display !== 'flex' && document.getElementById('menu').classList.contains('hide'); }
+  function idle() { return S.view === 'home' && !RENEWING && document.getElementById('overlay').style.display !== 'flex' && document.getElementById('menu').classList.contains('hide'); }
   if (!navigator.serviceWorker) return;
   navigator.serviceWorker.addEventListener('message', function (e) {
     var v = e.data && e.data.go, n = e.data && e.data.ver;

@@ -582,6 +582,9 @@
     // ===== الإجازات =====
     'طلب إجازة': 'Leave request', 'طلب': 'request', 'إجازة': 'leave', 'الرصيد': 'Balance', 'متبقي': 'remaining', 'رصيدك المتبقي': 'Your remaining balance',
     'أرصدة الإجازات': 'Leave balances', 'أرصدة القسم': 'Department balances', 'بتاعتي': 'Mine',
+    'إذن تأخير': 'Late permission', 'ساعة': 'hour', 'ساعتين': '2 hours', '٣ ساعات': '3 hours', 'التأخير لحد المدة دي ما بيتحسبش': 'lateness up to this time is not counted',
+    'لو اتأخرت لظرف طارئ: اختار المدة واليوم واكتب السبب. لو اتوافق عليه، التأخير لحد المدة دي ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك. والتأخير اللي بعد المدة بيتحسب عادي.': 'If you were late for an urgent reason: choose the duration and the day, and write the reason. If approved, lateness up to this duration does not use a grace time or count as a violation, and is not taken from your balance. Lateness beyond it counts as usual.',
+    'بحدّث بياناتك': 'Updating your data', 'ما قدرتش أحدّث بياناتك. المعروض آخر حاجة محفوظة.': 'Could not update your data. This is the last saved view.', 'بياناتك اتحدّثت.': 'Your data was updated.', 'اعرضها': 'Show it',
     'اعتيادية': 'Annual', 'عارضة': 'Casual', 'مرضي': 'Sick', 'مرضية': 'Sick', 'بدون أجر': 'Unpaid',
     'اختار نوع الإجازة': 'Choose the leave type', 'اختار تاريخ البداية والنهاية': 'Choose the start and end dates',
     'تاريخ النهاية قبل البداية': 'The end date is before the start date',
