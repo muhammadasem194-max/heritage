@@ -232,7 +232,7 @@ var SBMock = {
         labor_due: act ? projs(me).filter(function (p) { return recs(p.id) && !laborRow(p.id, today()); }).map(function (p) { return { id: p.id, name: p.name }; }) : [],
         safety_lead: Object.keys(d.safe).filter(function (k) { return safe(k); }), cases_due: act ? d.cases.filter(function (c) { return c.kind === 'violation' && c.status === 'pending' && c.user !== me.id && (runsP(me, c.project) || head && !bossesOf(c.project).length); }).length : 0,
         labor_lead: Object.keys(d.leads).filter(function (k) { var l = leadOf(k); return l && l.id === me.id; }),
-        all_projects: all, projects: sect(me) ? projs(me).map(function (p) { p.unread = chatMsgs(p.id).filter(function (m) { return m.user !== me.id && !m.deleted && m.id > (d.reads[p.id + me.id] || 0); }).length; return p; }) : [], unread: d.notes.filter(function (n) { return n.user === me.id && !n.read_at; }).length });
+        view_projects: all, all_projects: sup || act && me.departments.some(function (y) { return y.id !== 'eng_tender' && isEng(y.id) || inSector(y.id) && y.role === 'admin'; }), projects: sect(me) ? projs(me).map(function (p) { p.unread = chatMsgs(p.id).filter(function (m) { return m.user !== me.id && !m.deleted && m.id > (d.reads[p.id + me.id] || 0); }).length; return p; }) : [], unread: d.notes.filter(function (n) { return n.user === me.id && !n.read_at; }).length });
       else if (fn === 'admin_users') out = d.users.filter(canManage).map(pub).reverse();
       else if (fn === 'approve_user') {
         if (!t || !canManage(t)) throw new Error('الحساب ده مش من صلاحيتك');

@@ -172,9 +172,9 @@ var vR = {
   eng: function () { return canEng(); },
   mgr: function (pid) { return !!pid && (PROF && PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; }); },
   inP: function (pid) { return !!pid && myProjs().some(function (p) { return p.id === pid; }); },
-  seesP: function (pid) { return !pid || isSuper() || techAll() || seesAllProjects() || vR.inP(pid) || vR.fin() || vR.proc() || vR.hr(); },
+  seesP: function (pid) { return !pid || isSuper() || techAll() || viewsAllProjects() || vR.inP(pid) || vR.fin() || vR.proc() || vR.hr(); },
   /** داخل المشروع كله (الفريق والتقارير والتوثيق والجودة...). المشتريات والمالية من غير تعيين على المشروع: لأ. */
-  full: function (pid) { return !pid || isSuper() || techAll() || seesAllProjects() || vR.inP(pid) || vR.hr() || vR.head(); },
+  full: function (pid) { return !pid || isSuper() || techAll() || viewsAllProjects() || vR.inP(pid) || vR.hr() || vR.head(); },
   /** مستوى التبويب في المشروع للحساب ده: 0 مقفول، 1 يشوف، 2 يشوف ويسجّل. contract = العقد والمستخلصات. من غير مشروع: أعلى مستوى عنده. */
   tab: function (pid, k) { return vC('tb:' + (pid || '') + ':' + k, function () { return pid ? vTabLv(pid, k) : vProjects(true).reduce(function (m, p) { return Math.max(m, vR.tab(p.id, k)); }, 0); }); },
   any: function (k, n) { return vR.tab('', k) >= (n || 1); },
@@ -252,6 +252,7 @@ function vTabLv(pid, k) {
   if (k === 'docs') return vEngAny() ? 2 : Math.min(n, 1);
   if (k === 'plan') return memberOf('eng_arch') || vR.adm('engineering') ? 2 : Math.min(n, 1);
   if (k === 'boq' && vEngAny()) return 2;
+  if (k === 'boq' && memberOf('eng_tender')) return ['projects', 'restoration', 'siteeng', 'techoffice'].some(memberOf) ? Math.max(n, 1) : 1; // قسم العطاءات: يشوف الحصر من غير تسجيل (phase31)
   return n;
 }
 /** صور التوثيق وعددها (نفس v36_photo_lv في phase29): المكتب الفني والإدارة الهندسية، والمالك، وعضو المجلس عرض. غيرهم لأ، حتى مدير المشروع. */
@@ -283,7 +284,7 @@ function vTabLv0(pid, k) {
   if (k === 'boq') { if (vR.proc() || vR.fin()) up(1); if (vR.adm('techoffice')) up(2); return n; }
   if (vR.hr()) up(1);
   // التوثيق الفوتوغرافي بيسجّل فيه المكتب الفني بس. الباقي بحكم وظيفته بيشوفه.
-  if (seesAllProjects()) up(vR.adm('techoffice') ? VPR.toh.a[k] : vR.adm('engineering') && k !== 'plan' && k !== 'team' && k !== 'photos' ? 2 : 1);
+  if (viewsAllProjects()) up(vR.adm('techoffice') ? VPR.toh.a[k] : vR.adm('engineering') && k !== 'plan' && k !== 'team' && k !== 'photos' ? 2 : 1);
   return n;
 }
 var VROLE = { mgr: 'مدير المشروع', head: 'رئيس قطاع المشروعات', proc: 'مدير المشتريات', fin: 'المدير المالي', hr: 'مدير الموارد البشرية', sup: 'عضو مجلس إدارة بس' };

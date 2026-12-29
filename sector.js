@@ -51,6 +51,10 @@ function canProj() { return SB.signedIn() && (sectorHead() || adminDepts().some(
 function seesNames() { return isSuper() || adminDepts().some(onProjects) || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.role === 'manager'; })); }
 /** يشوف كل المشروعات؟ (غيره بيشوف المتعيّن عليها بس). دخول جوجل بتاع الإدارة بيشوف الكل. */
 function seesAllProjects() { return !SB.signedIn() || Auth.hasDrive() || !!(PROF && PROF.all_projects); }
+/** يشوف كل المشروعات، حتى لو بيكتب في المتعيّن عليها بس (قسم الدراسات والعطاءات: view_projects من phase31). */
+function viewsAllProjects() { return seesAllProjects() || !!(PROF && PROF.view_projects); }
+/** يكتب في المشروع ده زي الإدارة الهندسية: كل المشروعات، أو قسم العطاءات في المتعيّن عليه بس. السيرفر (driveOp_) بيمنع الباقي. */
+function writesProject(pid) { return seesAllProjects() || !techAll() && !!(PROF && PROF.view_projects) && myProjs().some(function (p) { return p.id === pid; }); }
 /** مدير المشروع ده، أو حد بيشوف كل المشروعات (مدير، أو الإدارة الهندسية)؟ هو اللي بيجهّز المشروع والمقايسة والتكويد. موظف المكتب الفني ليه التوثيق والتقارير بس. */
 function runsProject(pid) { return seesAllProjects() || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; })); }
 function projChip(p) { return p.building ? '<span class="chip code">' + esc(p.building) + '</span>' : '<span class="chip">لسه من غير توثيق</span>'; }
@@ -81,7 +85,7 @@ function secReady() {
 }
 function secRR() { var y = window.scrollY; render(); window.scrollTo(0, y); }
 function secErr() { return SEC.err ? '<div class="alert err">' + esc(SEC.err) + '</div>' : ''; }
-function secNoProjects() { return seesAllProjects() ? 'لسه مفيش مشروعات.' : 'إنت لسه مش متعيّن على مشروع. كلّم رئيس القطاع.'; }
+function secNoProjects() { return viewsAllProjects() ? 'لسه مفيش مشروعات.' : 'إنت لسه مش متعيّن على مشروع. كلّم رئيس القطاع.'; }
 
 // ================= الإدارة الهندسية =================
 function renderDocs() {

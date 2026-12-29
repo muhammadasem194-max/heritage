@@ -83,10 +83,10 @@ function myEntryWithin(e, days) {
   return e.uid ? e.uid === me : !!e.by && (e.by === PROF.full_name || e.by === PROF.email);
 }
 /** مدير المشروع بيشوف التوثيق وينزّله بس. لو ليه وظيفة بتشوف كل المشروعات (رئيس قطاع أو إدارة، أو الإدارة الهندسية) بيوثّق ويعدّل بحكم وظيفته. */
-function canDocument(pid) { return seesAllProjects() || !runsProject(pid); }
+function canDocument(pid) { return writesProject(pid) || !viewsAllProjects() && !runsProject(pid); }
 /** اللي بيشوفوا كل المشروعات في أي وقت، واللي وثّق لحد آخر اليوم. الصور اللي لسه بتترفع مالهاش دعوة بالقفل ده. */
-function canEditEntry(pid, e) { return seesAllProjects() || canDocument(pid) && myEntryWithin(e, EDIT_DAYS); }
-function canDeleteEntry(pid, e) { return seesAllProjects() || canDocument(pid) && myEntryWithin(e, 1); }
+function canEditEntry(pid, e) { return writesProject(pid) || canDocument(pid) && myEntryWithin(e, EDIT_DAYS); }
+function canDeleteEntry(pid, e) { return writesProject(pid) || canDocument(pid) && myEntryWithin(e, 1); }
 function entryById(id) { return S.project.during.entries.filter(function (x) { return x.id === id; })[0]; }
 /** بعد نص الليل والشاشة لسه مفتوحة: نقول السبب ونشيل الزراير. */
 function entryOpen(id) {

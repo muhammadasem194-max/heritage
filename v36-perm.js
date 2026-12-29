@@ -104,7 +104,7 @@ function vLvOf(pid, p, k, val) {
   if (k === 'req') return n;
   if (k === 'rec') { if (proc && !vR.pcNew()) up(1); return n; } // على النظام الجديد: مستواه في المشتريات مش معروف هنا (vPpPc)
   if (k === 'buy') { if (proc || fin) up(2); return n; }
-  if (k === 'boq') { if (proc || fin) up(1); if (adm('techoffice') || reg) up(2); return n; }
+  if (k === 'boq') { if (proc || fin) up(1); if (adm('techoffice') || reg) up(2); return reg || !has('eng_tender') ? n : p.deps.some(function (x) { return inSector(x.id); }) ? Math.max(n, 1) : 1; }
   if (adm('hr')) up(1);
   if (eng || p.deps.some(function (x) { return x.role === 'admin' && inSector(x.id); })) up(adm('techoffice') ? VPR.toh.a[k] : adm('engineering') && k !== 'plan' ? 2 : 1);
   if (k === 'docs') return reg ? 2 : Math.min(n, 1);

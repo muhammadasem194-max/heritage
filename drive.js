@@ -658,7 +658,7 @@ var SERVER = (function () {
       return D.projects().then(function (list) {
         if (!list) return self.listFolders();
         siteNames = {}; list.forEach(function (p) { siteNames[p.id] = p.name; });
-        if (MOCK && !seesAllProjects()) list = list.filter(function (p) { return PROF.projects.some(function (x) { return x.id === p.id; }); }); // نفس فلتر السيرفر (driveOp_)
+        if (MOCK && !viewsAllProjects()) list = list.filter(function (p) { return PROF.projects.some(function (x) { return x.id === p.id; }); }); // نفس فلتر السيرفر (driveOp_)
         return list;
       });
     },
