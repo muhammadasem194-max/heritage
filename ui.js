@@ -114,7 +114,7 @@ function askBox(o) {
   return new Promise(function (res) {
     var b = $('ask'), was = document.activeElement;
     function end(v) { b.classList.add('hide'); b.innerHTML = ''; b.onclick = b.onkeydown = null; if (was && was.isConnected) was.focus(); res(v); }
-    b.innerHTML = '<div class="login-box" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askP"><div class="dept-ic ask-ic">' + ic(o.icon) + '</div><h2 id="askT">' + esc(o.title) + '</h2><div id="askP" class="' + (o.warn ? 'alert warn' : 'muted') + '">' + esc(o.text) + '</div>' +
+    b.innerHTML = '<div class="login-box" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askP"><div class="dept-ic ask-ic">' + ic(o.icon) + '</div><h2 id="askT">' + esc(o.title) + '</h2><div id="askP" class="' + (o.warn ? 'alert warn' : 'muted') + '" style="white-space:pre-line">' + esc(o.text) + '</div>' +
       '<div class="ask-acts"><button class="btn" data-a="1">' + esc(o.ok) + '</button><button class="btn secondary" data-a="0">' + esc(o.cancel) + '</button></div></div>';
     b.classList.remove('hide');
     b.onclick = function (e) { var t = e.target.closest('[data-a]'); if (t) end(t.getAttribute('data-a') === '1'); else if (e.target === b) end(false); };

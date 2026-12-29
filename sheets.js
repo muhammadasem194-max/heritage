@@ -27,14 +27,14 @@ function hrTabs() {
 /** f = {q, dept, proj}. بيانات الموظف من دليل الموظفين. */
 function fltHit(f, email, name) {
   if (!nameHit(f.q, name, email)) return false;
-  var u = staffOf(email), ds = u ? u.departments : [], ps = u ? u.projects : [];
+  var u = staffOf(email), ds = u ? u.departments : [], ps = u ? f === SH ? u.projects.concat(u.gone || []) : u.projects : []; // الشيت والمرتبات: ومشروعات اللي حسابه اتقفل (gone)
   return (!f.dept || lvDeptHit(ds, f.dept)) && (!f.proj || ps.some(function (p) { return p.id === f.proj; }));
 }
 function fltOpt(v, t, sel, nt) { return '<option' + (nt ? ' class="nt"' : '') + ' value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(t) + '</option>'; }
 /** obj = اسم المتغير اللي فيه الفلتر، cb = اللي بيرسم القايمة بعد التغيير. */
 function fltHtml(f, obj, cb) {
   var ds = [], ps = {};
-  (STAFF.list || []).forEach(function (u) { ds = ds.concat(u.departments); u.projects.forEach(function (p) { ps[p.id] = p.name; }); });
+  (STAFF.list || []).forEach(function (u) { ds = ds.concat(u.departments); (f === SH ? u.projects.concat(u.gone || []) : u.projects).forEach(function (p) { ps[p.id] = p.name; }); });
   var dl = Object.keys(DEPT_AR).filter(function (d) { return lvDeptHit(ds, d); }), pl = Object.keys(ps).sort(function (a, b) { return ps[a].localeCompare(ps[b], 'ar'); });
   return '<input data-q type="search" placeholder="🔍 ابحث باسم الموظف" aria-label="ابحث باسم الموظف" value="' + esc(f.q) + '" oninput="' + obj + '.q=this.value;' + cb + '">' +
     (dl.length || pl.length ? '<div class="emp-two"><div><label>القطاع أو الإدارة</label><select data-q onchange="' + obj + '.dept=this.value;' + cb + '">' + fltOpt('', 'الكل', f.dept) + dl.map(function (d) { return fltOpt(d, DEPT_AR[d], f.dept); }).join('') + '</select></div>' +

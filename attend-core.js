@@ -932,7 +932,7 @@ function attFaceRecheck(store, emps) {
 /** أجزاء الموارد البشرية في الحضور (شاشة «صلاحيات الإدارات»): كل طلب محتاج أنهي جزء وأنهي مستوى (1 يشوف، 2 يشوف ويسجّل).
  *  اللي مش هنا (السيلفي، والصورة المرجعية، وإعادة فحصها) لمدير الموارد البشرية والمالك بس. */
 var ATT_HR = { day: ['att', 1], report: ['att', 1], fixList: ['fix', 1], fixOut: ['fix', 2], leaves: ['leave', 1], leaveDecide: ['leave', 1], leaveAdd: ['leave', 2], siteProjects: ['site', 1], saveSite: ['site', 2],
-  saveEmployee: ['set', 2], saveLast: ['set', 2], clearShifts: ['set', 2], saveSettings: ['set', 2], devApprove: ['dev', 2], devReset: ['dev', 2], devReject: ['dev', 2] };
+  saveEmployee: ['set', 2], lastInfo: ['set', 2], saveLast: ['set', 2], clearShifts: ['set', 2], saveSettings: ['set', 2], devApprove: ['dev', 2], devReset: ['dev', 2], devReject: ['dev', 2] };
 /** نفس الرد من غير أي حاجة تخص السيلفي أو صورة الوش أو وجود تقرير طبي. */
 var ATT_MEDIA = ['selfieId', 'inSelfie', 'outSelfie', 'face', 'faceSim', 'faceReview', 'noFace', 'faceRef', 'facePend', 'faceConsent', 'hasReport', 'report'];
 function attNoMedia(o) {
@@ -1488,20 +1488,41 @@ function attHandle_(store, email, action, p, now, extra) {
     return { ok: true };
   }
   // آخر يوم عمل: الحضور والغياب والمرتب بيقفوا بعده. فاضي = لسه شغال. المعفي من البصمة بيتسجّل له صف من غير حضور
-  if (action === 'saveLast') {
+  // التاريخ بيتسجّل في قاعدة البيانات الأول (phase32: هي اللي بتقفل الحساب وبتشيله من المشروعات)، وبعدها في الشيت
+  if (action === 'lastInfo' || action === 'saveLast') {
+    if (!isOwner && !extra.admin && !isSuper) throw new Error('آخر يوم عمل بيسجّله مدير الموارد البشرية أو المالك بس.'); // حتى لو «إعدادات الحضور» مفتوحة لموظف الموارد البشرية
     noSelf(p.email, 'تسجّل آخر يوم عمل');
+    if (!store.exitSet) throw new Error('سجّل آخر يوم عمل بحساب الشركة.');
     var lEm = String(p.email || '').trim().toLowerCase(), lDt = String(p.date || '').trim(), lEmp = withHire(emps.filter(function (x) { return x.email === lEm; }))[0];
     if (lDt && !attValidDate(lDt)) throw new Error('تاريخ آخر يوم عمل مش مظبوط');
     var lU = lEmp ? null : (staffList() || []).filter(function (u) { return String(u.email).toLowerCase() === lEm; })[0];
     if (!lEmp && !lU) throw new Error('الموظف ده مش متسجل.');
     var lStart = lEmp ? attOnList(lEmp) && attStartDay(lEmp) || lEmp.hire || '' : String(lU.hire_date || '').slice(0, 10);
     if (lDt && lStart && lDt < lStart) throw new Error('آخر يوم عمل قبل بداية شغله (' + lStart + ').');
+    if (action === 'lastInfo') { // قبل الحفظ: إيه اللي هيحصل، ومين مستنيه. ما بتكتبش حاجة
+      var lIn = store.exitInfo(lEm, lDt, lEmp && lEmp.last || ''), lAsk = !!((lIn.manager || []).length || (lIn.heads || []).length);
+      lIn.leads = emps.filter(function (x) { return x.lead === lEm && x.active !== false && !x.last; }).map(function (x) { return x.name || x.email; });
+      lIn.waits = leaves().filter(function (l) {
+        if (l.status !== 'pending' || l.email === lEm) return false;
+        return l.stage === 'lead' ? l.lead === lEm : lAsk && /^(dept|eng|pm|sector)$/.test(l.stage) && stageAp(l, l.stage, chainAp(l, false)).some(function (a) { return String(a.email).toLowerCase() === lEm; });
+      }).length;
+      return lIn;
+    }
+    var lDb = null;
     attLocked(store, function () {
       var c = store.employees().filter(function (x) { return x.email === lEm; })[0];
-      store.saveEmployee(c ? Object.assign({}, c, { last: lDt }) : { email: lEm, name: lU.full_name || lEm.split('@')[0], role: 'employee', sites: ATT_NO_PUNCH, active: false, since: now.date, annual: '', last: lDt });
+      lDb = store.exitSet(lEm, lDt, c && c.last || ''); // رفضت = ما اتكتبش حاجة
+      try {
+        store.saveEmployee(c ? Object.assign({}, c, { last: lDt }) : { email: lEm, name: lU.full_name || lEm.split('@')[0], role: 'employee', sites: ATT_NO_PUNCH, active: false, since: now.date, annual: '', last: lDt });
+        if (store.flush) store.flush();
+      } catch (err) { // الشيت ما اتكتبش: القاعدة ترجع للتاريخ اللي كان فيها
+        try { if (!lDb.none) store.exitSet(lEm, lDb.prev || '', c && c.last || ''); }
+        catch (e2) { throw new Error('الشيت ما اتكتبش، والحساب اتسجّل له التاريخ الجديد. افتح ملف الموظف وسجّل آخر يوم عمل تاني.'); }
+        throw new Error('ما اتسجّلش آخر يوم عمل: الشيت ما اتكتبش. راجع حالة الحساب وجرّب تاني.');
+      }
     });
     emps = store.employees();
-    return { employees: listOf(emps), lasts: lastsOf(emps) };
+    return { employees: listOf(emps), lasts: lastsOf(emps), exit: lDb };
   }
   // الشيفتات لأفراد الأمن بس: أي حد تاني عليه شيفت بيرجع لمواعيد الشركة من النهارده. الأيام اللي فاتت بتفضل على الشيفت اللي كان عليه
   if (action === 'clearShifts') {

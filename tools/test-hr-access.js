@@ -32,6 +32,7 @@ function reply(L, u, body) {
   if (f === 'my_profile') return [prof, 5];
   if (f === 'my_notifications') return [[], 5]; if (f === 'posts_list') return [{ can_post: h.post > 1, posts: [] }, 5];
   if (f === 'my_perms') return [{ owner: k === 'owner', new: ['procurement'], p: {} }, 5];
+  if (f === 'staff_exit_list') return head ? [{ on: true, rows: [] }, 5] : NO();
   var need = { new_hire_list: h.hire, company_workers_list: h.work, labor_projects: h.work, labor_range: h.work, payroll_month: head, v36_sat_get: h.att, admin_users: head || h.file, board_list: sup, perm_screen: k === 'owner', perm_check: k === 'owner', perm_preview: k === 'owner', perm_apply: k === 'owner' };
   if (f in need && !need[f]) return NO();
   var people = U.filter(function (x) { return x.status !== 'suspended'; });

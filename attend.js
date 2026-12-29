@@ -344,22 +344,88 @@ function attEmps() {
 }
 /** آخر يوم عمل للموظف، أو ''. */
 function attLastOf(email) { return A.admin && A.admin.lasts && A.admin.lasts[email] || ''; }
-/** كارت آخر يوم عمل في ملف الموظف (للموارد البشرية). السيرفر القديم ما بيرجّعش lasts، فالكارت ما يظهرش معاه. */
+/** آخر يوم عمل لمدير الموارد البشرية والمالك بس، حتى لو «إعدادات الحضور» مفتوحة لموظف الموارد البشرية. */
+function attLastMay() { return isSuper() || hrAdmin() && hrP('set', 2); }
+/** كارت آخر يوم عمل في ملف الموظف. السيرفر القديم ما بيرجّعش lasts، فالكارت ما يظهرش معاه. */
 function attLastCard(email, name) {
-  if (!hrP('set', 2) || !A.admin.lasts) return '';
-  var v = attLastOf(email), q = "'" + jsArg(email) + "'";
+  var u = staffOf(email);
+  if (!attLastMay() || !A.admin.lasts || u && u.is_super_admin) return '';
+  var v = attLastOf(email), q = "'" + jsArg(email) + "','" + jsArg(name || email) + "'";
+  setTimeout(attExitLoad, 0);
   return '<div class="card"><h3>آخر يوم عمل</h3>' + (v ? '<div class="alert warn" style="margin-top:0"><span>آخر يوم عمل متسجّل</span>: <b>' + fmtD(v) + '</b></div>' : '') +
-    '<div class="muted">لو الموظف ساب الشغل: الحضور والغياب والمرتب بيقفوا بعد اليوم ده، والمرتب بيتحسب لحده. سيبه فاضي لو لسه شغال.</div><input id="ae_last" type="date" aria-label="آخر يوم عمل" value="' + esc(v) + '">' +
-    '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attSaveLast(' + q + ',\'' + jsArg(name || email) + '\')">حفظ آخر يوم عمل</button>' + (v ? '<button class="btn ghost" onclick="$(\'ae_last\').value=\'\';attSaveLast(' + q + ',\'' + jsArg(name || email) + '\')">لسه شغال</button>' : '') + '</div></div>';
+    '<div id="ae_exit" data-em="' + esc(email) + '" data-nm="' + esc(name || email) + '">' + attExitHtml(email, name) + '</div>' +
+    '<div class="muted">لو الموظف ساب الشغل: الحضور والغياب والمرتب بيقفوا بعد اليوم ده، والمرتب بيتحسب لحده. تاني يوم الساعة 12 الضهر حسابه بيتقفل وبيتشال من المشروعات. سيبه فاضي لو لسه شغال.</div><input id="ae_last" type="date" aria-label="آخر يوم عمل" value="' + esc(v) + '">' +
+    '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attSaveLast(' + q + ')">حفظ آخر يوم عمل</button>' + (v || attExitOf(email) ? '<button class="btn ghost" onclick="$(\'ae_last\').value=\'\';attSaveLast(' + q + ')">لسه شغال</button>' : '') + '</div></div>';
 }
+/** حالة قفل الحسابات من قاعدة البيانات (staff_exit_list في phase32). بتتجاب مرة مع كل تحميل للشاشة. */
+var EXIT = { of: null, by: null, on: false, err: false };
+function attExitOf(email) { return EXIT.by && EXIT.by[String(email).toLowerCase()] || null; }
+function attExitLoad() {
+  if (EXIT.of === A.admin) return;
+  var ad = EXIT.of = A.admin; EXIT.by = null; EXIT.err = false;
+  staffLoad().then(function () { return SB.rpc('staff_exit_list'); }).then(function (r) { if (EXIT.of !== ad) return; EXIT.on = r.on; EXIT.by = {}; r.rows.forEach(function (x) { EXIT.by[x.email] = x; }); }, function () { if (EXIT.of === ad) EXIT.err = true; })
+    .then(function () { var el = $('ae_exit'); if (el && EXIT.of === ad) el.innerHTML = attExitHtml(el.getAttribute('data-em'), el.getAttribute('data-nm')); });
+}
+/** الحساب بيتقفل 12 الضهر بعد آخر يوم. */
+function attExitDue(d) { return attDateAdd(d, 1) + ' 12:00' <= A.me.now.date + ' ' + A.me.now.time; }
+function attExitHtml(email, name) {
+  var v = attLastOf(email), x = attExitOf(email), al = function (t, w) { return '<div class="alert' + (w ? ' warn' : '') + '">' + t + '</div>'; };
+  if (EXIT.of !== A.admin || !EXIT.by && !EXIT.err) return v ? '<div class="muted">بحمّل حالة الحساب…</div>' : '';
+  if (EXIT.err) return al('حالة قفل الحساب مش متاحة دلوقتي.', true);
+  var again = '<div class="row" style="margin-top:8px"><button class="btn small" onclick="$(\'ae_last\').value=\'' + esc(v) + '\';attSaveLast(\'' + jsArg(email) + '\',\'' + jsArg(name || email) + '\')">تأكيد التاريخ ده</button></div>';
+  if (v && !x) {
+    if (!staffOf(email)) return '';
+    return al(attExitDue(v) ? '<span>التاريخ ده متسجّل من قبل القفل التلقائي، والحساب مش هيتقفل لوحده.</span> <span>لو التاريخ صح أكّده، وبعدها المالك يوافق على القفل.</span>' + again : '<span>الحساب مش هيتقفل لوحده: التاريخ ده مش متسجّل في قاعدة البيانات.</span>' + again, true);
+  }
+  if (!x) return '';
+  if (v !== x.last) return al('<span>التاريخ في الحضور غير التاريخ اللي بيقفل الحساب</span> (<b>' + fmtD(x.last) + '</b>). <span>سجّل التاريخ الصح تاني.</span>' + (v ? again : ''), true);
+  if (x.state === 'done') return al('<span>الحساب مقفول من يوم</span> <b>' + fmtD(x.ran || x.closes) + '</b> <span>واتشال من المشروعات.</span>');
+  if (x.state === 'hold') return al('<span>مستني موافقة المالك على القفل.</span> <span>الحساب لسه مفتوح.</span>' + (isSuper() ? '<div class="row" style="margin-top:8px"><button class="btn small" onclick="attExitOk(\'' + jsArg(email) + '\',\'' + jsArg(name || email) + '\')">موافق، اقفل الحساب</button></div>' : ''), true);
+  if (!x.active) return al('<span>الحساب موقوف أصلًا.</span>');
+  return al('<span>الحساب هيتقفل يوم</span> <b>' + fmtD(x.closes) + '</b> <span>الساعة 12 الضهر، ويتشال من المشروعات.</span>' + (EXIT.on ? '' : ' <span>القفل التلقائي لسه مش شغّال.</span>') + (x.failed ? ' <b>آخر محاولة قفل وقعت. هيجرّب تاني كل ساعة.</b>' : ''), !EXIT.on || x.failed);
+}
+/** سطور رسالة التأكيد: إيه اللي هيحصل، ومين هيتأثر. i = رد lastInfo. */
+function attExitLines(i, d, name) {
+  var L = [name], ls = function (t, a) { if (a && a.length) L.push(t + ': ' + a.join('، ')); };
+  L.push(d ? 'مفيش حضور ولا غياب ولا مرتب بعد اليوم ده، والبصمة هتقف بعده.' : 'الموظف هيرجع يتحسب عادي، والأيام اللي ما حضرهاش بعد التاريخ القديم هتتحسب غياب.');
+  if (i.none) return L;
+  if (i.back) { L.push('الحساب هيتفتح تاني.'); ls('هيرجع للمشروعات اللي مكانه فيها فاضي', i.back_projects); }
+  if (!d) return L;
+  if (i.state === 'done' && !i.back) { L.push('الحساب مقفول وهيفضل مقفول.'); return L; }
+  if (i.hold) L.push('التاريخ فات من قبل القفل التلقائي: الحساب هيستنى موافقة المالك.');
+  else if (i.due) L.push(i.on ? '⚠ الميعاد فات: الحساب هيتقفل دلوقتي على طول.' : 'الميعاد فات: الحساب هيتقفل أول ما القفل التلقائي يشتغل.');
+  else L.push('الحساب هيتقفل يوم ' + fmtD(i.closes) + ' الساعة 12 الضهر.');
+  ls('هيتشال من المشروعات', i.projects);
+  if (i.manager && i.manager.length) L.push('⚠ مدير مشروع: ' + i.manager.join('، ') + '. لازم مدير جديد، وإلا تنبيه العمالة الناقصة هيقف.');
+  ls('⚠ رئيس إدارة', i.heads); ls('⚠ مسؤول العمالة', i.labor); ls('⚠ مسؤول السيفتي', i.safety); ls('⚠ المدير المباشر لـ', i.leads);
+  if (i.waits) L.push('⚠ طلبات إجازة مستنية رده: ' + i.waits);
+  if (i.assets) L.push('⚠ عهد لسه معاه: ' + i.assets);
+  if (i.advances) L.push('⚠ سلف مفتوحة: ' + i.advances);
+  return L;
+}
+function attExitDone() { A.day = null; SH.data = null; A.rep = null; LV.data = null; EXIT.of = null; ACC.users = null; SEC.people = null; STAFF.list = null; return staffLoad(); }
 function attSaveLast(email, name) {
-  var d = $('ae_last').value, was = attLastOf(email); if (d === was) return toast('مفيش تغيير.', 2500);
-  askBox({ icon: 'warn', title: d ? 'آخر يوم عمل ' + fmtD(d) + '؟' : 'تشيل آخر يوم عمل؟', text: name + ': ' + (d ? 'مفيش حضور ولا غياب ولا مرتب بعد اليوم ده، والبصمة هتقف بعده.' : 'الموظف هيرجع يتحسب عادي، والأيام اللي ما حضرهاش بعد التاريخ القديم هتتحسب غياب.'), ok: 'حفظ', cancel: 'رجوع', warn: true }).then(function (y) {
+  var d = $('ae_last').value, x = attExitOf(email);
+  if (d === attLastOf(email) && (!EXIT.by || (x ? x.last : '') === d || !d && !x)) return toast('مفيش تغيير.', 2500);
+  busy('بحمّل…');
+  ATT.call('lastInfo', { email: email, date: d }).then(function (i) {
+    done();
+    return askBox({ icon: 'warn', title: d ? 'آخر يوم عمل ' + fmtD(d) + '؟' : 'تشيل آخر يوم عمل؟', text: attExitLines(i, d, name).join('\n'), ok: 'حفظ', cancel: 'رجوع', warn: true });
+  }).then(function (y) {
     if (!y) return; busy('بحفظ…');
-    ATT.call('saveLast', { email: email, date: d }).then(function (r) {
-      A.admin.employees = r.employees; A.admin.lasts = r.lasts; if (A.edit && A.edit.kind === 'emp') { var e = r.employees.filter(function (x) { return x.email === email; })[0]; if (e) A.edit.v = Object.assign({}, e); }
-      A.day = null; SH.data = null; A.rep = null; LV.data = null; done(); toast('✔ اتحفظ'); attRR();
-    }).catch(fail);
+    return ATT.call('saveLast', { email: email, date: d }).then(function (r) {
+      A.admin.employees = r.employees; A.admin.lasts = r.lasts; if (A.edit && A.edit.kind === 'emp') { var e = r.employees.filter(function (z) { return z.email === email; })[0]; if (e) A.edit.v = Object.assign({}, e); }
+      var z = r.exit || {}, miss = z.missed && z.missed.length;
+      return attExitDone().then(function () { done(); toast(z.closed ? '✔ اتحفظ، والحساب اتقفل' : z.state === 'hold' ? '✔ اتحفظ. مستني موافقة المالك' : miss ? '✔ اتحفظ. فيه أدوار ما رجعتش، والتفاصيل في الإشعارات' : '✔ اتحفظ', miss ? 5000 : 3000); attRR(); });
+    });
+  }).catch(function (e) { EXIT.of = null; fail(e); attExitLoad(); });
+}
+/** المالك بيوافق على قفل حساب تاريخه كان فايت من قبل القفل التلقائي. */
+function attExitOk(email, name) {
+  var x = attExitOf(email); if (!x) return;
+  askBox({ icon: 'warn', title: 'تقفل الحساب؟', text: name + '\nآخر يوم عمل ' + fmtD(x.last) + '\nالحساب هيتقفل دلوقتي ويتشال من المشروعات. لو التاريخ اتشال بعدين، كله بيرجع.', ok: 'اقفل الحساب', cancel: 'رجوع', warn: true }).then(function (y) {
+    if (!y) return; busy('بحفظ…');
+    SB.rpc('staff_exit_approve', { p_email: email, p_date: x.last }).then(attExitDone).then(function () { done(); toast('✔ الحساب اتقفل', 3000); attRR(); }).catch(fail);
   });
 }
 function attPnl() {
@@ -667,6 +733,7 @@ var AttMock = {
     var sbs = SB.session();
     if (sbs) { // داخل بإيميل الشركة في التجريبي
       var u = SBMock.db().users.filter(function (x) { return 'mock:' + x.id === sbs.access; })[0];
+      if (u && u.status === 'suspended') throw new Error('حسابك مقفول. كلّم الموارد البشرية.');
       if (!u || u.status !== 'active') throw new Error('حسابك مش مفعّل لسه.');
       as = u.email;
       extra = { name: u.full_name, exempt: !u.attendance_required, super: !!u.is_super_admin,
@@ -674,6 +741,8 @@ var AttMock = {
         admin: u.is_super_admin || u.departments.some(function (x) { return x.id === 'hr' && x.role === 'admin'; }), hr: SBMock.hr(u),
         depts: u.departments.map(function (x) { return x.id; }), deptAdmin: u.departments.filter(function (x) { return x.role === 'admin'; }).map(function (x) { return x.id; }) };
       attEnsureEmployee(store, as, extra, self.now());
+      store.exitInfo = function (em, dt, was) { return SBMock.exit(SBMock.db(), u.id, 'staff_exit_info', { p_email: em, p_date: dt || null, p_was: was || null }, self.now()); };
+      store.exitSet = function (em, dt, was) { var sd = SBMock.db(), o = SBMock.exit(sd, u.id, 'staff_exit_set', { p_email: em, p_date: dt || null, p_was: was || null }, self.now()); SBMock.put(sd); return o; };
       store.staff = function () { return SBMock.db().users; };
       store.newHire = function (em) { // نفس new_hire_get
         var sd = SBMock.db(), mu = sd.users.filter(function (x) { return x.email === as; })[0], hrh = mu && mu.status === 'active' && (mu.is_super_admin || mu.departments.some(function (x) { return x.id === 'hr' && x.role === 'admin'; }));

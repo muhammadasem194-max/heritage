@@ -153,7 +153,7 @@ function accStatusCard() {
     pending: '⏳ <b>حسابك قيد المراجعة.</b><br>مدير إدارتك (' + PROF.departments.map(function (d) { return deptName(d.id); }).join('، ') + ') لازم يوافق عليه الأول. هتقدر تستخدم الآب أول ما يتفعّل.',
     unverified: '📧 لسه ما أكّدتش إيميلك. افتح لينك التأكيد اللي وصلك.',
     rejected: '⛔ طلب الحساب اترفض. لو ده غلط، كلّم الإدارة.',
-    suspended: '⛔ حسابك موقوف. كلّم الإدارة.'
+    suspended: '⛔ حسابك مقفول. كلّم الموارد البشرية.'
   }[PROF.status] || '';
   return '<div class="card acc-status"><div>' + msg + '</div><div class="row" style="margin-top:10px"><button class="btn ghost small" onclick="accRecheck()">🔄 اتفعّل؟ تحقّق تاني</button></div></div>';
 }

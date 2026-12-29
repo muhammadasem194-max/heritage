@@ -185,6 +185,43 @@ var SBMock = {
     var r = u.is_super_admin ? 'admin' : (u.departments.filter(function (x) { return x.id === 'hr'; })[0] || {}).role, all = r === 'admin'; if (!r) return null;
     return { att: 1, fix: 2, leave: all ? 2 : 0, dev: all ? 2 : 0, site: all ? 2 : 0, set: all ? 2 : 0, file: all ? 2 : 1, docs: all ? 2 : 0, work: all ? 2 : 0, asset: all ? 2 : 0, adv: all ? 2 : 0, hire: all ? 2 : 0, post: all ? 2 : 1, head: all };
   },
+  /** phase32: آخر يوم عمل بيقفل الحساب. d.exit = {id: {last, state, own, saved, ran}}. الميعاد بيتحسب وقت ما الشاشة تسأل (مفيش مهمة كل ساعة هنا). */
+  exit: function (d, mid, fn, a, now) {
+    var X = d.exit = d.exit || {}, find = function (id) { return d.users.filter(function (u) { return u.id === id; })[0]; }, me = find(mid), sup = me && me.status === 'active' && me.is_super_admin;
+    var hrA = function (u) { return u.departments.some(function (y) { return y.id === 'hr' && y.role === 'admin'; }); }, due = function (l) { return !!l && attDateAdd(l, 1) + ' 12:00' <= now.date + ' ' + now.time; };
+    var close = function (u, x) {
+      if (u.status !== 'active' || u.is_super_admin) return false; var its = function (o) { return Object.keys(o || {}).filter(function (k) { return o[k] === u.id; }); };
+      x.saved = { members: (d.members || []).filter(function (m) { return m.user === u.id; }), leads: its(d.leads), safe: its(d.safe) };
+      d.members = (d.members || []).filter(function (m) { return m.user !== u.id; }); x.saved.leads.forEach(function (k) { delete d.leads[k]; }); x.saved.safe.forEach(function (k) { delete d.safe[k]; });
+      u.status = 'suspended'; x.state = 'done'; x.ran = now.date; return true;
+    };
+    var back = function (u, x) {
+      var miss = []; u.status = 'active'; x.state = 'undone';
+      x.saved.members.forEach(function (m) { var r = m.role; if (r === 'manager' && d.members.some(function (z) { return z.project === m.project && z.role === 'manager'; })) { r = 'member'; miss.push({ p: m.name, w: 'manager' }); } d.members.push(Object.assign({}, m, { role: r })); });
+      [['leads', 'labor'], ['safe', 'safety']].forEach(function (z) { x.saved[z[0]].forEach(function (k) { if (d[z[0]][k]) miss.push({ p: k, w: z[1] }); else d[z[0]][k] = u.id; }); }); return miss;
+    };
+    if (!sup && !(me && me.status === 'active' && hrA(me))) throw new Error('آخر يوم عمل بيسجّله مدير الموارد البشرية أو المالك بس.');
+    Object.keys(X).forEach(function (k) { var u = find(k); if (u && X[k].state === 'waiting' && due(X[k].last)) close(u, X[k]); });
+    if (fn === 'staff_exit_list') return { on: true, rows: Object.keys(X).filter(function (k) { return X[k].state !== 'undone' && find(k); }).map(function (k) { var x = X[k], u = find(k); return { email: u.email, last: x.last, closes: attDateAdd(x.last, 1), state: x.state, active: u.status === 'active', by: '', ran: x.ran || null, failed: false }; }) };
+    var t = d.users.filter(function (u) { return u.email === String(a.p_email).toLowerCase(); })[0]; if (!t) return { none: true };
+    if (t.is_super_admin) { if (a.p_date) throw new Error('حساب المالك مالوش آخر يوم عمل.'); }
+    else if (t.id === mid) throw new Error('ما ينفعش تسجّل آخر يوم عمل لنفسك. المالك يعملها.');
+    else if (!sup && (hrA(t) || /مجلس (ال)?[إا]دارة/.test(t.job_title || ''))) throw new Error('آخر يوم عمل لمدير الموارد البشرية وأعضاء مجلس الإدارة بيسجّله المالك بس.');
+    var x = X[t.id], late = due(a.p_date), own = x ? !!x.own : due(a.p_was), P = (d.members || []).filter(function (m) { return m.user === t.id; }), names = function (l) { return l.map(function (m) { return m.name; }); }, prev = x && x.state !== 'undone' ? x.last : null, miss = [], ran = false;
+    if (fn === 'staff_exit_info') return { state: x ? x.state : null, on: true, active: t.status === 'active', closes: a.p_date ? attDateAdd(a.p_date, 1) : null, due: late, hold: late && own && !(x && x.state === 'done'), back: !!x && x.state === 'done' && !late, back_projects: x && x.state === 'done' ? names(x.saved.members) : [],
+      projects: names(P), manager: names(P.filter(function (m) { return m.role === 'manager'; })), labor: names(P.filter(function (m) { return (d.leads || {})[m.project] === t.id; })), safety: names(P.filter(function (m) { return (d.safe || {})[m.project] === t.id; })), heads: t.departments.filter(function (y) { return y.role === 'admin'; }).map(function (y) { return y.name || y.id; }), assets: 0, advances: 0 };
+    if (fn === 'staff_exit_approve') {
+      if (!sup) throw new Error('المالك بس'); if (!x || x.state !== 'hold') throw new Error('الحساب ده مش مستني موافقتك.'); if (x.last !== a.p_date) throw new Error('التاريخ اتغيّر. حدّث الصفحة وراجعه.');
+      return close(t, x);
+    }
+    if (a.p_date && t.hire_date && a.p_date < t.hire_date) throw new Error('آخر يوم عمل قبل تاريخ التعيين.');
+    if (!x) { if (!a.p_date && !own) return { prev: null, state: null, missed: [] }; x = X[t.id] = { own: own, state: 'undone' }; }
+    if (a.p_date && x.state === 'done' && late) { x.last = a.p_date; return { prev: prev, state: 'done', closed: false, on: true, missed: [] }; }
+    if (x.state === 'done') miss = back(t, x);
+    if (!a.p_date) { x.state = 'undone'; return { prev: prev, state: 'undone', missed: miss }; }
+    x.last = a.p_date; x.state = late && own ? 'hold' : 'waiting'; if (late && !own) ran = close(t, x);
+    return { prev: prev, state: x.state, closed: ran, on: true, missed: miss };
+  },
   rpc: function (tok, fn, a) {
     var d = this.db(), me = d.users.filter(function (u) { return 'mock:' + u.id === tok; })[0], self = this;
     if (!me) return this.fail('AUTH: جلسة الدخول انتهت — سجّل دخول تاني');
@@ -266,6 +303,7 @@ var SBMock = {
       } else if (fn === 'set_user_active') {
         if (!t || !canManage(t)) throw new Error('الحساب ده مش من صلاحيتك');
         if (t.is_super_admin && !sup) throw new Error('الـ Super Admin بس يقدر يغيّر حساب Super Admin');
+        if (a.active && ((d.exit || {})[t.id] || {}).state === 'done') throw new Error('الموظف ده ليه آخر يوم عمل فات. الموارد البشرية تشيل التاريخ من ملفه في الحضور الأول.');
         if (a.active) { if (t.status !== 'suspended' && t.status !== 'rejected') throw new Error('الحساب ده مش موقوف'); t.status = 'active'; }
         else { if (t.status !== 'active') throw new Error('الحساب ده مش مفعّل'); if (t.is_super_admin && !supers(t.id)) throw new Error('لازم يفضل Super Admin واحد على الأقل'); t.status = 'suspended'; }
       } else if (fn === 'set_membership') {
@@ -293,10 +331,12 @@ var SBMock = {
           return { id: x.id, full_name: x.full_name, email: x.email, job_title: x.job_title || '', can_assign: canAssign(x), departments: x.departments.filter(function (y) { return onProjects(y.id); }),
             projects: projs(x).filter(function (p) { return all || x.id === me.id || mine.indexOf(p.id) >= 0; }) };
         });
+      } else if (/^staff_exit_/.test(fn)) {
+        var xn = new Date(); out = this.exit(d, me.id, fn, a, { date: today(), time: pad(xn.getHours(), 2) + ':' + pad(xn.getMinutes(), 2) });
       } else if (fn === 'staff_directory') {
         var every = sup || act && !!this.hr(me), lead = projs(me).filter(function (p) { return p.role === 'manager'; }).map(function (p) { return p.id; });
         out = d.users.filter(function (x) { return every || x.id === me.id || canManage(x) || projs(x).some(function (p) { return lead.indexOf(p.id) >= 0; }); }).map(function (x) {
-          return { id: x.id, is_super_admin: !!x.is_super_admin, roles: x.departments, email: x.email, full_name: x.full_name, job_title: x.job_title || '', hire_date: every || x.id === me.id ? x.hire_date || null : null, emp_code: every || x.id === me.id ? x.emp_code || '' : null, status: x.status, attendance_required: x.attendance_required, departments: x.departments.map(function (y) { return y.id; }),
+          return { id: x.id, is_super_admin: !!x.is_super_admin, roles: x.departments, email: x.email, full_name: x.full_name, job_title: x.job_title || '', hire_date: every || x.id === me.id ? x.hire_date || null : null, emp_code: every || x.id === me.id ? x.emp_code || '' : null, status: x.status, attendance_required: x.attendance_required, departments: x.departments.map(function (y) { return y.id; }), gone: every && ((d.exit || {})[x.id] || {}).state === 'done' ? d.exit[x.id].saved.members.map(function (m) { return { id: m.project, name: m.name, role: m.role }; }) : null,
             projects: projs(x).filter(function (p) { return every || all || x.id === me.id || lead.indexOf(p.id) >= 0; }).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }) };
         });
       } else if (fn === 'set_project_member') {

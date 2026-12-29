@@ -22,12 +22,12 @@ function pyLoad() {
 }
 
 // ---------- الحساب ----------
-/** كل اللي ليهم مرتب في الشهر: اللي في الشيت، والمعفيين من البصمة (مرتبهم من غير خصم حضور). */
+/** كل اللي ليهم مرتب في الشهر: اللي في الشيت، والمعفيين من البصمة (مرتبهم من غير خصم حضور)، ومنهم اللي حسابه اتقفل بعد آخر يوم عمل (الشهور اللي بعده بتتشال تحت). */
 function pyPeople() {
   var have = {}, l = [];
   SH.data.employees.forEach(function (e) { have[e.email] = 1; });
   shList().forEach(function (e) { if (e.active !== false || e.present || e.last) l.push({ email: e.email, name: e.name, e: e }); });
-  (STAFF.list || []).forEach(function (u) { var em = String(u.email).toLowerCase(); if (!have[em] && u.status === 'active' && u.attendance_required === false && fltHit(SH, em, u.full_name)) l.push({ email: em, name: u.full_name || em, e: null }); });
+  (STAFF.list || []).forEach(function (u) { var em = String(u.email).toLowerCase(); if (!have[em] && (u.status === 'active' || u.status === 'suspended' && SH.data.lasts && SH.data.lasts[em]) && u.attendance_required === false && fltHit(SH, em, u.full_name)) l.push({ email: em, name: u.full_name || em, e: null }); });
   return l.filter(function (p) { var u = staffOf(p.email), z = pyLast(p); return !(u && u.hire_date && u.hire_date.slice(0, 7) > SH.month) && !(z && z.slice(0, 7) < SH.month); }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ar'); });
 }
 /** آخر يوم عمل: من الشيت، أو من السيرفر للمعفي من البصمة. */
@@ -52,7 +52,7 @@ function pyCalc(p) {
 function pySum(l) { var t = {}; PY_COLS.forEach(function (c) { t[c[0]] = pyR(l.reduce(function (n, x) { return n + x[c[0]]; }, 0)); }); return t; }
 /** الكشف ده لمين؟ بيتكتب في عنوانه. */
 function pyScope() {
-  var pr = SH.proj && (STAFF.list || []).map(function (u) { return u.projects.filter(function (p) { return p.id === SH.proj; })[0]; }).filter(Boolean)[0];
+  var pr = SH.proj && (STAFF.list || []).map(function (u) { return u.projects.concat(u.gone || []).filter(function (p) { return p.id === SH.proj; })[0]; }).filter(Boolean)[0];
   return [SH.dept ? DEPT_AR[SH.dept] : '', pr ? 'مشروع ' + pr.name : '', SH.q ? 'بحث: ' + SH.q : ''].filter(Boolean).join(' — ') || 'الشركة كلها';
 }
 function pyUnfinished() { return SH.month === A.me.now.date.slice(0, 7); }
