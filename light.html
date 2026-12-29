@@ -158,7 +158,7 @@
   <h1 id="title">المرمم المصري</h1>
   <button id="fullBtn" class="hide" onclick="openFull()">الإدارة الفنية</button>
   <button id="langBtn" class="nt" onclick="langFlip()">EN</button>
-  <button id="acctBtn" class="hide" onclick="login()">دخول</button>
+  <button id="acctBtn" class="hide" onclick="acct()">دخول</button>
 </header>
 <div id="ptr" class="nt" aria-hidden="true"><i>↻</i></div>
 <div id="menu" class="hide" onclick="if(event.target===this)closeMenu()"></div>
@@ -173,9 +173,9 @@
  * المسار الخفيف: شاشة الاختيار، والحضور والانصراف. مفيش هنا أي قاعدة ولا حساب للحضور:
  * الشاشة والبصمة والكاميرا من attend-me.js، والدخول من accounts.js، نفس الملفات اللي التطبيق الكامل بيستخدمها.
  */
-var FILES = ['base.js?v=50', 'icons.js?v=50', 'config.js?v=50', 'attend-core.js?v=50', 'attend-me.js?v=50', 'sb.js?v=50', 'accounts.js?v=50', 'refresh.js?v=50'];
+var FILES = ['base.js?v=51', 'icons.js?v=51', 'config.js?v=51', 'attend-core.js?v=51', 'attend-me.js?v=51', 'sb.js?v=51', 'accounts.js?v=51', 'refresh.js?v=51'];
 // الإجازات بتنزل لما تتفتح بس، والتقرير الطبي لما يتفتح بس، علشان البصمة تفضل خفيفة
-var LEAVE = ['sector.js?v=50', 'attend-leaves.js?v=50'], REPORT = ['xlsx.js?v=50', 'photos.js?v=50'];
+var LEAVE = ['sector.js?v=51', 'attend-leaves.js?v=51'], REPORT = ['xlsx.js?v=51', 'photos.js?v=51'];
 var V = FILES[0].split('v=')[1], EN = document.documentElement.lang === 'en', DEMO = /[?&]mock=1/.test(location.search);
 if (EN) FILES.unshift('i18n.js?v=' + V); // الترجمة للي مختار الإنجليزي بس
 if (DEMO) FILES.push('sector.js?v=' + V, 'attend.js?v=' + V); // النسخة التجريبية بس
@@ -270,8 +270,8 @@ function render() {
     return openFull();
   }
   document.body.classList.toggle('gate', !inn);
-  id('backBtn').classList.toggle('hide', !att); id('fullBtn').classList.toggle('hide', !att || !full); id('langBtn').classList.toggle('hide', att); id('acctBtn').classList.toggle('hide', inn);
-  id('langBtn').textContent = EN ? 'ع' : 'EN'; id('acctBtn').textContent = EN ? 'Sign in' : 'دخول'; id('fullBtn').textContent = EN ? 'Technical Management' : 'الإدارة الفنية';
+  id('backBtn').classList.toggle('hide', !att); id('fullBtn').classList.toggle('hide', !att || !full); id('langBtn').classList.toggle('hide', att); id('acctBtn').classList.toggle('hide', inn && att && !!full); // خروج: في شاشة الاختيار دايمًا، وجوه الحضور للي مالوش «الإدارة الفنية» (بيتفتح على طول من إشعار)
+  id('langBtn').textContent = EN ? 'ع' : 'EN'; id('acctBtn').textContent = inn ? (EN ? 'Sign out' : 'خروج') : EN ? 'Sign in' : 'دخول'; id('fullBtn').textContent = EN ? 'Technical Management' : 'الإدارة الفنية';
   id('title').textContent = lv ? (EN ? 'Leaves' : 'الإجازات') : att ? (EN ? 'Attendance' : 'الحضور والانصراف') : EN ? 'Egyrestorer' : 'المرمم المصري';
   if (att && inn) return lv ? renderLeaves() : renderAtt();
   id('app').innerHTML = !inn ? '<section class="gate-in"><img src="logo.svg" alt="Egyrestorer">' + (EN ? '' : '<p>الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر</p>') + '</section>' : '<div class="hello"><h2>' + (EN ? 'Choose where to go' : 'اختار اللي هتشتغل عليه') + '</h2></div><div class="pick2">' +
@@ -319,7 +319,19 @@ function pending() {
 // ---------- الدخول (accounts.js) ----------
 function login() { wait(EN ? 'Loading…' : 'جاري التحميل…'); need().then(function () { wait(); loginSheet(); }, function () { noFiles(); }).catch(function (e) { wait(); alert(e.message); }); }
 function showSignIn(err) { S.view = 'home'; render(); loginSheet('', '', err); }
-function signOutNow() { SB.signOut(); PROF = null; A.me = null; A.stale = false; A.next = null; ATT_EARLY = null; ASKED = false; S.view = 'home'; render(); }
+/** زرار الحساب فوق: دخول أو خروج، زي التطبيق الكامل. */
+function acct() { return signedIn() ? signOut() : login(); }
+/** نفس خطوات signOut في index.html: سؤال، وإشعارات الموبايل ده بتقف، وبعدها الخروج. الصفحة بتبدأ من جديد علشان أي رد متأخر للحساب القديم ما يتعرضش. */
+function signOut() {
+  if (!confirm(EN ? 'Sign out? You will need your company email and password to sign in again.' : 'تسجيل الخروج؟ هتحتاج إيميل الشركة والباسورد علشان تدخل تاني.')) return;
+  var most = function (p) { return Promise.race([p, new Promise(function (r) { setTimeout(r, 4000); })]); };
+  tapped(0); wait(EN ? 'Loading…' : 'جاري التحميل…');
+  return need().then(function () {
+    if (DEMO || !('Notification' in window) || Notification.permission !== 'granted') return;
+    return most(need(['push.js?v=' + V]).then(function () { return PUSH.disable(); }).catch(function () { }));
+  }).then(function () { return most(signOutNow()); }).then(function () { location.reload(); }, function () { noFiles(); });
+}
+function signOutNow() { var out = SB.signOut(); PROF = null; A.me = null; A.stale = false; A.next = null; ATT_EARLY = null; ASKED = false; S.view = 'home'; render(); return out; }
 
 // ---------- الحضور ----------
 /** بياناتي وبيانات الحضور والمكان بيبدأوا مع بعض. الشاشة نفسها attMe في attend-me.js. */
@@ -393,7 +405,7 @@ function pushSync() {
 }
 // رجوع من التطبيق الكامل بزرار الرجوع: المتصفح بيوري الشاشة زي ما كانت، وممكن الحضور اتسجّل هناك. بنبدأ من شاشة الاختيار
 window.addEventListener('pageshow', function (e) { if (e.persisted) { wait('…'); location.reload(); } });
-function render0() { S.view = 'home'; render(); S.view = 'att'; $('backBtn').classList.remove('hide'); $('fullBtn').classList.toggle('hide', !tech() && !ASKED); $('app').innerHTML = '<div class="card"><div class="empty">بياناتك ما اتحمّلتش.</div><button class="btn block" onclick="openAttend()">جرّب تاني</button></div>'; }
+function render0() { S.view = 'home'; render(); S.view = 'att'; $('backBtn').classList.remove('hide'); $('fullBtn').classList.toggle('hide', !tech() && !ASKED); $('acctBtn').classList.toggle('hide', !!tech() || tech() === null && ASKED); $('app').innerHTML = '<div class="card"><div class="empty">بياناتك ما اتحمّلتش.</div><button class="btn block" onclick="openAttend()">جرّب تاني</button></div>'; }
 // قبل السيلفي على طول: لو قراية المكان قدمت، واحدة جديدة تبدأ والكاميرا بتفتح
 document.addEventListener('click', function (e) {
   if (S.view === 'att' && window.A && A.me && e.target.closest && e.target.closest('#attBody label.btn, #attBody [onclick^="camOpen"], #camGo')) attPosEarly();

@@ -70,7 +70,11 @@ var SB = (function () {
     if (!s) return Promise.reject(new Error('AUTH: سجّل دخول الأول'));
     if (MOCK) { s.exp = Date.now() + 3600000; save(s); return Promise.resolve(s.access); }
     return req('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh } })
-      .then(function (j) { var n = fromToken(j); n.email = n.email || s.email; save(n); return n.access; })
+      .then(function (j) {
+        var n = fromToken(j), now = load();
+        if (!now) throw new Error('AUTH: سجّل دخول الأول'); // خرج والتجديد لسه ماشي: ما نرجّعوش داخل
+        if (now.refresh !== s.refresh) return now.access; // دخل بحساب تاني، أو اتجددت من نافذة تانية
+        n.email = n.email || s.email; save(n); return n.access; })
       .catch(function (e) {
         var now = load();
         if (now && now.refresh !== s.refresh) return now.access; // اتجددت من نافذة تانية

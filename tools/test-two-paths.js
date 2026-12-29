@@ -1,5 +1,5 @@
 /**
- * node tools/test-two-paths.js [جزء]      الأجزاء: static punch gps clock saved nav login photos extras leaves sw swtap swfull swbad weak keep (من غير اسم: كلهم مع بعض)
+ * node tools/test-two-paths.js [جزء]      الأجزاء: static punch gps clock saved nav login out photos extras leaves sw swtap swfull swbad weak keep (من غير اسم: كلهم مع بعض)
  * المسار الخفيف للحضور (light.html) قصاد التطبيق الكامل، والـ service worker. Chrome مخفي وبيانات وهمية (chrome-lab.js).
  */
 var assert = require('assert'), cp = require('child_process'), fs = require('fs'), path = require('path'), X = require('./chrome-lab.js');
@@ -167,6 +167,63 @@ T.login = function () {
     await L.go(); await L.until('document.querySelector(".gate-in")'); assert.ok(!await L.ev(CHOICE + '?1:0')); await L.ev('$=function(i){return document.getElementById(i)};document.getElementById("acctBtn").click()'); await L.until('document.getElementById("lg_email")');
     await L.ev('$("lg_email").value="test@egyrestorer.com";$("lg_pw").value="x12345678";accLogin()'); await L.until(CHOICE + '&&$("menu").classList.contains("hide")'); await L.go(); await L.until(CHOICE); clean(L); ok('الدخول مرة واحدة، وبعده شاشة الاختيار، والفتح اللي بعده من غير دخول');
   });
+};
+
+/** تسجيل الخروج من المسار الخفيف: لازم يبقى متاح لأي حساب داخل، حتى لو «الإدارة الفنية» مقفولة له. */
+T.out = async function () {
+  var E = 'plain@example.invalid', prof = function (open, email) { return Object.assign({}, X.PROFILE, { email: email || E, tech: { open: open, photos: 0 } }); };
+  var api = function (u, b, L) {
+    if (/grant_type=refresh/.test(u)) { L.renews = (L.renews || 0) + 1; return [{ access_token: 'new', refresh_token: 'newr', expires_in: 3600, user: { email: E } }, L.slow || 5]; }
+    if (/grant_type=password/.test(u)) return [{ access_token: 'two', refresh_token: 'two', expires_in: 3600, user: { email: 'two@egyrestorer.com' } }, 5];
+    if (/v1\/logout/.test(u)) { L.outs = (L.outs || 0) + 1; return [{}, 5]; }
+    if (/my_profile/.test(u)) return [L.prof, 5];
+    if (/script\.google/.test(u) && JSON.parse(b || '{}').action === 'me') return [{ ok: true, data: Object.assign({}, X.ME, { email: L.prof.email, leaves: [] }) }, L.gas || 5];
+  };
+  // فتح من الأول بحساب داخل. ls = حاجات زيادة في التخزين
+  var sign = async function (L, open, ls, exp) {
+    L.prof = prof(open); L.outs = L.renews = 0; await L.go('logo.svg'); await L.until('location.pathname.indexOf("logo.svg")>0');
+    await L.ev('(function(){localStorage.clear();sessionStorage.clear();var o=' + JSON.stringify(Object.assign({ hc_sb: JSON.stringify({ access: 'fake', refresh: 'fake', exp: exp || 4e12, email: E }), hc_dev: 'd' + 'a'.repeat(24) }, ls)) + ';for(var k in o)localStorage[k]=o[k]})()');
+  };
+  // الزرار ظاهر كله جوه الشاشة، ومفيش زرار فوق زرار
+  var BTN = '(function(){var l=[].filter.call(document.querySelectorAll("header button"),function(b){return b.getClientRects().length}).map(function(b){var r=b.getBoundingClientRect();return[r.left,r.right,b.id]}).sort(function(a,b){return a[0]-b[0]}),w=document.documentElement.clientWidth;if(l.some(function(r,i){return r[0]<0||r[1]>w+.5||i&&r[0]<l[i-1][1]-.5}))return"overlap";return l.some(function(r){return r[2]==="acctBtn"})?document.getElementById("acctBtn").textContent:""})()';
+  var size = function (L, w) { return L.send('Emulation.setDeviceMetricsOverride', { width: w, height: 700, deviceScaleFactor: 1, mobile: true }); };
+  var FREE = 'document.getElementById("overlay").style.display!=="flex"', GATE = 'document.body.classList.contains("gate")&&document.getElementById("acctBtn").textContent==="دخول"&&' + FREE, CLICK = 'document.getElementById("acctBtn").click();0', LEAVES = 'window.S&&S.view==="leaves"&&document.getElementById("lvBody")&&' + FREE;
+  await Promise.all([
+    withLab({ set: X.files(), signed: false, api: api }, async function (L) {
+      for (var open of [false, true]) for (var en of [false, true]) for (var w of [390, 320]) {
+        var t = (open ? 'مفتوحة' : 'مقفولة') + (en ? ' en ' : ' ar ') + w, out = en ? 'Sign out' : 'خروج'; await size(L, w);
+        await sign(L, open, en ? { hc_lang: 'en' } : {}); await L.go(); await L.until(CHOICE + '&&ASKED'); assert.strictEqual(await L.ev(BTN), out, 'الاختيار ' + t); assert.strictEqual(await L.ev('document.querySelectorAll(".pick2 button").length'), open ? 2 : 1);
+        await L.ev('openAttend();0'); await L.until(READY); assert.strictEqual(await L.ev(BTN), open ? '' : out, 'الحضور ' + t);
+        await L.ev('toLeaves();0'); await L.until(LEAVES); assert.strictEqual(await L.ev(BTN), open ? '' : out, 'الإجازات ' + t);
+        await L.ev('document.getElementById("backBtn").click();0'); assert.strictEqual(await L.ev(BTN), out, 'رجوع ' + t);
+      }
+      clean(L); ok('الزرار ظاهر في الاختيار لكل الحسابات، وفي الحضور والإجازات للي مالوش «الإدارة الفنية»: عربي وإنجليزي، 390 و320');
+      await size(L, 390); await sign(L, false); await L.go(); await L.until(CHOICE + '&&ASKED'); await L.go('?go=leaves'); await L.until(LEAVES, 15000); assert.strictEqual(await L.ev(BTN), 'خروج'); ok('إشعار فتح الإجازات على طول: الزرار موجود');
+      await L.ev('S.view="att";render0();0'); assert.strictEqual(await L.ev(BTN), 'خروج'); ok('بيانات الحضور ما اتحمّلتش: الزرار موجود');
+      await L.go('?app=1'); await wait(300); await L.until(CHOICE + '&&!/app=/.test(location.search)'); assert.strictEqual(await L.ev('document.querySelectorAll(".pick2 button").length'), 1); clean(L); ok('«الإدارة الفنية» لسه مقفولة للحساب ده');
+    }),
+    withLab({ set: X.files(), signed: false, api: api }, async function (L) {
+      await sign(L, false); await L.go(); await L.until(CHOICE + '&&ASKED'); await L.ev('openAttend();0'); await L.until(READY); await L.until('!!localStorage.hc_me'); await L.ev('S.view="home";render();window.CF=window.confirm;window.confirm=function(){return false};' + CLICK); await wait(300);
+      assert.ok(await L.ev('signedIn()&&!!document.querySelector(".pick2")&&' + FREE)); assert.strictEqual(L.outs, 0); ok('إلغاء: لسه داخل');
+      // الإشعارات شغالة على الموبايل: بتقف قبل الخروج والجلسة لسه موجودة
+      await L.ev('Object.defineProperty(Notification,"permission",{get:function(){return"granted"}});LOADED["push.js?v="+V]=1;window.PUSH={sync:function(){},disable:function(){localStorage.T=signedIn()?"in":"out";return Promise.resolve()}};window.confirm=window.CF;window.OLD=1;' + CLICK);
+      await L.until('!window.OLD&&' + GATE); assert.deepStrictEqual(await L.ev('[localStorage.hc_sb||0,localStorage.hc_me||0,localStorage.T,!!localStorage.hc_dev]'), [0, 0, 'in', true]); assert.strictEqual(L.outs, 1);
+      assert.ok(/تسجيل الخروج/.test(L.alerts.join())); L.alerts.length = 0; ok('الخروج: الجلسة وآخر رد محفوظ اتمسحوا، والإشعارات وقفت، والسيرفر اتبلّغ، ورقم الموبايل فاضل');
+      await L.go('?x=1'); await L.until('location.search=="?x=1"&&' + GATE); await wait(500); assert.ok(!await L.ev('signedIn()')); await L.ev('history.back();0'); await wait(700); await L.until(GATE); assert.strictEqual(L.renews, 0); ok('الفتح من جديد وزرار الرجوع: لسه بره');
+      L.prof = prof(false, 'two@egyrestorer.com'); await L.ev(CLICK); await L.until('document.getElementById("lg_email")'); await L.ev('$("lg_email").value="two@egyrestorer.com";$("lg_pw").value="x12345678";accLogin()'); await L.until(CHOICE); assert.strictEqual(await L.ev('JSON.parse(localStorage.hc_sb).email'), 'two@egyrestorer.com');
+      await L.ev('openAttend();0'); await L.until(READY); assert.strictEqual(await L.ev('A.me.email'), 'two@egyrestorer.com'); clean(L); ok('الدخول بعده بحساب تاني: بياناته هو');
+    }),
+    withLab({ set: X.files(), signed: false, api: api }, async function (L) {
+      L.slow = 2500; await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 0, r: '' }) }, 1000); await L.go(); await L.until(CHOICE + '&&window.SB'); await L.ev('SB.fresh().catch(function(){});0'); await wait(300); assert.strictEqual(L.renews, 1);
+      await L.ev('window.R=SB.renew().then(function(){return"in"},function(e){return e.message});signOutNow();0'); assert.ok(/^AUTH/.test(await L.ev('R'))); assert.ok(!await L.ev('localStorage.hc_sb||""')); ok('الخروج والجلسة بتتجدد: الرد المتأخر ما بيرجّعوش داخل');
+      await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 0, r: '' }) }, 1000); await L.go(); await L.until(CHOICE + '&&window.SB'); await L.ev('window.R=SB.renew().then(function(t){return t},function(e){return e.message});localStorage.hc_sb=JSON.stringify({access:"b",refresh:"b",exp:4e12,email:"b@example.invalid"});0');
+      assert.strictEqual(await L.ev('R'), 'b'); assert.strictEqual(await L.ev('JSON.parse(localStorage.hc_sb).email'), 'b@example.invalid'); ok('ودخل بحساب تاني قبل الرد: الحساب الجديد فاضل');
+      await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 0, r: '' }) }, 1000); await L.go(); await L.until(CHOICE + '&&window.SB'); assert.strictEqual(await L.ev('SB.renew()'), 'new'); assert.strictEqual(await L.ev('JSON.parse(localStorage.hc_sb).refresh'), 'newr'); ok('التجديد العادي شغال');
+      // رد الحضور بييجي بعد الخروج
+      L.slow = 0; L.gas = 2000; await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 0, r: '' }) }); await L.go(); await L.until(CHOICE); L.posts.length = 0; await L.ev('openAttend();0'); for (var i = 0; i < 50 && acts(L).indexOf('me') < 0; i++) await wait(100); await L.ev('window.OLD=1;S.view="home";render();' + CLICK);
+      await L.until('!window.OLD&&' + GATE); await wait(2300); assert.ok(await L.ev('!localStorage.hc_sb&&!localStorage.hc_me&&' + GATE)); assert.deepStrictEqual(L.errs, []); assert.strictEqual(L.alerts.length, 1); ok('رد الحضور اتأخر لبعد الخروج: ما بيتعرضش وما بيتحفظش');
+    })
+  ]);
 };
 
 T.sw = async function () {
