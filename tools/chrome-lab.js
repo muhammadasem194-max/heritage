@@ -37,7 +37,7 @@ function cert(dir) {
 var PROFILE = { id: '00000000-0000-0000-0000-000000000001', email: 'test@example.invalid', full_name: 'موظف تجربة', status: 'active', is_super_admin: false, departments: [{ id: 'restoration', role: 'employee' }], projects: [], attendance_required: true, unread: 0 };
 /** رد me زي شكل السيرفر، من نفس attend-core.js عن طريق AttMock في الاختبار. هنا صورة ثابتة. */
 var ME = { email: PROFILE.email, name: PROFILE.full_name, role: 'employee', employee: true, exempt: false, devState: 'ok', now: { date: '2026-12-28', time: '09:00', mins: 540 }, settings: { start: '08:00', end: '17:00', grace: 15, weekend: '5', maxAcc: 100 },
-  sites: [{ id: 's1', name: 'موقع التجربة', lat: 30, lng: 31, radius: 200, active: true }], today: [], lateOpen: true, balance: { remaining: 12 },
+  sites: [{ id: 's1', name: 'موقع التجربة', lat: 30, lng: 31, radius: 200, active: true }], today: [], leaves: [], lateOpen: true, balance: { remaining: 12 },
   month: { present: 1, absent: 1, lateDays: 1, mins: 480, graceUsed: 1, viol: 1, forgot: 1, forgotCut: 0, days: [{ date: '2026-12-27', firstIn: '08:20', lastOut: '16:20', mins: 480, present: true, late: 5 }, { date: '2026-12-26', leave: 'annual' }, { date: '2026-12-24', absent: true }] } };
 
 /** بيرجّع معمل شغال. o: {set, net, cpu, gps, api(url, body) → [رد، ms]} */
@@ -78,7 +78,7 @@ async function lab(o) {
       return [{ ok: true, data: a === 'me' ? Object.assign({}, L.me, { now: Object.assign({}, L.me.now, { iso: new Date().toISOString() }) }) : a === 'punch' ? { time: '09:00', siteName: 'موقع التجربة', late: 0, now: { iso: new Date().toISOString() } } : a === 'admin' ? { employees: [], settings: L.me.settings, sites: L.me.sites, leaves: [], devices: [] } : { state: 'ok' } }, o.gas || 50];
     }
     var f = u.split('/').pop().split('?')[0];
-    return [{ my_profile: L.profile, v36_load: { records: [], access: [], settings: {} }, v36_people: { users: [], workers: [] }, v36_bq_all: {}, my_perms: null }[f] || (f === 'my_perms' ? null : []), o.sb || 20];
+    return [{ my_profile: L.profile, v36_load: { records: [], access: [], settings: {} }, v36_people: { users: [], workers: [] }, v36_bq_all: {}, my_perms: null, posts_list: { can_post: false, audience: null, posts: [] } }[f] || (f === 'my_perms' ? null : []), o.sb || 20];
   }
   ws.onmessage = async function (e) {
     var m = JSON.parse(e.data), p = m.params, s = m.sessionId;

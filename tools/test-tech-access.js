@@ -53,7 +53,11 @@ async function role(L, k) {
   await L.go(); await L.until(CHOICE); await L.until('tech()!==null'); await L.until('ASKED&&document.querySelectorAll(".pick2 button").length===' + (blocked ? 1 + rb : 2)); n++;
   eq('زرار الإدارة الفنية', await L.ev('[].some.call(document.querySelectorAll(".pick2 button"),function(b){return /الإدارة الفنية/.test(b.textContent)})'), !blocked);
   if (SHOT) await L.shot(path.join(SHOT, k + '-choice.png'));
-  await L.go(); await L.until(CHOICE); eq('الفتح التاني من غير أي طلب', await L.ev('document.querySelectorAll(".pick2 button").length'), blocked ? 1 + rb : 2);
+  L.acts.length = 0; await L.go();
+  if (blocked && !rb) { // موظف مالوش حاجة تانية: على الحضور على طول، وزرار الخروج ظاهر، والرجوع لشاشة الاختيار
+    await L.until('window.S&&S.view==="att"&&window.A&&A.me&&document.getElementById("attBody")&&' + IDLE); eq('فتح مباشر على الحضور: زرار الخروج', await L.ev('$("acctBtn").getClientRects().length>0&&$("acctBtn").textContent'), 'خروج'); await L.ev('$("backBtn").click();0');
+  } else { await L.until(CHOICE); await wait(1000); eq('بيفتح على شاشة الاختيار', await L.ev('S.view'), 'home'); eq('ومن غير طلب الحضور', L.acts, []); }
+  await L.until(CHOICE); eq('الفتح التاني من غير أي طلب', await L.ev('document.querySelectorAll(".pick2 button").length'), blocked ? 1 + rb : 2);
   if (blocked) {
     var data = function () { return L.rpcs.filter(function (f) { return !/^my_profile$/.test(f); }); };
     var LAND = CHOICE + '&&!/app=|lt=|go=/.test(location.search)&&!window.V.T';
