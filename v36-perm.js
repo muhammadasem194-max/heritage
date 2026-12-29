@@ -98,15 +98,16 @@ function vLvOf(pid, p, k, val) {
   var has = function (d) { return p.deps.some(function (x) { return x.id === d; }); }, adm = function (d) { return p.deps.some(function (x) { return x.id === d && x.role === 'admin'; }); };
   if (p.sup || adm('projects')) return vPp1(k) && k !== 'buy' ? 1 : 2;
   // الصلاحيات اللي على المشروع بتشتغل للي في إدارات المشروعات والإدارة الهندسية بس (in_sector على السيرفر)
-  var sec = vPpSec(p), n = sec && vAcc(pid, p.id)[k] || 0, up = function (x) { n = Math.max(n, x); }, eng = p.deps.some(function (x) { return isEng(x.id); }), proc = has('procurement'), fin = has(vFinOn() ? 'finance' : 'procurement');
+  // reg: بيسجّل في المستندات والحصر (زي v36_tab). قسم العطاءات لأ
+  var sec = vPpSec(p), n = sec && vAcc(pid, p.id)[k] || 0, up = function (x) { n = Math.max(n, x); }, eng = p.deps.some(function (x) { return isEng(x.id); }), reg = has('engineering') || has('eng_heritage') || has('eng_arch'), proc = has('procurement'), fin = has(vFinOn() ? 'finance' : 'procurement');
   if (val != null && sec && !(k === 'boq' && !VPR[vPRole(pid, p.id)].a.boq)) n = val;
   if (k === 'req') return n;
   if (k === 'rec') { if (proc && !vR.pcNew()) up(1); return n; } // على النظام الجديد: مستواه في المشتريات مش معروف هنا (vPpPc)
   if (k === 'buy') { if (proc || fin) up(2); return n; }
-  if (k === 'boq') { if (proc || fin) up(1); if (adm('techoffice') || eng) up(2); return n; }
+  if (k === 'boq') { if (proc || fin) up(1); if (adm('techoffice') || reg) up(2); return n; }
   if (adm('hr')) up(1);
   if (eng || p.deps.some(function (x) { return x.role === 'admin' && inSector(x.id); })) up(adm('techoffice') ? VPR.toh.a[k] : adm('engineering') && k !== 'plan' ? 2 : 1);
-  if (k === 'docs') return eng ? 2 : Math.min(n, 1);
+  if (k === 'docs') return reg ? 2 : Math.min(n, 1);
   if (k === 'plan') return has('eng_arch') || adm('engineering') ? 2 : Math.min(n, 1);
   return n;
 }

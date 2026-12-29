@@ -147,12 +147,12 @@ var SB = (function () {
 })();
 
 /** أدمن أنهي أقسام بيديروا القسم ده (نفس dept_bosses في phase3_sector.sql). */
-function deptBosses(id) { return id === 'techoffice' ? ['engineering', 'projects'] : id === 'restoration' || id === 'siteeng' ? [id, 'projects'] : id === 'eng_heritage' || id === 'eng_arch' ? [id, 'engineering'] : isEng(id) ? ['engineering'] : [id]; }
+function deptBosses(id) { return id === 'techoffice' ? ['engineering', 'projects'] : id === 'restoration' || id === 'siteeng' ? [id, 'projects'] : id !== 'engineering' && isEng(id) ? [id, 'engineering'] : [id]; }
 
 // ================= نسخة تجريبية (?mock=1) — نفس قواعد phase1.sql و phase3_sector.sql =================
 var SBMock = {
   KEY: 'hc_sb_mock',
-  DEPTS: [{ id: 'engineering', name: 'الإدارة الهندسية' }, { id: 'projects', name: 'قطاع المشروعات' }, { id: 'eng_heritage', name: 'قسم التراث', hidden: true }, { id: 'eng_arch', name: 'القسم المعماري', hidden: true }, { id: 'restoration', name: 'إدارة الترميم والصيانة' }, { id: 'siteeng', name: 'إدارة التنفيذ والإشراف' }, { id: 'techoffice', name: 'المكتب الفني' }, { id: 'hr', name: 'إدارة الموارد البشرية' }, { id: 'finance', name: 'الإدارة المالية' }, { id: 'procurement', name: 'إدارة المشتريات' }, { id: 'stores', name: 'إدارة المخازن' }, { id: 'qhse', name: 'إدارة الجودة والسلامة' }, { id: 'legal', name: 'الشؤون القانونية والعقود' }, { id: 'adminaff', name: 'الشؤون الإدارية' }, { id: 'it', name: 'تكنولوجيا المعلومات' }],
+  DEPTS: [{ id: 'engineering', name: 'الإدارة الهندسية' }, { id: 'projects', name: 'قطاع المشروعات' }, { id: 'eng_heritage', name: 'قسم التراث', hidden: true }, { id: 'eng_arch', name: 'القسم المعماري', hidden: true }, { id: 'eng_tender', name: 'الدراسات والعطاءات', hidden: true }, { id: 'restoration', name: 'إدارة الترميم والصيانة' }, { id: 'siteeng', name: 'إدارة التنفيذ والإشراف' }, { id: 'techoffice', name: 'المكتب الفني' }, { id: 'hr', name: 'إدارة الموارد البشرية' }, { id: 'finance', name: 'الإدارة المالية' }, { id: 'procurement', name: 'إدارة المشتريات' }, { id: 'stores', name: 'إدارة المخازن' }, { id: 'qhse', name: 'إدارة الجودة والسلامة' }, { id: 'legal', name: 'الشؤون القانونية والعقود' }, { id: 'adminaff', name: 'الشؤون الإدارية' }, { id: 'it', name: 'تكنولوجيا المعلومات' }],
   db: function () { try { return JSON.parse(localStorage.getItem(this.KEY) || 'null') || { users: [] }; } catch (e) { return { users: [] }; } },
   put: function (d) { localStorage.setItem(this.KEY, JSON.stringify(d)); },
   wait: function (v) { return new Promise(function (r) { setTimeout(function () { r(v); }, 120); }); },

@@ -125,7 +125,7 @@ function vSbPickOk() {
 // ================= مهندس المتابعة، والمواقع اللي مش مشروعات =================
 /** مهندس المتابعة من الإدارة الهندسية في المشروع (v36_set_efu). */
 function vEfu(pid) { return (vDb().efum || {})[pid] || ''; }
-function vEngPeople() { return vPeople().filter(function (p) { return p.on && p.k === 'emp' && p.deps.some(function (d) { return d.id === 'engineering' || d.id === 'eng_heritage' || d.id === 'eng_arch'; }); }).sort(function (a, b) { return a.n.localeCompare(b.n, 'ar'); }); }
+function vEngPeople() { return vPeople().filter(function (p) { return p.on && p.k === 'emp' && p.deps.some(function (d) { return isEng(d.id); }); }).sort(function (a, b) { return a.n.localeCompare(b.n, 'ar'); }); }
 function vEfuSet(pid) {
   var cur = vEfu(pid), l = vEngPeople();
   if (!l.length) return toast('مفيش موظفين في الإدارة الهندسية لسه.', 3500);
@@ -222,7 +222,7 @@ function vSatClash(team, days) {
 }
 function vSatGroup(m, l) { var s = vSatSats(m), k = (l || []).slice().sort().join(); return k === [s[0], s[2]].join() ? 'أ' : k === [s[1], s[3]].join() ? 'ب' : 'خاص'; }
 function vSatChips(l) { return (l || []).length ? l.slice().sort().map(function (d) { return '<span class="chip' + (attDow(d) === 6 ? '' : ' warn') + '">' + vSatFmt(d) + '</span>'; }).join(' ') : '<span class="muted">مفيش أيام</span>'; }
-function vSatDept(d) { return d === 'eng_heritage' ? 'التراث' : d === 'eng_arch' ? 'المعماري' : 'الإدارة'; }
+function vSatDept(d) { return d === 'eng_heritage' ? 'التراث' : d === 'eng_arch' ? 'المعماري' : d === 'eng_tender' ? 'العطاءات' : 'الإدارة'; }
 V.P.sat = function (m) {
   V.title = 'إجازات السبت';
   if (!vSatSee()) return vDeny();

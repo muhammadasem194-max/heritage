@@ -9,17 +9,17 @@ DEPT_AR.board = 'مجلس الإدارة';
 /** الإدارات اللي ممكن تبقى مقفولة. كلها مقفولة لحد ما عضو مجلس الإدارة يفتح واحدة. */
 var VCLOSABLE = ['finance', 'qhse', 'legal', 'adminaff', 'it'];
 /** المجموعات تحت مجلس الإدارة: [المفتاح، الاسم، الإدارات والأقسام]. */
-var VORG = [['projects', 'قطاع المشروعات', ['projects', 'restoration', 'siteeng', 'techoffice']], ['engineering', 'الإدارة الهندسية', ['engineering', 'eng_heritage', 'eng_arch']], ['support', 'الإدارات المساندة', ['hr', 'procurement', 'stores']], ['closed', 'إدارات ممكن تتفتح بعدين', VCLOSABLE]];
+var VORG = [['projects', 'قطاع المشروعات', ['projects', 'restoration', 'siteeng', 'techoffice']], ['engineering', 'الإدارة الهندسية', ['engineering', 'eng_heritage', 'eng_arch', 'eng_tender']], ['support', 'الإدارات المساندة', ['hr', 'procurement', 'stores']], ['closed', 'إدارات ممكن تتفتح بعدين', VCLOSABLE]];
 /** شغل الإدارة المالية وهي مقفولة: [الشغل، بيروح لمين]. */
 var VFINMOVE = [['تسجيل فواتير الموردين واعتمادها', 'المشتريات'], ['تسجيل المدفوعات للموردين', 'المشتريات'], ['اعتماد أمر الشراء', 'مدير المشتريات'], ['اعتماد المصروفات المباشرة', 'مدير المشتريات'], ['تكاليف المشروعات والميزانيات (عرض)', 'المشتريات'], ['الاعتماد النهائي للسلف وصرفها', 'مدير الموارد البشرية'], ['اعتماد كشف المرتبات وصرفه', 'مدير الموارد البشرية'], ['يوميات العمال', 'الموارد البشرية'], ['العقد والمستخلصات (عرض)', 'رئيس القطاع ومجلس الإدارة بس']];
 function vClosed(id) { return VCLOSABLE.indexOf(id) >= 0 && !(vDb().dopen || {})[id]; }
 function vFinOn() { return !vClosed('finance'); }
 /** الإدارات اللي ينفع حد يتضاف لها. board = مجلس الإدارة (لدليل الوظايف بس). */
-function vOpenDepts(board) { return (board ? ['board'] : []).concat(['projects', 'restoration', 'siteeng', 'techoffice', 'engineering', 'eng_heritage', 'eng_arch', 'hr', 'procurement', 'stores'], VCLOSABLE.filter(function (d) { return !vClosed(d); })).map(function (d) { return [d, DEPT_AR[d]]; }); }
+function vOpenDepts(board) { return (board ? ['board'] : []).concat(['projects', 'restoration', 'siteeng', 'techoffice', 'engineering', 'eng_heritage', 'eng_arch', 'eng_tender', 'hr', 'procurement', 'stores'], VCLOSABLE.filter(function (d) { return !vClosed(d); })).map(function (d) { return [d, DEPT_AR[d]]; }); }
 /** الشاشات القديمة (الحسابات، شجرة الإدارات، رجوع الصفحات) بتتظبط على الإدارات المفتوحة. */
 function vOrgSync() {
   SBMock.DEPTS.forEach(function (d) { if (VCLOSABLE.indexOf(d.id) >= 0) { d.closed = vClosed(d.id); d.hidden = d.closed; } });
-  DEPT_TREE = [['engineering', ['eng_heritage', 'eng_arch']], ['projects', ['restoration', 'siteeng', 'techoffice']]].concat(['procurement', 'stores', 'hr'].concat(VCLOSABLE.filter(function (d) { return !vClosed(d); })).map(function (d) { return [d, []]; }));
+  DEPT_TREE = [['engineering', ['eng_heritage', 'eng_arch', 'eng_tender']], ['projects', ['restoration', 'siteeng', 'techoffice']]].concat(['procurement', 'stores', 'hr'].concat(VCLOSABLE.filter(function (d) { return !vClosed(d); })).map(function (d) { return [d, []]; }));
   var to = vFinOn() ? [DEPT_AR.finance, 'fin'] : [DEPT_AR.procurement, 'proc']; VHOME_FN[0] = to[0]; VHOME_FN[1] = to[1];
   V.T.ext.home = vFinOn() ? VHOME_FN : VHOME_PR;
   if (vAll('job').length) JOB_TITLES = vAll('job').slice().sort(vJobSort).map(function (j) { return j.name; }); // اختيارات الوظيفة في شاشات v35 من دليل الوظايف
@@ -70,7 +70,7 @@ var VJOB0 = [
   ['procurement', 'مدير المشتريات', 3, '', ''], ['procurement', 'مسؤول مشتريات أول', 5, '', ''], ['procurement', 'مسؤول مشتريات', 6, '', ''],
   ['hr', 'مدير الموارد البشرية', 3, '', ''], ['hr', 'أخصائي موارد بشرية أول', 5, '', ''], ['hr', 'أخصائي موارد بشرية', 6, '', ''],
   ['stores', 'مسؤول المخازن', 4, '', ''], ['stores', 'أمين مخزن أول', 5, 'مخزن رئيسي · مخزن موقع', ''], ['stores', 'أمين مخزن', 6, 'مخزن رئيسي · مخزن موقع', '']];
-var VDORD = ['board', 'projects', 'techoffice', 'restoration', 'siteeng', 'engineering', 'eng_heritage', 'eng_arch', 'procurement', 'hr', 'stores'].concat(VCLOSABLE);
+var VDORD = ['board', 'projects', 'techoffice', 'restoration', 'siteeng', 'engineering', 'eng_heritage', 'eng_arch', 'eng_tender', 'procurement', 'hr', 'stores'].concat(VCLOSABLE);
 function vJobSort(a, b) { var x = VDORD.indexOf(a.dept) - VDORD.indexOf(b.dept); return x || (+a.grade - +b.grade) || a.name.localeCompare(b.name, 'ar'); }
 function vJob(n) { return n ? vAll('job').filter(function (j) { return j.name === n; })[0] : null; }
 function vJobRole(n) { var j = vJob(n); return j && VPR[j.role] ? j.role : ''; }

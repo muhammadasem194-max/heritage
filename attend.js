@@ -644,7 +644,7 @@ var AttMock = {
       pcBoss: localStorage.hc_mock_pcboss || '',
       sites: function () { return d.sites.slice(); },
       employees: function () { return d.employees.slice(); },
-      settings: function () { return Object.assign({}, d.settings, { holidays: (SBMock.db().posts || []).filter(function (x) { return !x.deleted && x.holiday_from; }).map(function (x) { var dep = x.holiday_dept; return { from: x.holiday_from, to: x.holiday_to, title: x.title, dept: dep || '', emails: dep ? SBMock.db().users.filter(function (u) { return u.status === 'active' && u.departments.some(function (y) { return y.id === dep || dep === 'engineering' && (y.id === 'eng_heritage' || y.id === 'eng_arch'); }); }).map(function (u) { return u.email.toLowerCase(); }) : null }; }) }); },
+      settings: function () { return Object.assign({}, d.settings, { holidays: (SBMock.db().posts || []).filter(function (x) { return !x.deleted && x.holiday_from; }).map(function (x) { var dep = x.holiday_dept; return { from: x.holiday_from, to: x.holiday_to, title: x.title, dept: dep || '', emails: dep ? SBMock.db().users.filter(function (u) { return u.status === 'active' && u.departments.some(function (y) { return y.id === dep || dep === 'engineering' && isEng(y.id); }); }).map(function (u) { return u.email.toLowerCase(); }) : null }; }) }); },
       recs: function (from, to) { return d.log.filter(function (r) { return r.date >= from && r.date <= to; }); },
       today: function (email, date) { return d.log.filter(function (r) { return r.date === date && r.email === email; }); },
       append: function (r) { d.log.push(r); },

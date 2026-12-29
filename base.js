@@ -3,7 +3,7 @@
  * fail بتنادي showSignIn، وكل صفحة عندها بتاعتها.
  */
 var MOCK = /[?&]mock=1/.test(location.search);
-var DEPT_AR = { projects: 'قطاع المشروعات', engineering: 'الإدارة الهندسية', eng_heritage: 'قسم التراث', eng_arch: 'القسم المعماري', restoration: 'إدارة الترميم والصيانة', siteeng: 'إدارة التنفيذ والإشراف', techoffice: 'المكتب الفني', hr: 'إدارة الموارد البشرية', finance: 'الإدارة المالية', procurement: 'إدارة المشتريات', stores: 'إدارة المخازن', qhse: 'إدارة الجودة والسلامة', legal: 'الشؤون القانونية والعقود', adminaff: 'الشؤون الإدارية', it: 'تكنولوجيا المعلومات' };
+var DEPT_AR = { projects: 'قطاع المشروعات', engineering: 'الإدارة الهندسية', eng_heritage: 'قسم التراث', eng_arch: 'القسم المعماري', eng_tender: 'الدراسات والعطاءات', restoration: 'إدارة الترميم والصيانة', siteeng: 'إدارة التنفيذ والإشراف', techoffice: 'المكتب الفني', hr: 'إدارة الموارد البشرية', finance: 'الإدارة المالية', procurement: 'إدارة المشتريات', stores: 'إدارة المخازن', qhse: 'إدارة الجودة والسلامة', legal: 'الشؤون القانونية والعقود', adminaff: 'الشؤون الإدارية', it: 'تكنولوجيا المعلومات' };
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }

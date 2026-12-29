@@ -12,7 +12,7 @@ var SEC = { people: null, open: {}, err: '', fresh: false }; // fresh: بيان�
 
 function inSector(d) { return d === 'projects' || SECTIONS.some(function (s) { return s.id === d; }); }
 /** الإدارة الهندسية أو قسم من أقسامها. */
-function isEng(d) { return d === 'engineering' || d === 'eng_heritage' || d === 'eng_arch'; }
+function isEng(d) { return d === 'engineering' || d === 'eng_heritage' || d === 'eng_arch' || d === 'eng_tender'; }
 /** قسم ليه شغل على المشروعات: القطاع، أو الإدارة الهندسية. */
 function onProjects(d) { return isEng(d) || inSector(d); }
 /** من موظفين القطاع أو الإدارة الهندسية (أو Super Admin)؟ */

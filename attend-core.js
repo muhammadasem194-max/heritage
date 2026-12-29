@@ -38,7 +38,7 @@ function attDaysAr(n) { return n === 0.5 ? 'نص يوم' : n === 1 ? 'يوم' : 
 var LATE_STEPS = ['', 'تنبيه شفهي', 'تنبيه رسمي من الإدارة', 'إنذار كتابي', 'خصم يوم من الراتب'];
 var LEAVE_STATUS = { pending: 'مستنية الموافقة', approved: 'اتوافق عليها', rejected: 'اترفضت', cancelled: 'اتلغت' };
 var SECTOR_DEPTS = ['restoration', 'siteeng', 'techoffice']; // أقسام قطاع المشروعات (الإدارة الهندسية مستقلة)
-var ENG_DEPTS = ['eng_heritage', 'eng_arch']; // أقسام الإدارة الهندسية: مديرهم رئيس الإدارة الهندسية
+var ENG_DEPTS = ['eng_heritage', 'eng_arch', 'eng_tender']; // أقسام الإدارة الهندسية: مديرهم رئيس الإدارة الهندسية
 /** شيفتات 12 ساعة (أفراد الأمن). المسائي بيكمّل لتاني يوم الصبح. */
 var SHIFTS = { day: { name: 'صباحي', start: '07:00', label: 'صباحي 7ص لـ 7م' }, night: { name: 'مسائي', start: '19:00', label: 'مسائي 7م لـ 7ص' } };
 var ATT_DOW =['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -877,7 +877,7 @@ function attEnsureEmployee(store, email, extra, now) {
 function attDevList(l) { return (l || []).map(function (d) { return { email: d.email, name: d.name, devName: d.devName || '', since: d.since || '', has: !!d.dev, pend: !!d.pend, pendName: d.pendName || '', pendAt: d.pendAt || '',
   hasPc: !!d.pc, pcName: d.pcName || '', pcSince: d.pcSince || '', pcPend: !!d.pcPend, pcPendName: d.pcPendName || '', pcPendAt: d.pcPendAt || '' }; }); }
 /** كمبيوتر مربوط من غير تسجيل حضور: للإدارة الهندسية وأقسامها والمكتب الفني، بموافقة مجلس الإدارة. */
-var PC_DEPTS = ['engineering', 'eng_heritage', 'eng_arch', 'techoffice'];
+var PC_DEPTS = ['engineering', 'eng_heritage', 'eng_arch', 'eng_tender', 'techoffice'];
 /** مقارنة السيلفي بالصورة المرجعية للموظف (على السيرفر).
  *  yes مطابق، review مش متأكد أو الخدمة ما ردّتش (البصمة بتتقبل وبتتعلّم للمراجعة)، none مالوش صورة مرجعية، free معفي.
  *  مفيش وش في السيلفي، أو الوش مش مطابق خالص: البصمة بتترفض. */

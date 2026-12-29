@@ -10,7 +10,7 @@ var STATUS_CHIP = { unverified: '', pending: 'stage-during', active: 'stage-afte
 
 function deptName(id) { return DEPT_AR[id] || id; }
 /** اسم دور المدير في القسم ده. */
-function adminRole(id) { return id === 'projects' ? 'رئيس القطاع' : id === 'engineering' ? 'رئيس الإدارة الهندسية' : id === 'eng_heritage' || id === 'eng_arch' ? 'مدير القسم' : 'مدير الإدارة'; }
+function adminRole(id) { return id === 'projects' ? 'رئيس القطاع' : id === 'engineering' ? 'رئيس الإدارة الهندسية' : /^eng_/.test(id) ? 'مدير القسم' : 'مدير الإدارة'; }
 function isSuper() { return !!(PROF && PROF.status === 'active' && PROF.is_super_admin); }
 /** صلاحية «الإدارة الفنية» من السيرفر (phase29): open يفتحها، photos 0 مفيش صور / 1 يشوف / 2 حسب شغله، all (phase29b) المالك وعضو المجلس. قاعدة بيانات أقدم: زي ما كانت. */
 function techMe() { return PROF && PROF.tech || { open: true, photos: 2, old: true }; }
@@ -274,7 +274,7 @@ function pnlFind(l, k, v) { return (l || []).filter(function (x) { return String
 function pnlSec(id) { return pnlFind(SEC.people, 'id', id); }
 function pnlProjChip(p) { return '<span class="chip' + (p.role === 'manager' ? ' sel' : '') + '">🏗 <span class="nt">' + esc(p.name) + '</span>' + (p.role === 'manager' ? ' — <span>مدير المشروع</span>' : '') + '</span>'; }
 // ترتيب الإدارات والأقسام في القوايم
-var DEPT_TREE = [['engineering', ['eng_heritage', 'eng_arch']], ['projects', ['restoration', 'siteeng', 'techoffice']], ['finance', []], ['procurement', []], ['hr', []]];
+var DEPT_TREE = [['engineering', ['eng_heritage', 'eng_arch', 'eng_tender']], ['projects', ['restoration', 'siteeng', 'techoffice']], ['finance', []], ['procurement', []], ['hr', []]];
 function deptParent(id) { var g = DEPT_TREE.filter(function (x) { return x[1].indexOf(id) >= 0; })[0]; return g ? g[0] : ''; }
 /** خيارات القايمة: كل إدارة وتحتها أقسامها. ok(id) = يظهر؟ */
 function deptOptions(ok, cur) {

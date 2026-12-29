@@ -41,7 +41,7 @@ T.static = async function () {
   [['attend-me.js', ['ATT', 'attLoadMe', 'attMe', 'attOnce', 'attPunch', 'camClose', 'renderAtt']], ['attend-leaves.js', ['lvFormHtml', 'lvHalfHtml', 'lvHalfOpts', 'lvCount', 'lvType', 'lvSubmit', 'lvMine', 'lvReqList', 'lvRequests', 'renderLeaves']], ['attend.js', ['attDayRow', 'attFixes', 'attSites', 'attEmps', 'attLastCard', 'attPnl', 'attDevCard', 'attDevReqs', 'attEmpList', 'attSaveEmp', 'attSettingsTab', 'AttMock']]].forEach(function (f) {
     var a = parts(git(f[0], '4007767')), b = parts(rd(f[0])), diff = Object.keys(a).filter(function (k) { return a[k] !== b[k]; }); assert.deepStrictEqual(diff.sort(), f[1].slice().sort(), f[0]);
   }); ok('attend-me.js و attend-leaves.js و attend.js: الدوال اللي اتغيّرت عن v49 هي المقصودة بس');
-  var oi = git('index.html'); rd('base.js').split('\n').slice(4).forEach(function (l) { assert.ok(oi.indexOf(l) >= 0, l); }); ok('base.js من index.html القديم بالحرف');
+  var oi = git('index.html'); rd('base.js').replace(" eng_tender: 'الدراسات والعطاءات',", '').split('\n').slice(4).forEach(function (l) { assert.ok(oi.indexOf(l) >= 0, l); }); ok('base.js من index.html القديم بالحرف (غير اسم قسم العطاءات)');
 };
 
 /** وقت القراية بالدقيقة بيختلف لو التشغيلتين على جنبي دقيقة. */
