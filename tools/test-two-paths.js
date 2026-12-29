@@ -38,7 +38,7 @@ T.static = async function () {
   // أي دالة بره القايمة دي لازم تفضل زي آخر نسخة نزلت (v49) بالحرف، علشان مفيش حاجة تتغيّر من غير قصد في v50
   var git = function (f, v) { return cp.execFileSync('git', ['show', (v || OLD) + ':' + f], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }).replace(/\r\n/g, '\n'); };
   var parts = function (x) { var o = {}; x.split(/\n(?=(?:function|var) )/).forEach(function (p) { o[/^(?:function|var) ([\w$]+)/.test(p) ? RegExp.$1 : '^'] = p.split('\n/**')[0].split('\n//')[0].trim(); }); return o; };
-  [['attend-me.js', ['ATT', 'attLoadMe', 'attMe', 'attPunch', 'camClose']], ['attend-leaves.js', ['lvFormHtml', 'lvHalfHtml', 'lvHalfOpts', 'lvCount', 'lvType', 'lvSubmit', 'lvMine', 'lvReqList']], ['attend.js', []]].forEach(function (f) {
+  [['attend-me.js', ['ATT', 'attLoadMe', 'attMe', 'attOnce', 'attPunch', 'camClose']], ['attend-leaves.js', ['renderLeaves', 'lvFormHtml', 'lvHalfHtml', 'lvHalfOpts', 'lvCount', 'lvType', 'lvSubmit', 'lvMine', 'lvReqList']], ['attend.js', []]].forEach(function (f) {
     var a = parts(git(f[0], '4007767')), b = parts(rd(f[0])), diff = Object.keys(a).filter(function (k) { return a[k] !== b[k]; }); assert.deepStrictEqual(diff.sort(), f[1].slice().sort(), f[0]);
   }); ok('attend-me.js و attend-leaves.js و attend.js: الدوال اللي اتغيّرت عن v49 هي المقصودة بس');
   var oi = git('index.html'); rd('base.js').split('\n').slice(4).forEach(function (l) { assert.ok(oi.indexOf(l) >= 0, l); }); ok('base.js من index.html القديم بالحرف');
