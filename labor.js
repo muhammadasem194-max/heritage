@@ -46,7 +46,7 @@ var LB = { pid: '', list: [], dirty: false };
 function myLabor() { var l = PROF && PROF.labor_lead || []; return PROF && PROF.status === 'active' ? (PROF.projects || []).filter(function (p) { return p.role === 'manager' || l.indexOf(p.id) >= 0; }) : []; }
 /** يوميات العمال للموارد البشرية (والمالك). أسماء النهارده لمدير المشروع واللي بيسجّل بس، والسيرفر بيرجّع لغيرهم الأيام اللي فاتت. */
 function laborViewer() { return SB.signedIn() && (techMe().old ? sectorHead() : isSuper()) || SB.signedIn() && adminDepts().indexOf('hr') >= 0; }
-function laborPast(pid) { return !techMe().old && !laborRuns(pid); }
+function laborPast(pid) { return !techMe().old && !techAll() && !laborRuns(pid); }
 function canLabor() { return SB.signedIn() && !!PROF && (myLabor().length > 0 || laborViewer()); }
 function laborRuns(pid) { return myLabor().some(function (p) { return p.id === pid; }); }
 function laborProjects() { return laborViewer() ? LB.projects || [] : myLabor(); }

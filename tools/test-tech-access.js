@@ -8,7 +8,7 @@ var assert = require('assert'), fs = require('fs'), path = require('path'), X = 
 var SRV = process.env.HC_SERVER || path.join(X.root, '../../heritage-server/technical-access'), tf = path.join(SRV, 'tests/tech-access.test.js');
 var W = new Function('require', 'process', '__dirname', fs.readFileSync(tf, 'utf8').split('// ---- القراية')[0] + ';return { world: world, users: users };')(function (m) { return require(m[0] === '.' ? path.join(SRV, 'tests', m) : m); }, { argv: [], env: {} }, path.join(SRV, 'tests'));
 // [الإدارة الفنية، صور X، صور Y، كارت X، كارت Y، يشوف X، يشوف Y]. نفس نتيجة phase29_test.sql
-var M = { owner: [1, 0, 0, 0, 0, 1, 1], board: [0, 0, 0, 0, 0, 0, 0], pmx: [1, 0, 0, 1, 0, 1, 0], pmy: [1, 0, 0, 0, 1, 0, 1], hr: [1, 0, 0, 0, 0, 1, 1], head: [1, 0, 0, 0, 0, 1, 1],
+var M = { owner: [1, 2, 2, 1, 1, 1, 1], board: [1, 1, 1, 1, 1, 1, 1], bbuy: [1, 1, 1, 1, 1, 1, 1], pmx: [1, 0, 0, 1, 0, 1, 0], pmy: [1, 0, 0, 0, 1, 0, 1], hr: [1, 0, 0, 0, 0, 1, 1], head: [1, 0, 0, 0, 0, 1, 1],
   tech: [1, 2, 0, 0, 0, 1, 0], eng: [1, 1, 1, 0, 0, 1, 1], sup: [1, 0, 0, 0, 0, 1, 0], exec: [1, 0, 0, 0, 0, 1, 0], plain: [0, 0, 0, 0, 0, 0, 0], lead: [0, 0, 0, 0, 0, 0, 0], safe: [0, 0, 0, 0, 0, 0, 0] };
 // أسماء عمالة النهارده وامبارح في المشروعين: أي ظهور لاسم «سر» عند حد مش من حقه = تسريب
 var DAY = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), YDAY = new Date(Date.parse(DAY) - 864e5).toISOString().slice(0, 10), LAB = function (p) { return ['1', '2', '3'].map(function (i) { return { n: 'سر' + p + i, j: 'نجار', c: '', d: true }; }); };
@@ -26,7 +26,7 @@ function reply(L, u, body) {
   if (f === 'my_profile') return L.down1 ? [{ message: 'x' }, 5, 500] : [prof, 5];
   if (/^my_notifications|^posts_list/.test(f)) return [f[0] === 'm' ? [] : { can_post: false, posts: [] }, 5];
   // العمالة (sees_labor و labor_range في phase29): مدير المشروع واللي بيسجّل، والموارد البشرية من غير النهارده
-  var mgr = (me.projects || []).some(function (x) { return x.id === a.p_project && x.role === 'manager'; }), recs = mgr || (me.labor_lead || []).indexOf(a.p_project) >= 0, all = L.role === 'never';
+  var mgr = (me.projects || []).some(function (x) { return x.id === a.p_project && x.role === 'manager'; }), recs = mgr || (me.labor_lead || []).indexOf(a.p_project) >= 0, all = !!me.tech.all;
   var hrs = !!me.is_super_admin || (me.departments || []).some(function (d) { return d.id === 'hr' && d.role === 'admin'; }), NO = function (t) { return [{ message: t }, 5, 400]; };
   if (f === 'labor_day') return recs || all ? [{ saved: true, workers: LAB(a.p_project), note: '', can_save: recs, lead: null, team: mgr ? [] : null, known: LAB(a.p_project), at: DAY + 'T08:00:00Z', by: 'س' }, 5] : NO('أسماء العمالة لمدير المشروع ومسؤول تسجيلها بس');
   if (f === 'labor_range') return recs || all || hrs ? [[{ day: YDAY, workers: [{ n: 'قديم' + a.p_project, j: 'نجار', c: '', d: true }] }].concat(recs || all ? [{ day: DAY, workers: LAB(a.p_project) }] : []), 5] : NO('العمالة لمدير المشروع');
@@ -110,9 +110,9 @@ async function role(L, k) {
       eq('ومفيش رجوع لقبل الأعمال', await L.ev('!!document.querySelector(".vsw")||/قبل الأعمال/.test($("app").innerText)'), false);
       await L.ev('goDTab("log");0'); eq('تبويب التوثيق', await L.ev('S.dtab'), 'boq');
     }
-    if (k === 'owner' || k === 'pmx' || k === 'head') {
+    if (k === 'owner' || k === 'board' || k === 'pmx' || k === 'head') {
       await L.ev('go("home");S.projects=[{id:"PX",name:"أ",during:true}];S.projectsLoaded=true;SEC.fresh=true;vOut("openPrep","PX");0'); await L.until('S.view==="prep"&&' + IDLE + '&&document.querySelector("#app .tabs")'); eq('تقرير متابعة الأعمال', await L.ev('/متابعة الأعمال/.test(document.querySelector("#app .tabs").innerText)'), !!m[1]);
-      eq('تقرير قوة العمل', await L.ev('/قوة العمل/.test(document.querySelector("#app .tabs").innerText)'), !!m[3]); await L.ev('PR.tab="drive";prRR();0'); await wait(150); eq('رفع قوة العمل ومتابعة الأعمال على الدرايف', await L.ev('[/قوة العمل لكل يوم/.test($("app").innerText),/متابعة الأعمال بالصور/.test($("app").innerText)]'), [!!m[3], !!m[1]]);
+      eq('تقرير قوة العمل', await L.ev('/قوة العمل/.test(document.querySelector("#app .tabs").innerText)'), !!m[3]); await L.ev('PR.tab="drive";prRR();0'); await wait(150); eq('رفع قوة العمل ومتابعة الأعمال على الدرايف', await L.ev('[/قوة العمل لكل يوم/.test($("app").innerText),/متابعة الأعمال بالصور/.test($("app").innerText)]'), k === 'board' ? [false, false] : [!!m[3], !!m[1]]);
       if (SHOT) await L.shot(path.join(SHOT, k + '-prep.png')); await L.ev('PR.tab="force";PR.data=null;prRR();0'); await wait(200); await L.until(IDLE); eq('أسماء قوة العمل', await L.ev('/سرPX/.test($("app").innerText)'), !!m[3]);
     }
     // حضور الموقع في كل الشاشات: أسماء النهارده ما بتظهرش غير لصاحبها
@@ -123,13 +123,20 @@ async function role(L, k) {
       if (v === 'x:p/PX/team' && m[5] && k !== 'tech') eq('التعيينات زي ما هي', /حساب sup/.test(tx), true);
       if (v === 'x:p/PX/team' && m[3]) eq('مدير المشروع شايف الأسماء', sx, true);
       if (v === 'x:log/LOG-1' && m[3]) eq('والتقرير اليومي بالعدد', /العمالة في اليوم ده \(3\)/.test(tx), true);
-      if (v === 'labor' && (k === 'hr' || k === 'owner')) eq('يوميات الأيام اللي فاتت موجودة، والنهارده لأ', [/قديم/.test(tx), sx || sy], [true, false]);
+      if (v === 'labor' && k === 'hr') eq('يوميات الأيام اللي فاتت موجودة، والنهارده لأ', [/قديم/.test(tx), sx || sy], [true, false]);
+      if (v === 'labor' && k === 'owner') { eq('المالك شايف عمالة النهارده', sx || sy, true); eq('من غير جملة المنع ولا زرار حفظ', [/عمالة النهارده بتظهر لمدير/.test(tx), await L.ev('!!document.querySelector("[onclick*=\\"laborSave\\"]")')], [false, false]); }
       if (SHOT && /team|labor|force/.test(v)) await L.shot(path.join(SHOT, k + '-' + v.replace(/\W/g, '_') + '.png'));
     }
     var sv = function (p) { return L.ev('Promise.all([SB.rpc("labor_day",{p_project:"' + p + '",p_day:today()}),ATT.call("projectDay",{project:"' + p + '",date:"2026-12-29"})].map(function(q){return q.then(function(){return 1},function(){return 0})}))'); };
     eq('السيرفر: العمالة والبصمة X', await sv('PX'), [m[3], m[3]]); eq('السيرفر: العمالة والبصمة Y', await sv('PY'), [m[4], m[4]]);
     var ed = await L.ev('(function(){var v=vMenu().map(function(g){return g[3].map(function(x){return x[0]}).join()}).join();return [!!V.T.log.add({project:"PX"}),V.T.log.steps(vGet("log","LOG-1")).some(function(s){return s.id==="ok"&&s.can}),!!vR.runs("PX"),canAccounts(),/pperm/.test(v),/hrhome/.test(v)&&/go:hrpay/.test(v)]})()');
     var W0 = { owner: [true, true, true, true, true, true], head: [true, true, true, true, true, false], hr: [false, false, false, true, false, true], pmx: [true, true, true, false, false, false] }[k]; if (W0) eq('باقي الصلاحيات زي ما هي', ed, W0);
+    if (k === 'board' || k === 'bbuy') {
+      eq('عضو المجلس من غير أي صلاحية زيادة', [ed[0], ed[1], ed[2], ed[4], ed[5]], [false, false, false, false, false]);
+      eq('ولا مرتبات ولا موارد بشرية ولا رفع', await L.ev('[canLabor(),vR.hr(),vR.head(),canCases(),vCan("people"),vCan("wages"),vCan("hist")&&false,/vForm/.test(vPHead("PX","overview")),prMay("PX")]'), [false, false, false, false, false, false, false, false, false]);
+      eq('قايمة المشروعات', await L.ev('vMenu().some(function(g){return g[3].some(function(x){return x[0]==="projects"})})'), true); await L.ev('vgo("projects");0'); await L.until('/مشروع أ/.test($("app").innerText)&&/مشروع ب/.test($("app").innerText)'); n++;
+      eq('السيرفر يرفض رفع صورة', await L.ev('ATT.call("drive",{op:"uploadFile",args:{parent:"b1",name:"a",mime:"image/jpeg",b64:"eA=="}}).then(function(){return 1},function(){return 0})'), 0);
+    }
     if (k === 'pmx') { await L.ev('openLabor("PX");0'); await L.until('LB.data&&' + IDLE); await L.ev('laborSave();0'); await L.until('!LB.dirty&&' + IDLE); eq('مدير المشروع بيسجّل العمالة', L.saved && L.saved.p_project, 'PX'); }
     if (k === 'tech' || k === 'eng') {
       eq('توثيق جديد بصورة', await L.ev('(function(){var e={id:"en1",boq:"1",date:"2026-12-29",time:"1000",codes:[],place:"عام",note:"x",percent:null};return api("workFolder","PX",e).then(function(d){return api("uploadPhoto","n1.jpg",d.folder,"/9j/4AAQ",false)}).then(function(f){return api("addWorkEntry","PX",e,[{f:f,t:""}])}).then(function(){return "ok"},function(e){return e.message})})()'), 'ok');

@@ -20,7 +20,9 @@ function prNew() { return { pid: '', tab: 'force', day: today(), data: null, pro
 var PR = { pid: '' };
 /** رئيس الإدارة الهندسية (أدمن engineering). */
 function engHead() { return isSuper() || adminDepts().indexOf('engineering') >= 0; }
-function canProjRep(pid) { return SB.signedIn() && (sectorHead() || engHead() || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; })) || prRepAcc(pid)); }
+function canProjRep(pid) { return techAll() || prMay(pid); }
+/** صاحب التقرير الأصلي: هو اللي بيرفع على الدرايف. عضو المجلس بيشوف التقارير بس. */
+function prMay(pid) { return SB.signedIn() && (sectorHead() || engHead() || !!(PROF && PROF.status === 'active' && (PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; })) || prRepAcc(pid)); }
 /** اتفتحتله «تقارير المشروع» من تبويب الصلاحيات. */
 function prRepAcc(pid) { try { return typeof vMyAcc === 'function' && window.V && V.d &&!!(PROF && PROF.status === 'active') && +vMyAcc(pid).rep === 1; } catch (e) { return false; } }
 function openPrep(pid) { PR = prNew(); PR.pid = pid; S.view = 'prep'; render(); }
@@ -28,7 +30,7 @@ function prRR() { var y = window.scrollY; renderPrep(); window.scrollTo(0, y); }
 function prProject() { return S.projects.filter(function (p) { return p.id === PR.pid; })[0]; }
 /** «متابعة الأعمال» لأصحاب صور التوثيق (المكتب الفني والإدارة الهندسية)، و«قوة العمل» لمدير المشروع. التصدير والرفع على الدرايف بنفس الكلام. */
 function prPh() { return vR.tab(PR.pid, 'photos') > 0; }
-function prOk(k) { return k === 'works' ? prPh() : k !== 'force' || vPres(PR.pid); }
+function prOk(k) { return k === 'drive' ? prMay(PR.pid) : k === 'works' ? prPh() : k !== 'force' || vPres(PR.pid); }
 function prTypes() { return PR_TYPES.filter(function (t) { return prOk(t.id); }); }
 function renderPrep() {
   if (!canProjRep(PR.pid)) { $('app').innerHTML = '<div class="empty">تقارير المشروع لمدير المشروع ورئيس القطاع ورئيس الإدارة الهندسية، واللي اتفتحتله من تبويب «الصلاحيات».</div>'; return; }

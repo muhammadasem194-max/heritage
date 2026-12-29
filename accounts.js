@@ -12,8 +12,10 @@ function deptName(id) { return DEPT_AR[id] || id; }
 /** اسم دور المدير في القسم ده. */
 function adminRole(id) { return id === 'projects' ? 'رئيس القطاع' : id === 'engineering' ? 'رئيس الإدارة الهندسية' : id === 'eng_heritage' || id === 'eng_arch' ? 'مدير القسم' : 'مدير الإدارة'; }
 function isSuper() { return !!(PROF && PROF.status === 'active' && PROF.is_super_admin); }
-/** صلاحية «الإدارة الفنية» من السيرفر (phase29): open يفتحها، photos 0 مفيش صور / 2 حسب شغله. قاعدة بيانات أقدم: زي ما كانت. */
+/** صلاحية «الإدارة الفنية» من السيرفر (phase29): open يفتحها، photos 0 مفيش صور / 1 يشوف / 2 حسب شغله، all (phase29b) المالك وعضو المجلس. قاعدة بيانات أقدم: زي ما كانت. */
 function techMe() { return PROF && PROF.tech || { open: true, photos: 2, old: true }; }
+/** المالك وعضو مجلس الإدارة: يشوف كل المشروعات والحضور والصور. عرض بس، ومش بيغيّر أي صلاحية تانية. */
+function techAll() { return !!techMe().all; }
 function techOpen() { return !!techMe().open; }
 /** تسجيل مستقل من غير «الإدارة الفنية»: l = مكلّف بتسجيل العمالة، s = مسؤول سيفتي في مشروع متعيّن عليه. */
 function techRec() {
@@ -221,7 +223,22 @@ function accDel(id) {
 }
 function accSuperBox(u) {
   return '<div class="acc-box"><b>صلاحيات خاصة</b>' +
-    '<label class="row"><input type="checkbox" style="width:auto"' + (u.attendance_required ? '' : ' checked') + ' onchange="accDo(\'set_attendance_required\',{target:\'' + u.id + '\',val:!this.checked},\'✔ اتحفظ\')"> معفي من البصمة</label></div>';
+    '<label class="row"><input type="checkbox" style="width:auto"' + (u.attendance_required ? '' : ' checked') + ' onchange="accDo(\'set_attendance_required\',{target:\'' + u.id + '\',val:!this.checked},\'✔ اتحفظ\')"> معفي من البصمة</label>' + accBoardBox(u) + '</div>';
+}
+/** علامة «عضو مجلس إدارة»: المالك بس اللي بيحطها. بيشوف كل المشروعات في «الإدارة الفنية» من غير تعديل، وصلاحياته التانية زي ما هي. */
+function accBoardBox(u) {
+  if (u.is_super_admin || u.status !== 'active' || !techAll()) return '';
+  if (!ACC.board) {
+    ACC.board = {}; SB.rpc('board_list').then(function (l) { (l || []).forEach(function (x) { ACC.board[x] = 1; }); ACC.boardOk = true; if ($('empPnl')) pnlRR(); else if (S.view === 'accounts') accRR(); }).catch(function (e) { ACC.board = null; toast(e.message, 4000); });
+  }
+  return '<label class="row"><input type="checkbox" style="width:auto"' + (ACC.boardOk ? '' : ' disabled') + (ACC.board && ACC.board[u.id] ? ' checked' : '') + ' onchange="accBoard(\'' + u.id + '\',this)"> <span>عضو مجلس إدارة (يشوف كل المشروعات، من غير تعديل)</span></label>';
+}
+function accBoard(id, el) {
+  var u = pnlFind(ACC.users, 'id', id) || {}, on = el.checked;
+  askBox({ icon: 'shield', title: on ? 'يبقى عضو مجلس إدارة؟' : 'شيل عضوية مجلس الإدارة؟', text: (u.full_name || '') + (on ? '. هيشوف كل المشروعات وحضور المواقع وصور التوثيق، من غير ما يعدّل فيها.' : '. هيرجع يشوف على قد صلاحياته بس.'), ok: 'تأكيد', cancel: 'إلغاء' }).then(function (yes) {
+    if (!yes) { el.checked = !on; return; }
+    ACC.board = null; ACC.boardOk = false; accDo('set_board', { target: id, val: on }, '✔ اتحفظ');
+  });
 }
 function accDo(fn, args, ok) {
   busy('بحفظ…');

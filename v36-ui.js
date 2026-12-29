@@ -17,7 +17,7 @@ Object.assign(ICONS, {
 var VMAP = { hr: 'hrhome', projects: 'sector', teams: 'projects', finance: 'fin', procurement: 'proc', restoration: 'dep/restoration', siteeng: 'dep/siteeng' };
 /** كل مجموعة: [المفتاح، الاسم، الأيقونة، العناصر]. العنصر: [المسار أو go:شاشة، الأيقونة، الاسم، يبان؟، رقم] */
 function vMenu() {
-  var hr = canDept('hr') && vR.hr(), pr = canDept('projects') || vR.fin() || vR.proc(), tk = vTasks().length;
+  var hr = canDept('hr') && vR.hr(), pr = canDept('projects') || vR.fin() || vR.proc() || techAll(), tk = vTasks().length;
   var cnt = function (c) { return vTasks().filter(function (x) { return x.c === c; }).length; }, pg = function (c) { return !V.T[c].page || !!V.T[c].page(); };
   return [
     ['me', '', '', [['go:home', 'home', 'الرئيسية', 1], ['tasks', 'check', 'مطلوب مني', tk > 0 || canAccounts(), tk], ['me', 'user', 'ملفي', 1], ['go:att', 'clock', 'الحضور والانصراف', 1], ['go:leaves', 'calendar', 'الإجازات', 1, A.me && A.me.pendingLeaves || 0], ['go:posts', 'megaphone', 'منشورات الشركة', canNotif()], ['go:notif', 'bell', 'الإشعارات', canNotif(), PROF && PROF.unread || 0]]],
@@ -140,7 +140,7 @@ function renderHome() {
   if (PROF.status !== 'active') { $('app').innerHTML = '<div class="v36">' + accStatusCard() + '</div>'; return; }
   if (vWait()) return;
   V.c = null;
-  var tk = vTasks(), name = PROF ? PROF.full_name.split(' ')[0] : 'عضو مجلس إدارة', ps = canDept('projects') || vR.fin() || vR.proc() ? vProjects() : [];
+  var tk = vTasks(), name = PROF ? PROF.full_name.split(' ')[0] : 'عضو مجلس إدارة', ps = canDept('projects') || vR.fin() || vR.proc() || techAll() ? vProjects() : [];
   var k = vR.sup() || vR.head() ? vKpiSector() : vR.hr() ? vKpiHr() : vR.fin() && vFinOn() && !VCOSTOFF ? vKpiFin() : vR.proc() ? vKpiProc() : vKpiMine();
   var h = '<div class="v36">' + vHero('<span>أهلًا</span> <span class="nt">' + esc(name) + '</span>', new Date().toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + ' · ' + esc(vRoleName())) + vPinsHtml() + accStatusCard() + postsHomeHtml() + caseTaskHtml() + laborTaskHtml() + k + vEfuMissingHtml() + vSatHomeHtml() +
     '<div class="vtwo"><div>' + (tk.length ? vSec('مطلوب مني', tk.slice(0, 5).map(vTaskRow).join(''), tk.length > 5 ? vLink('tasks', 'عرض الكل (' + tk.length + ')') : '<em class="vcnt">' + tk.length + '</em>') : vSec('مطلوب مني', '<div class="muted">' + ic('check') + ' مفيش حاجة مستنياك دلوقتي.</div>')) + '</div><div>' + attFeature() + '</div></div>';

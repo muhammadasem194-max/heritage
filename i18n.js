@@ -879,6 +879,7 @@
     'أسماء العمالة لمدير المشروع ومسؤول تسجيلها بس': 'Workers\' names are for the project manager and the person who records them only',
     'عمالة النهارده بتظهر لمدير المشروع ومسؤول التسجيل بس.': 'Today\'s workers are shown to the project manager and the recorder only.',
     'إنت مسؤول تسجيل العمالة في المشروع ده.': 'You record the daily labour on this project.',
+    'عضو مجلس إدارة (يشوف كل المشروعات، من غير تعديل)': 'Board member (sees every project, no editing)', 'يبقى عضو مجلس إدارة؟': 'Make this person a board member?', 'شيل عضوية مجلس الإدارة؟': 'Remove board membership?',
     'موظفين على المشروعات': 'Staff on projects',
     'حسب التعيين': 'By assignment',
     'اختار اللي هتشتغل عليه': 'Choose where to go', 'الإدارة الفنية': 'Technical Management', 'بياناتك ما اتحمّلتش.': 'Your data did not load.', 'المشروعات والإدارات وباقي التطبيق': 'Projects, departments and the rest of the app',

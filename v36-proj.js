@@ -678,7 +678,7 @@ V.P.sector = function () {
     vSec('مستني اعتمادك', tk.length ? tk.slice(0, 6).map(vTaskRow).join('') : '<div class="muted">مفيش حاجة مستنياك.</div>');
 };
 V.P.projects = function (st) {
-  if (!canDept('projects') && !vR.fin() && !vR.proc()) return vDeny(); V.title = 'المشروعات'; V.crumb = [['الرئيسية', 'home'], VHOME_PR, ['المشروعات']]; st = st || 'all';
+  if (!canDept('projects') && !vR.fin() && !vR.proc() && !techAll()) return vDeny(); V.title = 'المشروعات'; V.crumb = [['الرئيسية', 'home'], VHOME_PR, ['المشروعات']]; st = st || 'all';
   var l = vProjects(), n = function (s) { return l.filter(function (p) { return p.status === s; }).length; };
   return '<div class="vhd"><h2>المشروعات</h2><p class="muted">المشروعات هي مواقع الشركة، وأي موقع جديد بيظهر هنا لوحده.</p></div>' + vTabs([['all', 'الكل', 'grid', l.length]].concat(VPST.filter(n).map(function (s) { return [s, s, 'heritage', n(s)]; })), st, 'projects') + '<div class="vcards">' + (l.filter(function (p) { return st === 'all' || p.status === st; }).map(vPCard).join('') || vEmpty('مفيش مشروعات هنا.')) + '</div>';
 };

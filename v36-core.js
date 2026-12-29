@@ -122,7 +122,7 @@ function vLabRange(key, list, from, to) {
   return o;
 }
 /** الموارد البشرية: الأيام اللي فاتت بس (يوميات العمال)، والسيرفر هو اللي بيشيل النهارده. */
-function vLabSees(pid) { return vR.hr() || techMe().old && vR.head() || vR.mgr(pid); }
+function vLabSees(pid) { return vR.hr() || techMe().old && vR.head() || vR.mgr(pid) || techAll(); }
 function vLab(m) {
   var e = new Date(+m.slice(0, 4), +m.slice(5, 7), 0);
   return vLabRange('m:' + m, vProjects(true).filter(function (p) { return vLabSees(p.id); }).map(function (p) { return p.id; }), m + '-01', m + '-' + pad(e.getDate(), 2));
@@ -165,9 +165,9 @@ var vR = {
   eng: function () { return canEng(); },
   mgr: function (pid) { return !!pid && (PROF && PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; }); },
   inP: function (pid) { return !!pid && (PROF && PROF.projects || []).some(function (p) { return p.id === pid; }); },
-  seesP: function (pid) { return !pid || isSuper() || seesAllProjects() || vR.inP(pid) || vR.fin() || vR.proc() || vR.hr(); },
+  seesP: function (pid) { return !pid || isSuper() || techAll() || seesAllProjects() || vR.inP(pid) || vR.fin() || vR.proc() || vR.hr(); },
   /** داخل المشروع كله (الفريق والتقارير والتوثيق والجودة...). المشتريات والمالية من غير تعيين على المشروع: لأ. */
-  full: function (pid) { return !pid || isSuper() || seesAllProjects() || vR.inP(pid) || vR.hr() || vR.head(); },
+  full: function (pid) { return !pid || isSuper() || techAll() || seesAllProjects() || vR.inP(pid) || vR.hr() || vR.head(); },
   /** مستوى التبويب في المشروع للحساب ده: 0 مقفول، 1 يشوف، 2 يشوف ويسجّل. contract = العقد والمستخلصات. من غير مشروع: أعلى مستوى عنده. */
   tab: function (pid, k) { return vC('tb:' + (pid || '') + ':' + k, function () { return pid ? vTabLv(pid, k) : vProjects(true).reduce(function (m, p) { return Math.max(m, vR.tab(p.id, k)); }, 0); }); },
   any: function (k, n) { return vR.tab('', k) >= (n || 1); },
@@ -240,19 +240,20 @@ function vEngAny() { return ['engineering', 'eng_heritage', 'eng_arch'].some(mem
 function vTabLv(pid, k) {
   if (k === 'photos') return vPhotoLv(pid);
   var n = vTabLv0(pid, k);
+  if (n < 1 && techAll() && ['perm', 'contract', 'cost', 'buy'].indexOf(k) < 0) n = 1; // عضو المجلس: عرض بس (نفس phase29b)
   if (vR.sup() || vR.head()) return n;
   if (k === 'docs') return vEngAny() ? 2 : Math.min(n, 1);
   if (k === 'plan') return memberOf('eng_arch') || vR.adm('engineering') ? 2 : Math.min(n, 1);
   if (k === 'boq' && vEngAny()) return 2;
   return n;
 }
-/** صور التوثيق وعددها (نفس v36_photo_lv في phase29): المكتب الفني والإدارة الهندسية بس. غيرهم لأ، حتى مدير المشروع. */
+/** صور التوثيق وعددها (نفس v36_photo_lv في phase29): المكتب الفني والإدارة الهندسية، والمالك، وعضو المجلس عرض. غيرهم لأ، حتى مدير المشروع. */
 function vPhotoLv(pid) {
   var t = techMe(); if (t.old) return vTabLv0(pid, 'photos');
-  return !t.photos || !vR.seesP(pid) ? 0 : Math.max(1, vTabLv0(pid, 'photos'));
+  return !t.photos || !vR.seesP(pid) ? 0 : t.photos < 2 ? 1 : Math.max(1, vTabLv0(pid, 'photos'));
 }
-/** حضور الموقع (أسماء وأعداد): مدير المشروع ده بس. من غير مشروع: مدير أي مشروع. التعيينات والتسجيل مش من هنا. */
-function vPres(pid) { return !!techMe().old || (pid ? vR.mgr(pid) : (PROF && PROF.projects || []).some(function (p) { return vR.mgr(p.id); })); }
+/** حضور الموقع (أسماء وأعداد): مدير المشروع ده، والمالك وعضو المجلس. من غير مشروع: مدير أي مشروع. التعيينات والتسجيل مش من هنا. */
+function vPres(pid) { return !!techMe().old || techAll() || (pid ? vR.mgr(pid) : (PROF && PROF.projects || []).some(function (p) { return vR.mgr(p.id); })); }
 /** كارت «الموجودين النهارده». */
 function vSiteOk(pid) { return techMe().old ? vR.tab(pid, 'team') > 0 : vPres(pid); }
 /** الموجودين النهارده في المشروع من السيرفر (v36_site_today)، وهو اللي بيرفض أي حد تاني. null = لسه بيتحمّل. */
@@ -313,7 +314,7 @@ function vCan(path) {
   if (k === 'boq') return vR.tab(a[1], 'boq') > 0;
   if (k === 'hrhome' || k === 'people' || k === 'docsdue' || k === 'hrreports') return canDept('hr') && vR.hr();
   if (k === 'hires') return vR.hr();
-  if (k === 'projects') return canDept('projects') || vR.fin() || vR.proc();
+  if (k === 'projects') return canDept('projects') || vR.fin() || vR.proc() || techAll();
   if (k === 'sector' || k === 'dep' || k === 'prreports') return canDept('projects');
   if (k === 'pdef' || k === 'pperm') return vR.head();
   if (k === 'dperm') return !!V.perm && !!V.perm.owner;
