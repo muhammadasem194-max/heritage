@@ -123,6 +123,7 @@
     'مفيش حضور': 'No attendance',
     'حضر': 'Present',
     'لغاه:': 'Cancelled by:',
+    'بعد آخر يوم عمل': 'After last working day', 'اليوم ده بعد آخر يوم عمل للموظف، فمفيش حاجة تتلغي.': 'This day is after the employee\'s last working day, so there is nothing to cancel.',
     'الموظف ده مالوش حضور متسجّل في اليوم ده، فمفيش حاجة تتلغي.': 'This employee has no recorded attendance on this day, so there is nothing to cancel.',
     'سبب إلغاء حضور': 'Reason for cancelling the attendance of',
     'سبب ترجيع حضور': 'Reason for restoring the attendance of',

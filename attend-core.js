@@ -1434,11 +1434,11 @@ function attHandle_(store, email, action, p, now, extra) {
     if (vNo(vEm)) throw new Error(vNo(vEm));
     if (!vEmp) throw new Error('الموظف ده مش في نظام الحضور');
     if (!attValidDate(vDt) || vDt > now.date) throw new Error('اختار يوم النهارده أو قبله');
-    /** حالة اليوم من الشيت: void ملغي، in حضر ولسه ما انصرفش، out انصرف، none مفيش بصمة. */
+    /** حالة اليوم من الشيت: void ملغي، in حضر ولسه ما انصرفش، out انصرف، none مفيش بصمة، gone بعد آخر يوم عمل (مش محسوب عليه أصلًا). */
     var vDay = function () {
       var w = (store.voids ? store.voids() : []).filter(function (x) { return x.email === vEm && x.date === vDt; })[0] || null;
       var l = attFixRecs(attMoveRecs(store.recs(vDt, attDateAdd(vDt, 1)).filter(function (r) { return r.email === vEm; }), [vEmp]).filter(function (r) { return r.date === vDt; }), attFixOf(settings, vEm, vDt)).slice(-1)[0];
-      return { was: w, state: w && w.active !== false ? 'void' : l ? l.type : 'none' };
+      return { was: w, state: w && w.active !== false ? 'void' : vEmp.last && vDt > vEmp.last ? 'gone' : l ? l.type : 'none' };
     };
     var vName = function (em) { var e = emps.filter(function (x) { return x.email === em; })[0]; return e && e.name || em; };
     if (action === 'voidLook') {
@@ -1453,6 +1453,7 @@ function attHandle_(store, email, action, p, now, extra) {
       var d = vDay();
       if (vUndo && d.state !== 'void') throw new Error('الحضور ده مش ملغي');
       if (!vUndo && d.state === 'void') throw new Error('حضور اليوم ده ملغي قبل كده. لغاه: ' + vName(d.was.by) + '.');
+      if (!vUndo && d.state === 'gone') throw new Error('اليوم ده بعد آخر يوم عمل للموظف، فمفيش حاجة تتلغي.');
       if (!vUndo && d.state === 'none') throw new Error('الموظف ده مالوش حضور متسجّل في اليوم ده، فمفيش حاجة تتلغي.');
       // السجل الأول: «اتطلب»، وبعد التنفيذ صف تاني بنفس الكود: «تم» أو «ما تمش». «اتطلب» لوحده معناه إننا ما اتأكدناش إنه اتنفّذ
       var at = now.date + ' ' + now.time, row = { id: String(now.iso || at).replace(/\D/g, '') + '-' + Math.random().toString(36).slice(2, 6), at: at, by: email, byName: vWho, role: vRole.name, email: vEm, name: vEmp.name, date: vDt, undo: vUndo, reason: vWhy };

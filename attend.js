@@ -100,9 +100,10 @@ function renderVoidDay() {
   if (!VD.people.length) h += '<div class="empty">مفيش موظفين تقدر تلغي حضورهم.</div>';
   if (l) {
     var off = l.state === 'void';
-    h += '<div class="card"><div class="row"><b class="grow nt">' + esc(l.name) + '</b><span class="chip ' + (off || l.state === 'none' ? 'stage-during' : 'stage-after') + '">' + { in: 'حضر', out: 'انصرف', void: 'ملغي', none: 'مفيش حضور' }[l.state] + '</span></div><div class="muted">' + fmtDayAr(l.date) + '</div>';
+    h += '<div class="card"><div class="row"><b class="grow nt">' + esc(l.name) + '</b><span class="chip ' + (off || l.state === 'none' || l.state === 'gone' ? 'stage-during' : 'stage-after') + '">' + { in: 'حضر', out: 'انصرف', void: 'ملغي', none: 'مفيش حضور', gone: 'بعد آخر يوم عمل' }[l.state] + '</span></div><div class="muted">' + fmtDayAr(l.date) + '</div>';
     if (off) h += '<div class="alert warn"><div><span>لغاه:</span> <b class="nt">' + esc(l.by) + '</b></div><div><span>السبب:</span> <span class="nt">' + esc(l.reason) + '</span></div></div>';
-    if (l.state === 'none') h += '<div class="muted" style="margin-top:8px">الموظف ده مالوش حضور متسجّل في اليوم ده، فمفيش حاجة تتلغي.</div>';
+    if (l.state === 'gone') h += '<div class="muted" style="margin-top:8px">اليوم ده بعد آخر يوم عمل للموظف، فمفيش حاجة تتلغي.</div>';
+    else if (l.state === 'none') h += '<div class="muted" style="margin-top:8px">الموظف ده مالوش حضور متسجّل في اليوم ده، فمفيش حاجة تتلغي.</div>';
     else h += '<label for="vd_why">السبب (مطلوب)</label><input id="vd_why" maxlength="200"><button class="btn block" style="margin-top:10px" onclick="vdSave()">' + (off ? 'رجّع الحضور' : 'إلغاء حضور اليوم') + '</button>';
     h += '</div>';
   }

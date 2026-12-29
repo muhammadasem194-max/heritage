@@ -1,17 +1,17 @@
 /**
  * node tools/test-void-day.js [دور …]
  * «إلغاء حضور يوم» في التطبيق: كل دور، على 390×844، في Chrome مخفي ببروفايل مؤقت. سيرفر الحضور هو Code.js الحقيقي على شيت في الذاكرة (HC_SERVER).
- * ومعاه: التطبيق الجديد على السيرفر الشغال @42، والتطبيق الشغال v55 (dbde1a4) على السيرفر الجديد. مفيش أي اتصال حقيقي. SHOT=فولدر لصور الشاشة.
+ * ومعاه: التطبيق الجديد على السيرفر الشغال @44، والتطبيق الشغال v57 (6ba61a2) على السيرفر الجديد. مفيش أي اتصال حقيقي. SHOT=فولدر لصور الشاشة.
  */
 var assert = require('assert'), cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), X = require('./chrome-lab.js'), wait = X.wait;
 var SRV = process.env.HC_SERVER || path.join(X.root, '../../heritage-server/board-void-day'), T = path.join(SRV, 'tests'), SHOT = process.env.SHOT, n = 0;
-var OLD = path.join(os.tmpdir(), 'void-app-old-' + process.pid + '.js'); fs.writeFileSync(OLD, cp.execFileSync('git', ['show', '72c4c4b:apps-script/Code.js'], { cwd: SRV, maxBuffer: 1e8 })); process.on('exit', function () { fs.unlinkSync(OLD); });
+var OLD = path.join(os.tmpdir(), 'void-app-old-' + process.pid + '.js'); fs.writeFileSync(OLD, cp.execFileSync('git', ['show', '9ad4961:apps-script/Code.js'], { cwd: SRV, maxBuffer: 1e8 })); process.on('exit', function () { fs.unlinkSync(OLD); });
 var W = new Function('require', 'process', '__dirname', fs.readFileSync(path.join(T, 'void-day.test.js'), 'utf8').split('// ---- 1)')[0] + ';return { world, users, DAY, LOG };')(function (m) { return require(m[0] === '.' ? path.join(T, m) : m); }, { argv: [0, 0, OLD], env: {} }, T);
 var IDLE = '$("overlay").style.display!=="flex"', H = '@x.co', DAY = W.DAY, ITEM = 'vMenu().some(function(g){return g[3].some(function(x){return x[0]==="go:voidday"})})', TX = '$("app").innerText';
 // screen = الشاشة في القايمة، btn = الزرار في «حضور اليوم»، on = موظف من نطاقه، off = موظف برّه
-var M = { boss: { btn: 1, on: 'plain' }, hr: { btn: 1, on: 'plain' }, board: { screen: 1, on: 'e_proc' }, boardsec: { screen: 1, on: 'e_eng' }, eng: { screen: 1, on: 'e_her', off: 'e_res' }, sector: { screen: 1, on: 'e_site', off: 'e_her' }, both: { screen: 1, on: 'e_arch', off: 'e_proc' },
-  hrboard: { btn: 1, on: 'plain' }, hre: {}, pm: {}, plain: {}, sec: {} };
-var JOBS = Object.keys(M).map(function (k) { return { k: k }; }).concat([{ k: 'eng', en: 1 }, { k: 'board', srv: OLD }, { k: 'boss', srv: OLD }, { k: 'boss', app: 'dbde1a4' }, { k: 'board', app: 'dbde1a4' }]);
+var M = { boss: { btn: 1, on: 'plain' }, hr: { btn: 1, on: 'plain' }, board: { screen: 1, on: 'e_proc' }, boardsec: { screen: 1, on: 'e_eng' }, eng: { screen: 1, on: 'e_tend', off: 'e_res' }, sector: { screen: 1, on: 'e_site', off: 'e_her' }, both: { screen: 1, on: 'e_arch', off: 'e_proc' },
+  hrboard: { btn: 1, on: 'plain' }, hre: {}, pm: {}, plain: {}, sec: {}, tendh: {} };
+var JOBS = Object.keys(M).map(function (k) { return { k: k }; }).concat([{ k: 'eng', en: 1 }, { k: 'board', srv: OLD }, { k: 'boss', srv: OLD }, { k: 'boss', app: '6ba61a2' }, { k: 'board', app: '6ba61a2' }]);
 function reply(L, u, body) {
   var me = L.x.w.users.filter(function (z) { return z.email === L.k + H; })[0], a = JSON.parse(body || '{}'), f = u.split('/').pop().split('?')[0], hr = me.departments.some(function (d) { return d.id === 'hr'; }), head = me.is_super_admin || me.departments.some(function (d) { return d.id === 'hr' && d.role === 'admin'; });
   if (/script\.google/.test(u)) { var r = L.x.ask(L.k, a.action, Object.assign({}, a)); L.acts.push(a.action); if (r.e) L.refused.push(a.action + ': ' + r.e); return [r.e ? { ok: false, error: r.e } : { ok: true, data: r.v }, 30]; }
@@ -42,6 +42,11 @@ async function job(L, j) {
     eq('اتلغى', [x.on(m.on), log(), x.rows(W.LOG)[1][9]], [true, ['إلغاء اتطلب', 'إلغاء تم'], 'ساب الموقع']); var t1 = await L.ev(TX); eq('الشاشة بتقول مين وليه', [t1.indexOf('اسم ' + k) >= 0, /ساب الموقع/.test(t1)], [true, true]); await shot('cancelled');
     if (j.en) eq('مفيش عربي غير الأسماء والسبب', (await L.ev('(function(){var c=$("app").cloneNode(true);[].forEach.call(c.querySelectorAll(".nt"),function(e){e.remove()});return c.textContent})()')).match(/[؀-ۿ]+/g), null);
     await L.ev('$("vd_why").value="كان في مأمورية";vdSave();0'); await yes(); eq('رجع', [x.on(m.on), log().slice(2), x.rows(W.LOG)[3][9]], [false, ['ترجيع اتطلب', 'ترجيع تم'], 'كان في مأمورية']);
+    // موظف حسابه اتقفل بعد آخر يوم عمل: اليوم اللي بعده مفيش فيه زرار، واليوم اللي اشتغله ليه زرار
+    var lst = x.ask('boss', 'saveLast', { email: m.on + H, date: '2026-12-27' }); assert(!lst.e, lst.e); await pick(m.on, DAY); await shot('gone'); eq('بعد آخر يوم عمل', await L.ev('[VD.look.state,!!$("vd_why"),/' + (j.en ? 'after the employee' : 'بعد آخر يوم عمل للموظف') + '/.test(' + TX + ')]'), ['gone', false, true]);
+    if (j.en) eq('مفيش عربي في شاشة اللي ساب الشغل', (await L.ev('(function(){var c=$("app").cloneNode(true);[].forEach.call(c.querySelectorAll(".nt"),function(e){e.remove()});return c.textContent})()')).match(/[؀-ۿ]+/g), null);
+    var wd = ['2026-12-26', '2026-12-24', '2026-12-23', '2026-12-22'].filter(function (d) { return x.ask('boss', 'voidLook', { email: m.on + H, date: d }).v.state !== 'none'; })[0]; await pick(m.on, wd); eq('يوم اشتغله: ليه زرار', await L.ev('!!$("vd_why")'), true);
+    x.ask('boss', 'saveLast', { email: m.on + H, date: '' }); await pick(m.on, DAY);
     // حد تاني لغاه والشاشة مفتوحة: الرسالة بتظهر والحالة بتتحدّث
     x.v('boss', m.on); await L.ev('SAID.length=0;$("vd_why").value="تاني";vdSave();0'); await yes(); eq('ملغي من حد تاني', [/ملغي قبل كده|already cancelled/.test(await L.ev('SAID.join()+document.body.innerText')), await L.ev('VD.look.state'), log().length], [true, 'void', 6]);
     L.refused.length = 0;
@@ -63,7 +68,7 @@ async function job(L, j) {
   eq('ولا طلب مرفوض', L.refused.filter(function (r) { return !/^(drive|photo: صورة غير معروفة)/.test(r); /* السيلفي في الشيت الوهمي مالهاش ملفات */ }), []); eq('أخطاء جافاسكربت', L.errs, []); console.log('✔ ' + q);
 }
 (async function () {
-  var want = process.argv.slice(2), js = JOBS.filter(function (j) { return !want.length || want.indexOf(j.k) >= 0; }), bad = 0, now = X.files(), old = X.files('dbde1a4');
+  var want = process.argv.slice(2), js = JOBS.filter(function (j) { return !want.length || want.indexOf(j.k) >= 0; }), bad = 0, now = X.files(), old = X.files('6ba61a2');
   await Promise.all([0, 1, 2].map(async function () {
     while (js.length) { var j = js.shift(), L = await X.lab({ set: j.app ? old : now, api: function (u, b, l) { return reply(l, u, b); } });
       try { await job(L, j); } catch (e) { bad++; console.log('✘ ' + JSON.stringify(j) + ': ' + String(e.stack || e).slice(0, 900) + '\n  errs: ' + L.errs.join(' | ').slice(0, 500) + ' refused: ' + (L.refused || []).join(' | ').slice(0, 300) + ' alerts: ' + L.alerts.join('|').slice(0, 200)); } finally { await L.close(); } }
