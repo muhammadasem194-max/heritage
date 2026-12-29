@@ -173,9 +173,9 @@
  * المسار الخفيف: شاشة الاختيار، والحضور والانصراف. مفيش هنا أي قاعدة ولا حساب للحضور:
  * الشاشة والبصمة والكاميرا من attend-me.js، والدخول من accounts.js، نفس الملفات اللي التطبيق الكامل بيستخدمها.
  */
-var FILES = ['base.js?v=52', 'icons.js?v=52', 'config.js?v=52', 'attend-core.js?v=52', 'attend-me.js?v=52', 'sb.js?v=52', 'accounts.js?v=52', 'refresh.js?v=52'];
+var FILES = ['base.js?v=53', 'icons.js?v=53', 'config.js?v=53', 'attend-core.js?v=53', 'attend-me.js?v=53', 'sb.js?v=53', 'accounts.js?v=53', 'refresh.js?v=53'];
 // الإجازات بتنزل لما تتفتح بس، والتقرير الطبي لما يتفتح بس، علشان البصمة تفضل خفيفة
-var LEAVE = ['sector.js?v=52', 'attend-leaves.js?v=52'], REPORT = ['xlsx.js?v=52', 'photos.js?v=52'];
+var LEAVE = ['sector.js?v=53', 'attend-leaves.js?v=53'], REPORT = ['xlsx.js?v=53', 'photos.js?v=53'];
 var ATT_LITE = 1; // الحضور هنا بيطلب النهارده بس (attOnce في attend-me.js)
 var V = FILES[0].split('v=')[1], EN = document.documentElement.lang === 'en', DEMO = /[?&]mock=1/.test(location.search);
 if (EN) FILES.unshift('i18n.js?v=' + V); // الترجمة للي مختار الإنجليزي بس
@@ -428,7 +428,8 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
   render();
   if (lt && lt !== 'home') local(lt);
   if (off && tech() !== 0) alert(EN ? 'Technical Management needs an internet connection. Attendance opens from here.' : 'الإدارة الفنية محتاجة نت علشان تفتح. جرّب تاني لما النت يرجع.');
-  try { if (signedIn() && sessionStorage.getItem('hc_tap')) openAttend(); } catch (e) { }
+  // موظف مالوش «الإدارة الفنية»: بيفتح على الحضور على طول (زرار الرجوع بيوديه لشاشة الاختيار)
+  try { if (signedIn() && (sessionStorage.getItem('hc_tap') || !DEMO && !lt && tech() === 0)) openAttend(); } catch (e) { }
   // بعد ما الشاشة تظهر: ملفات الحضور بتنزل في الخلفية (بتفتح من الكاش بعد أول مرة)، وبعدها الـ service worker
   window.addEventListener('load', function () {
     var left = FILES.length, next = function () { if (!--left) worker(); };

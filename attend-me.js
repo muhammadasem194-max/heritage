@@ -228,7 +228,8 @@ document.addEventListener('cancel', function (e) { if (ATT_PICK && e.target.type
 var ATT_WAIT = {};
 function attOnce(action, again, full) {
   // شاشة الحضور الخفيفة: «me» بيرجّع النهارده بس (lite). الشهر والإجازات والرصيد بيتطلبوا لما تفتحهم. السيرفر القديم بيرجّع كله زي الأول
-  var lite = action === 'me' && window.ATT_LITE && !full, key = action + (lite ? ':lite' : '');
+  // نفس المفتاح (ATT_WAIT.me) للخفيف والكامل: البصمة بتستنى رد «me» ده علشان وقت السيرفر. الكامل بيتطلب بـ again بس
+  var lite = action === 'me' && window.ATT_LITE && !full, key = action;
   var who = (SB.session() || {}).access || Auth.token() || '', w = ATT_WAIT[key];
   if (w && w.who === who && !again) return w.p;
   w = ATT_WAIT[key] = { who: who };

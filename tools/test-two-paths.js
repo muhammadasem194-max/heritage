@@ -214,13 +214,13 @@ T.out = async function () {
       await L.ev('openAttend();0'); await L.until(READY); assert.strictEqual(await L.ev('A.me.email'), 'two@egyrestorer.com'); clean(L); ok('الدخول بعده بحساب تاني: بياناته هو');
     }),
     withLab({ set: X.files(), signed: false, api: api }, async function (L) {
-      L.slow = 2500; await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 0, r: '' }) }, 1000); await L.go(); await L.until(CHOICE + '&&window.SB'); await L.ev('SB.fresh().catch(function(){});0'); await wait(300); assert.strictEqual(L.renews, 1);
+      L.slow = 2500; await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 1, r: '' }) }, 1000); await L.go(); await L.until(CHOICE + '&&window.SB'); await L.ev('SB.fresh().catch(function(){});0'); await wait(300); assert.strictEqual(L.renews, 1);
       await L.ev('window.R=SB.renew().then(function(){return"in"},function(e){return e.message});signOutNow();0'); assert.ok(/^AUTH/.test(await L.ev('R'))); assert.ok(!await L.ev('localStorage.hc_sb||""')); ok('الخروج والجلسة بتتجدد: الرد المتأخر ما بيرجّعوش داخل');
-      await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 0, r: '' }) }, 1000); await L.go(); await L.until(CHOICE + '&&window.SB'); await L.ev('window.R=SB.renew().then(function(t){return t},function(e){return e.message});localStorage.hc_sb=JSON.stringify({access:"b",refresh:"b",exp:4e12,email:"b@example.invalid"});0');
+      await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 1, r: '' }) }, 1000); await L.go(); await L.until(CHOICE + '&&window.SB'); await L.ev('window.R=SB.renew().then(function(t){return t},function(e){return e.message});localStorage.hc_sb=JSON.stringify({access:"b",refresh:"b",exp:4e12,email:"b@example.invalid"});0');
       assert.strictEqual(await L.ev('R'), 'b'); assert.strictEqual(await L.ev('JSON.parse(localStorage.hc_sb).email'), 'b@example.invalid'); ok('ودخل بحساب تاني قبل الرد: الحساب الجديد فاضل');
-      await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 0, r: '' }) }, 1000); await L.go(); await L.until(CHOICE + '&&window.SB'); assert.strictEqual(await L.ev('SB.renew()'), 'new'); assert.strictEqual(await L.ev('JSON.parse(localStorage.hc_sb).refresh'), 'newr'); ok('التجديد العادي شغال');
+      await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 1, r: '' }) }, 1000); await L.go(); await L.until(CHOICE + '&&window.SB'); assert.strictEqual(await L.ev('SB.renew()'), 'new'); assert.strictEqual(await L.ev('JSON.parse(localStorage.hc_sb).refresh'), 'newr'); ok('التجديد العادي شغال');
       // رد الحضور بييجي بعد الخروج
-      L.slow = 0; L.gas = 2000; await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 0, r: '' }) }); await L.go(); await L.until(CHOICE); L.posts.length = 0; await L.ev('openAttend();0'); for (var i = 0; i < 50 && acts(L).indexOf('me') < 0; i++) await wait(100); await L.ev('window.OLD=1;S.view="home";render();' + CLICK);
+      L.slow = 0; L.gas = 2000; await sign(L, false, { hc_tech: JSON.stringify({ e: E, o: 0, r: '' }) }); L.posts.length = 0; await L.go(); for (var i = 0; i < 50 && acts(L).indexOf('me') < 0; i++) await wait(100); assert.ok(acts(L).indexOf('me') >= 0); ok('حساب مالوش «الإدارة الفنية»: بيفتح على الحضور على طول من غير ما يدوس'); await L.ev('window.OLD=1;S.view="home";render();' + CLICK);
       await L.until('!window.OLD&&' + GATE); await wait(2300); assert.ok(await L.ev('!localStorage.hc_sb&&!localStorage.hc_me&&' + GATE)); assert.deepStrictEqual(L.errs, []); assert.strictEqual(L.alerts.length, 1); ok('رد الحضور اتأخر لبعد الخروج: ما بيتعرضش وما بيتحفظش');
     })
   ]);
