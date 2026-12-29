@@ -380,6 +380,7 @@ var SBMock = {
         if (!sup && !hrHead) throw new Error('المسمى الوظيفي يكتبه الـ Super Admin أو مدير الموارد البشرية بس');
         var jt = d.users.filter(function (u) { return u.email === String(a.p_email).toLowerCase(); })[0]; if (!jt) throw new Error('الحساب مش موجود');
         if (String(a.p_title || '').length > 60) throw new Error('المسمى طويل');
+        if (!sup && /مجلس (ال)?[إا]دارة/.test(jt.job_title || '') && !/مجلس (ال)?[إا]دارة/.test(a.p_title || '')) throw new Error('مسمى عضو مجلس الإدارة بيغيّره المالك بس.'); // phase32
         jt.job_title = String(a.p_title || '').trim();
       } else if (fn === 'set_employee_info') { // phase7_employee_info.sql
         if (!sup && !hrHead) throw new Error('بيانات الموظف يكتبها الـ Super Admin أو مدير الموارد البشرية بس');

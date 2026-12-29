@@ -1516,9 +1516,10 @@ function attHandle_(store, email, action, p, now, extra) {
         store.saveEmployee(c ? Object.assign({}, c, { last: lDt }) : { email: lEm, name: lU.full_name || lEm.split('@')[0], role: 'employee', sites: ATT_NO_PUNCH, active: false, since: now.date, annual: '', last: lDt });
         if (store.flush) store.flush();
       } catch (err) { // الشيت ما اتكتبش: القاعدة ترجع للتاريخ اللي كان فيها
-        try { if (!lDb.none) store.exitSet(lEm, lDb.prev || '', c && c.last || ''); }
+        var lBk = null;
+        try { if (!lDb.none) lBk = store.exitSet(lEm, lDb.prev || '', c && c.last || ''); }
         catch (e2) { throw new Error('الشيت ما اتكتبش، والحساب اتسجّل له التاريخ الجديد. افتح ملف الموظف وسجّل آخر يوم عمل تاني.'); }
-        throw new Error('ما اتسجّلش آخر يوم عمل: الشيت ما اتكتبش. راجع حالة الحساب وجرّب تاني.');
+        throw new Error('ما اتسجّلش آخر يوم عمل: الشيت ما اتكتبش. ' + (lBk && lBk.state === 'hold' ? 'الحساب مفتوح دلوقتي، وقفله محتاج موافقة المالك تاني.' : 'راجع حالة الحساب وجرّب تاني.'));
       }
     });
     emps = store.employees();
