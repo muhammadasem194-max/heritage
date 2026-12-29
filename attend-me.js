@@ -162,7 +162,8 @@ function openAtt() { S.view = 'att'; A.me = null; render(); }
 var ME_KEY = 'hc_me', ME_N = 0, ATT_PICK = false, ATT_SENDING = false, ATT_TOUCH = 0;
 function attKeepMe(me, n) {
   var s = SB.session(); if (!s || n !== ME_N) return;
-  try { if (me && me.email && me.email === String(s.email || '').toLowerCase()) localStorage.setItem(ME_KEY, JSON.stringify({ dev: attDevId(), at: Date.now(), me: me })); else localStorage.removeItem(ME_KEY); }
+  // طلبات الإجازة وأسبابها والرصيد ما بيتحفظوش: الشاشة دي مش بتعرضهم، وتبويب الإجازات بيستنى السيرفر
+  try { if (me && me.email && me.email === String(s.email || '').toLowerCase()) localStorage.setItem(ME_KEY, JSON.stringify({ dev: attDevId(), at: Date.now(), me: Object.assign({}, me, { leaves: undefined, balance: undefined }) })); else localStorage.removeItem(ME_KEY); }
   catch (e) { try { localStorage.removeItem(ME_KEY); } catch (x) { } }
 }
 /** البصمة اتبعتت أو الموبايل اترفض: المحفوظ ما بقاش صح. (تسجيل الخروج بيمسحه في sb.js) */
@@ -177,6 +178,7 @@ function attSavedMe() {
   if (MOCK || !s) return null;
   try { o = JSON.parse(localStorage.getItem(ME_KEY)); } catch (e) { }
   var me = o && o.me, n = me && me.now, gone = o ? (Date.now() - o.at) / 60000 : -1;
+  if (o && !(gone < 2880)) { try { localStorage.removeItem(ME_KEY); } catch (e) { } return null; } // عدّى يومين: ما بقاش ينفع يتعرض، فبيتمسح
   if (!n || !(gone >= 0) || me.email !== String(s.email || '').toLowerCase() || o.dev !== attDevId()) return null;
   if (!me.employee || me.exempt || me.devState !== 'ok') return null;
   var mins = Math.floor(n.mins + gone), day = Math.floor(mins / 1440), today = me.today || [], last = today[today.length - 1], night = me.shift === 'night' || !!me.month && me.month.shift === 'night';
@@ -406,6 +408,19 @@ function attPunchPos() {
   if (!w || w.end) return now;
   return new Promise(function (res, rej) { w.p.then(function (p) { if (ok(p)) res(p); }); now.then(res, rej); });
 }
+/**
+ * الزرار بيظهر من المحفوظ قبل أي رد، فالقراية ممكن تكون اتفحصت بساعة الموبايل بس. قبل ما نبعت بنفحصها بوقت السيرفر:
+ * لو لسه ما وصلش بنستنى رد me لحد 10 ثواني. طلعت قديمة: قراية جديدة. ولو وقت السيرفر ما اتعرفش خالص، القراية البعيدة عن ساعة الموبايل ما بتتبعتش.
+ */
+function attPosSure(pos) {
+  if (pos.age == null || pos.live) return Promise.resolve(pos);
+  var w = ATT_WAIT.me, wait = ATT_CLOCK || !w ? Promise.resolve() : Promise.race([w.p.catch(function () { }), new Promise(function (r) { setTimeout(r, 10000); })]);
+  return wait.then(function () {
+    if (ATT_CLOCK) return attPosNew(pos.age) ? pos : attGetPos();
+    if (Math.abs(pos.age) <= ATT_POS_OLD) return pos;
+    throw new Error('ما قدرتش أتأكد إن مكانك جديد، لأن السيرفر لسه ما ردّش. استنى شوية وجرّب تاني.');
+  });
+}
 function attPunch(type, input) {
   var file = input.files && input.files[0];
   input.value = '';
@@ -421,7 +436,7 @@ function attPunch(type, input) {
     return ATT.call('punch', { type: type, pos: { lat: pos.lat, lng: pos.lng, acc: pos.acc }, selfie: selfie, device: navigator.userAgent }).catch(function (e) {
       if (again || !ATT_OUT.test(e && e.message)) throw e;
       again = true; // المواقع على الموبايل قديمة، فالسيرفر هو اللي قال برّه النطاق
-      return attPosAgain(pos).then(function (p) { if (p === pos) throw e; return send(p); });
+      return attPosAgain(pos).then(function (p) { if (p === pos) throw e; return attPosSure(p).then(send); });
     });
   }
   // المكان بيبدأ يتحدد على طول، مع تجهيز الصورة (مش بعدها)، علشان الـ GPS ياخد وقته.
@@ -439,7 +454,7 @@ function attPunch(type, input) {
     if (!attLooksOut(pos)) return pos;
     again = true;
     return attPosAgain(pos);
-  }).then(send).then(function (r) {
+  }).then(attPosSure).then(send).then(function (r) {
     ATT_SENDING = false; done();
     toast('✔ اتسجّل ' + (type === 'in' ? 'الحضور' : 'الانصراف') + ' ' + r.time + ' — ' + r.siteName + (r.late ? ' (تأخير ' + minsAr(r.late) + ')' : ''), 5000);
     return attLoadMe(true);

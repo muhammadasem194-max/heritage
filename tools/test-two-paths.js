@@ -72,7 +72,7 @@ T.saved = async function () {
   var IN = [{ type: 'in', date: '2026-12-28', time: '08:00', mins: 480, siteName: 'موقع' }], OUT = IN.concat({ type: 'out', date: '2026-12-28', time: '17:00', mins: 1020, siteName: 'موقع' }), base = Object.assign({}, X.ME, { lateOpen: false });
   await Promise.all([
     withLab({ set: S, api: api }, async function (L) {
-      L.me = base; await open(L); await L.until(READY); assert.strictEqual(await L.ev(KEY + '.me.email'), X.PROFILE.email);
+      L.me = base; await open(L); await L.until(READY); assert.strictEqual(await L.ev(KEY + '.me.email'), X.PROFILE.email); assert.ok(await L.ev('!!A.me.balance&&!("balance" in ' + KEY + '.me)&&!("leaves" in ' + KEY + '.me)')); ok('الرصيد وطلبات الإجازة وأسبابها ما بيتحفظوش على الموبايل');
       L.gas = 2500; await open(L); await L.until(READY + '&&A.stale', 1500); assert.ok(/بحدّث/.test(await L.ev(NOTE))); assert.ok(/تسجيل حضور/.test(await L.ev(BTN))); await L.ev('window.K=document.querySelector("#attBody .att-btn");0'); await L.until('!A.stale'); assert.strictEqual(await L.ev(NOTE), ''); ok('نفس اليوم: الزرار من المحفوظ قبل رد السيرفر، وسطر «بحدّث» بيختفي مع الرد');
       assert.ok(await L.ev('K===document.querySelector("#attBody .att-btn")')); ok('الرد زي المعروض: الزرار ما بيترسمش من جديد');
       L.me = Object.assign({}, base, { today: IN }); await open(L); await L.until(READY + '&&A.stale'); assert.ok(/تسجيل حضور/.test(await L.ev(BTN))); await L.until('!A.stale'); assert.ok(/تسجيل انصراف/.test(await L.ev(BTN))); ok('الرد مختلف عن المحفوظ: الشاشة بتتحدّث');
@@ -93,6 +93,12 @@ T.saved = async function () {
       var none = { 'إمبارح من غير انصراف': 'me.today.pop();o.at-=23*H', 'إمبارح من غير بصمات': 'me.today=[];o.at-=23*H', 'بعد يومين': 'o.at-=47*H', 'شيفت مسائي يوم جديد': 'me.shift="night";o.at-=23*H', 'شيفت مسائي جاي': 'me.month.shift="night";o.at-=23*H', 'شيفت مسائي عدّى الضهر': 'me.shift="night";o.at-=4*H', 'إمبارح مفتوح وعدّت 6': 'n.mins=60;me.lateOpen=true;o.at-=8*H',
         'حساب تاني': 'me.email="x@example.invalid"', 'موبايل تاني': 'o.dev="dother"', 'معفي': 'me.exempt=true', 'مش موظف': 'me.employee=false', 'موبايل مش مقبول': 'me.devState="other"', 'كمبيوتر مربوط': 'me.devState="pc"', 'ساعة الموبايل رجعت لورا': 'o.at+=H', 'بعد آخر يوم عمل': 'me.last="2026-12-28";o.at-=23*H' };
       for (var k in none) assert.strictEqual(await see(none[k].replace(/\bH\b/g, H)), null, k); ok('بيستنى السيرفر: ' + Object.keys(none).join('، '));
+      await see('o.at-=49*' + H); assert.ok(!await L.ev('localStorage.hc_me')); ok('محفوظ من أكتر من يومين: بيتمسح');
+      // عمر القراية قبل ما تتبعت: [عمرها، وقت السيرفر، live] → نفسها / جديدة / رفض
+      await L.ev('window.CK=ATT_CLOCK;window.GP=attGetPos;attGetPos=function(){return Promise.resolve("new")};window.SURE=function(age,c,live){ATT_CLOCK=c;ATT_WAIT.me=null;var p={age:age,live:live};return attPosSure(p).then(function(r){return r===p?"same":r},function(e){return /السيرفر لسه ما ردّش/.test(e.message)?"no":e.message})};0');
+      var sure = [['-600000,null', 'no'], ['-1000,null', 'same'], ['-600000,null,true', 'same'], ['-600000,{lo:0,hi:900}', 'new'], ['-600000,{lo:600000,hi:600900}', 'same'], ['1000,{lo:600000,hi:600900}', 'same']];
+      for (var q = 0; q < sure.length; q++) assert.strictEqual(await L.ev('SURE(' + sure[q][0] + ')'), sure[q][1], sure[q][0]);
+      assert.strictEqual(await L.ev('(function(){ATT_CLOCK=null;var p={age:-600000};ATT_WAIT.me={p:new Promise(function(r){setTimeout(function(){ATT_CLOCK={lo:0,hi:900};r()},300)})};return attPosSure(p)})()'), 'new'); await L.ev('ATT_WAIT.me=null;ATT_CLOCK=CK;attGetPos=GP;0'); ok('قبل البصمة: القراية بتتفحص بوقت السيرفر، ولو لسه ما وصلش بتستناه');
       await L.ev('localStorage.hc_me="{bad"'); assert.strictEqual(await L.ev('attSavedMe()'), null);
       await L.ev('localStorage.hc_me=' + JSON.stringify(K0)); L.bad = 'X'; await open(L); await L.until('/ما قدرتش/.test(' + NOTE + ')'); assert.ok(await L.ev(READY)); clean(L); L.bad = ''; await L.ev('$("attNote").querySelector("button").click()'); await L.until('!A.stale'); ok('التحديث فشل: سطر وزرار «جرّب تاني»، والزرار شغال');
       L.bad = 'DEVICE'; L.dev = { state: 'other' }; await open(L); await L.until('$("devLock")'); assert.ok(!await L.ev('localStorage.hc_me')); ok('السيرفر رفض الموبايل: شاشة القفل، والمحفوظ بيتمسح'); L.bad = ''; L.dev = null; L.alerts.length = 0;
@@ -224,6 +230,11 @@ T.clock = function () {
       if (!rev) { await L.until('window.ATT_EARLY&&ATT_EARLY.pos'); assert.strictEqual(await L.ev('ATT_CLOCK'), null); }
       await L.until(READY); await L.ev(PUNCH); for (var i = 0; i < 100 && !L.alerts.length && acts(L).indexOf('punch') < 0; i++) await wait(100);
       assert.ok(acts(L).indexOf('punch') < 0, 'مكان قديم اتبعت'); assert.ok(/مكان قديم/.test(L.alerts.join()), L.alerts.join()); L.alerts.length = 0;
+      if (!rev) { // نفس الحكاية والزرار ظاهر من المحفوظ: دوس قبل ما السيرفر يرد. ولا بصمة تتبعت بالمكان القديم
+        L.posts.length = 0; await L.go(); await L.until(CHOICE); await L.ev('openAttend();0'); await L.until(READY + '&&A.stale&&ATT_CLOCK===null', 1100); await L.ev(PUNCH);
+        for (i = 0; i < 100 && !L.alerts.length && acts(L).indexOf('punch') < 0; i++) await wait(100);
+        assert.ok(acts(L).indexOf('punch') < 0, 'مكان قديم اتبعت من الزرار المحفوظ'); assert.ok(/مكان قديم/.test(L.alerts.join()), L.alerts.join()); L.alerts.length = 0; ok('الزرار المحفوظ ومكان قديم وساعة غلط: ما بيتبعتش');
+      }
       // نفس الساعة الغلط، والقراية جديدة فعلًا بوقت القمر الصناعي
       await L.pre('G.old=0'); await L.go(); await L.until(rev ? HOME : CHOICE); await L.ev(rev ? 'go("att");0' : 'openAttend();0'); await L.until(READY);
       if (!rev) { // الزرار ظهر من المحفوظ: القراية ما بتتاخدش قبل ما وقت السيرفر يتعرف
