@@ -243,6 +243,17 @@ function attMonthOpen() {
   attOnce('me', true, true).then(function (r) { done(); A.me = r; if (S.view === 'att') renderAtt(); }).catch(fail);
 }
 /** مدير في الموارد البشرية؟ من بيانات الحساب على طول (نفس قاعدة السيرفر) من غير ما نستنى سيرفر الحضور. */
+/** جزء من شغل الموارد البشرية (شاشة «صلاحيات الإدارات»): att fix leave dev site set file docs work asset adv hire post. n = 1 يشوف، 2 يشوف ويسجّل.
+ * المستويات من حساب الشركة (my_profile). لو السيرفر لسه القديم ما بيبعتهاش: مدير الموارد البشرية معاه الكل والباقي مفيش. */
+function hrP(k, n) {
+  if (typeof isSuper === 'function' && isSuper()) return true;
+  var h = PROF && PROF.hr !== undefined ? PROF.hr : A.me && A.me.hr;
+  return h ? (+h[k] || 0) >= (n || 1) : hrAdmin();
+}
+/** الشاشة دي (من HR_VIEWS) مفتوحة للحساب ده؟ */
+function hrView(v) {
+  return v === 'hrpay' ? hrAdmin() && hrP('att') : v === 'hrfix' ? hrP('fix') : v === 'hremps' ? hrP('file') || hrP('set') : v === 'hrdev' ? hrP('dev') || hrAdmin() && pcBoss() : v === 'hrsites' ? hrP('site') : v === 'hrset' ? hrP('set') : hrP('att');
+}
 function hrAdmin() { return A.me ? A.me.role === 'admin' : isSuper() || adminDepts().indexOf('hr') >= 0; }
 function attLoadMe(again) {
   busy('بحمّل بياناتك…');
@@ -271,8 +282,8 @@ function renderAtt() {
   if (!A.me) { A.pos = null; $('app').innerHTML = ''; return attLoadMe(); } // الشاشة بتتفتح من جديد: المكان القديم ما يفضلش
   var admin = A.me.role === 'admin';
   // مدير مش بيسجّل بصمة: يفتح له حضور النهارده على طول
-  if (S.view === 'att' && admin && (!A.me.employee || A.me.exempt)) { S.from = 'home'; return openHrView('hrday'); }
-  if (S.view !== 'att' && !admin) { $('app').innerHTML = '<div class="empty">الصفحة دي لمديرين الموارد البشرية بس.</div>'; return; }
+  if (S.view === 'att' && admin && hrP('att') && (!A.me.employee || A.me.exempt)) { S.from = 'home'; return openHrView('hrday'); }
+  if (S.view !== 'att' && !hrView(S.view)) { $('app').innerHTML = '<div class="empty">الصفحة دي مش من صلاحياتك في الموارد البشرية.</div>'; return; }
   if (S.view !== 'att' && !A.admin) { $('app').innerHTML = ''; return attLoadAdmin(); }
   $('app').innerHTML = '<div id="attBody"></div>';
   if (S.view === 'att') attMe(); else if (HR_VIEWS[S.view]) HR_VIEWS[S.view].fn();

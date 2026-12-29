@@ -45,7 +45,7 @@ var LB = { pid: '', list: [], dirty: false };
 /** المشروعات اللي بسجّل عمالتها: أنا مديرها، أو المدير كلّفني بيها. */
 function myLabor() { var l = PROF && PROF.labor_lead || []; return PROF && PROF.status === 'active' ? (PROF.projects || []).filter(function (p) { return p.role === 'manager' || l.indexOf(p.id) >= 0; }) : []; }
 /** يوميات العمال للموارد البشرية (والمالك). أسماء النهارده لمدير المشروع واللي بيسجّل بس، والسيرفر بيرجّع لغيرهم الأيام اللي فاتت. */
-function laborViewer() { return SB.signedIn() && (techMe().old ? sectorHead() : isSuper()) || SB.signedIn() && adminDepts().indexOf('hr') >= 0; }
+function laborViewer() { return SB.signedIn() && (techMe().old ? sectorHead() : isSuper()) || SB.signedIn() && hrP('work'); }
 function laborPast(pid) { return !techMe().old && !techAll() && !laborRuns(pid); }
 function canLabor() { return SB.signedIn() && !!PROF && (myLabor().length > 0 || laborViewer()); }
 function laborRuns(pid) { return myLabor().some(function (p) { return p.id === pid; }); }
@@ -287,14 +287,14 @@ function cwFltHtml() {
     '<div><label>المهنة</label><select data-q onchange="CW.trade=this.value;cwDraw()">' + fltOpt('', 'كل المهن', CW.trade) + Object.keys(tr).sort().map(function (t) { return fltOpt(t, t, CW.trade, true); }).join('') + '</select></div>';
 }
 function renderWorkers() {
-  if (!SB.signedIn() || !canTitles()) { $('app').innerHTML = '<div class="empty">قايمة العمال للـ Super Admin ومدير الموارد البشرية بس.</div>'; return; }
+  if (!SB.signedIn() || !hrP('work')) { $('app').innerHTML = '<div class="empty">قايمة العمال للـ Super Admin ومدير الموارد البشرية بس.</div>'; return; }
   if (!CW.list) { $('app').innerHTML = ''; busy(); return SB.rpc('company_workers_list').then(function (l) { CW.list = l || []; done(); if (S.view === 'workers') renderWorkers(); }).catch(fail); }
-  var e = CW.edit || { n: '', j: '', c: '' }, i = CW.imp, h = hrTabs() + '<div class="card"><h2>رفع شيت العمال</h2><div class="muted">ملف Excel فيه عمود «الاسم»، ومعاه «المهنة» و«الكود» لو موجودين. الرفع بيضيف ويحدّث، وما بيمسحش حد.</div>' +
+  var e = CW.edit || { n: '', j: '', c: '' }, i = CW.imp, can = hrP('work', 2), h = hrTabs() + (!can ? '' : '<div class="card"><h2>رفع شيت العمال</h2><div class="muted">ملف Excel فيه عمود «الاسم»، ومعاه «المهنة» و«الكود» لو موجودين. الرفع بيضيف ويحدّث، وما بيمسحش حد.</div>' +
     (i ? '<div class="alert ok" style="margin-top:10px"><span>اتقرا من الشيت</span>: <b>' + i.length + '</b></div><div class="table-wrap"><table><tr><th>الاسم</th><th>المهنة</th><th>الكود</th></tr>' + i.slice(0, 5).map(function (w) { return '<tr class="nt"><td>' + esc(w.n) + '</td><td>' + esc(w.j || '—') + '</td><td>' + esc(w.c || '—') + '</td></tr>'; }).join('') + '</table></div>' +
         (i.length > 5 ? '<div class="muted">دول أول 5 أسماء للمراجعة.</div>' : '') + '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="cwImport()">حفظ في القايمة</button><button class="btn secondary" onclick="CW.imp=null;renderWorkers()">إلغاء</button></div>'
       : '<div class="row" style="margin-top:10px"><label class="btn grow" style="margin:0;text-align:center">اختار ملف Excel<input type="file" accept=".xlsx" class="hide" data-q onchange="cwFile(this)"></label><button class="btn ghost" onclick="cwSample()">نموذج فاضي</button></div>') + '</div>' +
     '<div class="card emp"><h3>' + (e.id ? 'تعديل عامل' : 'إضافة عامل') + '</h3><form onsubmit="cwSave();return false"><label>اسم العامل</label><input id="cw_n" data-q maxlength="80" autocomplete="off" value="' + esc(e.n) + '"><div class="emp-two"><div><label>المهنة</label><input id="cw_j" data-q list="cw_cr" maxlength="40" autocomplete="off" value="' + esc(e.j) + '"></div><div><label>الكود (اختياري)</label><input id="cw_c" data-q dir="ltr" maxlength="30" autocomplete="off" value="' + esc(e.c) + '"></div></div>' + craftsList('cw_cr') +
-    '<div class="row" style="margin-top:10px"><button class="btn grow" type="submit">حفظ</button>' + (e.id ? '<button class="btn secondary" type="button" onclick="CW.edit=null;renderWorkers()">إلغاء</button>' : '') + '</div></form></div>' +
+    '<div class="row" style="margin-top:10px"><button class="btn grow" type="submit">حفظ</button>' + (e.id ? '<button class="btn secondary" type="button" onclick="CW.edit=null;renderWorkers()">إلغاء</button>' : '') + '</div></form></div>') +
     '<div class="card"><h2>عمال الشركة (' + CW.list.length + ')</h2><input data-q type="search" aria-label="ابحث بالاسم أو المهنة" placeholder="🔍 ابحث بالاسم أو المهنة" value="' + esc(CW.q) + '" oninput="CW.q=this.value;cwDraw()"><div class="emp-two" id="cwFlt">' + cwFltHtml() + '</div><div class="muted" style="margin-top:6px">مشروع العامل بيتعرف من كشوف العمالة في آخر 90 يوم.</div><div id="cwCount" class="muted"></div><div id="cwList"></div></div>';
   $('app').innerHTML = h; cwDraw(); cwSites();
 }
@@ -302,7 +302,7 @@ function cwDraw() {
   var l = workersFind(CW.list, CW.q).filter(function (w) { return (!CW.trade || w.j === CW.trade) && (!CW.proj || cwAt(w).some(function (x) { return x.id === CW.proj; })); });
   $('cwCount').innerHTML = CW.q || CW.proj || CW.trade ? '<span>النتيجة</span>: <b>' + l.length + '</b>' : '';
   $('cwList').innerHTML = l.slice(0, 100).map(function (w) {
-    return '<div class="lb-w"><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + (w.active ? '' : ' <span class="chip warn">موقوف</span>') + workerSub(w) + cwAt(w).map(function (x) { return '<small>🏗 <span class="nt">' + esc(x.name) + '</span></small>'; }).join('') + '</div><button class="btn ghost small" onclick="cwEdit(' + (+w.id) + ')">تعديل</button><button class="btn secondary small" onclick="cwActive(' + (+w.id) + ')">' + (w.active ? 'إيقاف' : 'تشغيل') + '</button></div>';
+    return '<div class="lb-w"><div class="grow"><b class="nt">' + esc(w.n) + '</b>' + (w.active ? '' : ' <span class="chip warn">موقوف</span>') + workerSub(w) + cwAt(w).map(function (x) { return '<small>🏗 <span class="nt">' + esc(x.name) + '</span></small>'; }).join('') + '</div>' + (hrP('work', 2) ? '<button class="btn ghost small" onclick="cwEdit(' + (+w.id) + ')">تعديل</button><button class="btn secondary small" onclick="cwActive(' + (+w.id) + ')">' + (w.active ? 'إيقاف' : 'تشغيل') + '</button>' : '') + '</div>';
   }).join('') + (l.length > 100 ? '<div class="muted">ظاهر أول 100. ابحث بالاسم علشان توصل للباقي.</div>' : '') || '<div class="muted" style="margin-top:8px">' + (CW.list.length ? 'مفيش عامل بالبحث ده.' : 'القايمة لسه فاضية.') + '</div>';
 }
 function cwGet(id) { return Object.assign({}, CW.list.filter(function (w) { return +w.id === id; })[0]); }

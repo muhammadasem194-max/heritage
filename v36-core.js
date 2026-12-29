@@ -122,7 +122,7 @@ function vLabRange(key, list, from, to) {
   return o;
 }
 /** الموارد البشرية: الأيام اللي فاتت بس (يوميات العمال)، والسيرفر هو اللي بيشيل النهارده. */
-function vLabSees(pid) { return vR.hr() || techMe().old && vR.head() || vR.mgr(pid) || techAll(); }
+function vLabSees(pid) { return hrP('work') || techMe().old && vR.head() || vR.mgr(pid) || techAll(); }
 function vLab(m) {
   var e = new Date(+m.slice(0, 4), +m.slice(5, 7), 0);
   return vLabRange('m:' + m, vProjects(true).filter(function (p) { return vLabSees(p.id); }).map(function (p) { return p.id; }), m + '-01', m + '-' + pad(e.getDate(), 2));
@@ -142,7 +142,14 @@ function vMgr(pid) { return vPeople().filter(function (p) { return p.projs.some(
 var vR = {
   sup: function () { return isSuper(); },
   adm: function (d) { return isSuper() || adminDepts().indexOf(d) >= 0; },
+  /** مدير الموارد البشرية (أو المالك): المرتبات واليوميات والوظايف. باقي الأجزاء كل واحد بصلاحيته: hrP(الجزء، المستوى) في attend-me.js. */
   hr: function () { return isSuper() || adminDepts().indexOf('hr') >= 0; },
+  /** ملف الشخص ده: العامل تبع «العمالة»، والموظف تبع «ملفات الموظفين». زي hr_rec على السيرفر. */
+  hf: function (id, n) { return hrP(String(id).charAt(0) === 'w' && /^w\d+$/.test(id) ? 'work' : 'file', n) && ((n || 1) < 2 || vR.hr() || id !== vMe() && !vR.hb(id)); },
+  /** المالك أو مدير الموارد البشرية (hr_boss): بياناتهم ما يعدّلهاش موظف الموارد البشرية. */
+  hb: function (id) { var p = vPerson(id); return !!p && (p.sup || p.deps.some(function (d) { return d.id === 'hr' && d.role === 'admin'; })); },
+  /** يشوف كل السلف: مدير الموارد البشرية، أو المالية لو مفتوحة. */
+  advV: function () { return vR.hr() || vFinOn() && vR.finH(); },
   /** المالية. ولو الإدارة المالية مقفولة، شغلها بيروح للمشتريات. */
   fin: function () { return vFinOn() ? memberOf('finance') : memberOf('procurement'); },
   /** تسجيل الدفع وحذف سجلات الفلوس: مدير المالية، ولو المالية مقفولة مدير المشتريات. */
@@ -309,11 +316,13 @@ function vDate(d) { return d ? '<span class="nt vn" dir="ltr">' + String(d).slic
 function vCan(path) {
   var a = String(path).split('/'), k = a[0], t = V.T[k];
   if (vOff(k)) return false;
-  if (k === 'emp') { var p = vPerson(a[1]); return !!p && (a[1] === vMe() || canDept('hr') && vR.hr() || vR.sup() || p.projs.some(function (x) { return vR.runs(x.id); })); }
+  if (k === 'emp') { var p = vPerson(a[1]); return !!p && (a[1] === vMe() || canDept('hr') && vR.hf(a[1]) || vR.sup() || p.projs.some(function (x) { return vR.runs(x.id); })); }
   if (k === 'p') return vR.seesP(a[1]) && (!a[2] || vPTabs(a[1]).some(function (x) { return x[0] === a[2]; }));
   if (k === 'boq') return vR.tab(a[1], 'boq') > 0;
-  if (k === 'hrhome' || k === 'people' || k === 'docsdue' || k === 'hrreports') return canDept('hr') && vR.hr();
-  if (k === 'hires') return vR.hr();
+  if (k === 'hrhome') return vHrCheck();
+  if (k === 'people' || k === 'hrreports') return canDept('hr') && (hrP('file') || hrP('work'));
+  if (k === 'docsdue') return canDept('hr') && hrP('docs');
+  if (k === 'hires') return hrP('hire');
   if (k === 'projects') return canDept('projects') || vR.fin() || vR.proc() || techAll();
   if (k === 'sector' || k === 'dep' || k === 'prreports') return canDept('projects');
   if (k === 'pdef' || k === 'pperm') return vR.head();

@@ -33,9 +33,9 @@ function lvDays(from, to) {
 function fmtRange(l) { return (l.from === l.to ? fmtDayAr(l.from) : fmtDayAr(l.from) + ' ← ' + fmtDayAr(l.to)) + (LEAVE_HALF[l.half] ? ' · نص يوم (' + LEAVE_HALF[l.half] + ')' : attIsQuarter(l) ? ' · ربع يوم (' + LEAVE_QUARTER_AR + ')' : ''); }
 function renderLeaves() {
   if (!A.me || A.me.lite) { $('app').innerHTML = ''; busy('بحمّل بياناتك…'); return ATT.call('me').then(function (me) { A.me = me; done(); renderLeaves(); }).catch(fail); }
-  var me = A.me, admin = me.role === 'admin' || !!me.leaveApprover, hr = admin && S.from === 'hr', h = '';
+  var me = A.me, all = hrP('leave'), admin = all || !!me.leaveApprover, hr = all && S.from === 'hr', h = '';
   if (admin) {
-    h += '<div class="tabs no-print">' + (hr ? [] : [['mine', 'إجازاتي']]).concat([['req', 'الطلبات' + (me.pendingLeaves ? ' (' + me.pendingLeaves + ')' : '')], ['bal', me.role === 'admin' ? 'الأرصدة' : 'أرصدة القسم']]).map(function (t) {
+    h += '<div class="tabs no-print">' + (hr ? [] : [['mine', 'إجازاتي']]).concat([['req', 'الطلبات' + (me.pendingLeaves ? ' (' + me.pendingLeaves + ')' : '')], ['bal', all ? 'الأرصدة' : 'أرصدة القسم']]).map(function (t) {
       return '<button class="' + (LV.tab === t[0] ? 'on' : '') + '" onclick="lvTab(\'' + t[0] + '\')">' + t[1] + '</button>';
     }).join('') + '</div>';
   }
@@ -212,7 +212,7 @@ function lvCancel(id) {
 }
 
 function lvRequests() {
-  var d = LV.data, h = '', hr = A.me.role === 'admin';
+  var d = LV.data, h = '', hr = hrP('leave', 2);
   if (hr) h += LV.add ? lvFormHtml(true) : '<button class="btn block big" onclick="LV.add=true;lvRR();lvCount()">+ تسجيل إجازة لموظف</button>';
   h += '<div class="card no-print"><div class="row"><label class="grow" style="margin:0">سنة</label><input type="number" style="width:110px" value="' + d.year + '" onchange="LV.year=this.value;LV.data=null;lvRR()">' +
     '<button class="btn ghost small" onclick="LV.data=null;lvRR()">تحديث</button></div>' +
@@ -222,7 +222,7 @@ function lvRequests() {
   if (LV.add) lvCount();
 }
 function lvReqList() {
-  var d = LV.data, h = '', hr = A.me.role === 'admin', all = d.leaves.filter(function (l) { return lvHit(l.email, l.name, l); });
+  var d = LV.data, h = '', hr = hrP('leave', 2), all = d.leaves.filter(function (l) { return lvHit(l.email, l.name, l); });
   var pend = all.filter(function (l) { return l.status === 'pending' && l.canAct; }),
     waiting = all.filter(function (l) { return l.status === 'pending' && !l.canAct; }),
     rest = all.filter(function (l) { return l.status !== 'pending'; });

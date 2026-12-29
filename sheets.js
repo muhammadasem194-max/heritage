@@ -14,11 +14,11 @@ function hrTabRow(l) { return '<div class="tabs no-print">' + l.map(function (t)
 function hrTabs() {
   var v = S.view, h = '';
   if (navView() === 'hrday') {
-    if (hrAdmin() && canLabor()) h += hrTabRow([['hrday', 'الموظفين', v !== 'labor'], ['labor', 'العمال', v === 'labor']]);
-    if (v !== 'labor') h += hrTabRow([['hrday', 'حضور اليوم', v === 'hrday'], ['hrsheet', 'الشيت الشهري', v === 'hrsheet']].concat(payAdmin() ? [['hrfix', 'تصحيح الانصراف', v === 'hrfix'], ['hrpay', 'المرتبات', v === 'hrpay']] : []));
-  } else if (navView() === 'hremps' && hrAdmin()) {
+    if (hrP('att') && canLabor()) h += hrTabRow([['hrday', 'الموظفين', v !== 'labor'], ['labor', 'العمال', v === 'labor']]);
+    if (v !== 'labor') h += hrTabRow([['hrday', 'حضور اليوم'], ['hrsheet', 'الشيت الشهري'], ['hrfix', 'تصحيح الانصراف'], ['hrpay', 'المرتبات']].filter(function (t) { return hrView(t[0]); }).map(function (t) { return [t[0], t[1], v === t[0]]; }));
+  } else if (navView() === 'hremps') {
     var dn = attDevPend();
-    h += hrTabRow([['hremps', 'الموظفين', v === 'hremps']].concat(SB.signedIn() && canTitles() ? [['workers', 'العمال', v === 'workers']] : []).concat([['hrdev', 'طلبات تغيير الموبايل' + (dn ? ' (' + dn + ')' : ''), v === 'hrdev']]));
+    h += hrTabRow([['hremps', 'الموظفين'], ['workers', 'العمال'], ['hrdev', 'طلبات تغيير الموبايل' + (dn ? ' (' + dn + ')' : '')]].filter(function (t) { return t[0] === 'workers' ? SB.signedIn() && hrP('work') : hrView(t[0]); }).map(function (t) { return [t[0], t[1], v === t[0]]; }));
   }
   return h;
 }
@@ -57,9 +57,9 @@ function shMonthAr(m) { return MONTHS_AR[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 
 function shLoad() {
   var m = SH.month, end = ymd(new Date(+m.slice(0, 4), +m.slice(5, 7), 0));
   busy('بجهّز الشيت…');
-  return Promise.all([ATT.call('report', { from: m + '-01', to: end }), ATT.call('leaves', { year: m.slice(0, 4) }), staffLoad(), SB.rpc('v36_sat_get', { p_month: m }).catch(function () { return null; })]).then(function (r) {
+  return Promise.all([ATT.call('report', { from: m + '-01', to: end, bal: hrP('leave') ? undefined : 1 }), hrP('leave') ? ATT.call('leaves', { year: m.slice(0, 4) }) : null, staffLoad(), SB.rpc('v36_sat_get', { p_month: m }).catch(function () { return null; })]).then(function (r) {
     done(); if (SH.month !== m) return;
-    SH.data = r[0]; SH.sat = r[3]; SH.bal = {}; r[1].balances.forEach(function (b) { SH.bal[b.email] = b.remaining; });
+    SH.data = r[0]; SH.sat = r[3]; SH.bal = r[0].bal || {}; if (r[1]) r[1].balances.forEach(function (b) { SH.bal[b.email] = b.remaining; });
     if (S.view === 'hrsheet' || S.view === 'hrpay') attRR();
   }).catch(fail);
 }
@@ -97,7 +97,7 @@ function shDraw() {
   var rows = l.map(function (e) { return { e: e, s: shCalc(e) }; }), ow = shOwed(l), own = ow.filter(shMine), owed = ow.length - own.length;
   h += '<div class="card no-print">' + (cur ? '<div class="alert warn" style="margin-top:0">الشهر لسه ما خلصش. الحساب لحد آخر يوم خلص.</div>' : '') +
     '<div class="row"><button class="btn grow" onclick="shPrint()"' + (l.length ? '' : ' disabled') + '>🖨 <span>طباعة / PDF للكل</span> (' + l.length + ')</button><button class="btn secondary grow" onclick="shXlsx()"' + (l.length ? '' : ' disabled') + '>⬇ <span>Excel للكل</span></button></div>' +
-    (SH.toBal || ow.length ? '<div class="acc-box"><b>تسجيل الخصم في الأرصدة</b><div class="muted">الشيت بيعرض الخصم بس. لما تتأكد منه، سجّله علشان رصيد الموظفين ينقص فعلًا.</div><button class="btn small" style="margin-top:8px" onclick="shCommit()"' + (owed ? '' : ' disabled') + '><span>سجّل خصم الأيام دي</span> (' + owed + ')</button>' + (own.length ? '<div class="alert info" style="margin-top:8px">أيام غيابك إنت مش في العدد ده، والمالك هو اللي بيسجّلها: ' + own.map(function (x) { return '<span class="nt" dir="ltr">' + fmtD(x.from) + (x.to !== x.from ? ' – ' + fmtD(x.to) : '') + '</span>'; }).join('، ') + '</div>' : '') + '</div>' : '') + '</div>';
+    (hrP('leave', 2) && (SH.toBal || ow.length) ? '<div class="acc-box"><b>تسجيل الخصم في الأرصدة</b><div class="muted">الشيت بيعرض الخصم بس. لما تتأكد منه، سجّله علشان رصيد الموظفين ينقص فعلًا.</div><button class="btn small" style="margin-top:8px" onclick="shCommit()"' + (owed ? '' : ' disabled') + '><span>سجّل خصم الأيام دي</span> (' + owed + ')</button>' + (own.length ? '<div class="alert info" style="margin-top:8px">أيام غيابك إنت مش في العدد ده، والمالك هو اللي بيسجّلها: ' + own.map(function (x) { return '<span class="nt" dir="ltr">' + fmtD(x.from) + (x.to !== x.from ? ' – ' + fmtD(x.to) : '') + '</span>'; }).join('، ') + '</div>' : '') + '</div>' : '') + '</div>';
   h += l.length ? '<div class="table-wrap sh-sum" style="max-height:none"><table><tr><th>الموظف</th><th>المستهدف</th><th>الفعلي</th><th>إضافي</th><th>عجز</th><th>من الرصيد</th><th>من الراتب</th><th>نسيان الانصراف</th><th>اشتغل في إجازة</th></tr>' + rows.map(function (x) {
     var s = x.s;
     return '<tr onclick="SH.open=\'' + jsArg(x.e.email) + '\';shDraw();window.scrollTo(0,0)"><td><button class="sh-nm nt">' + esc(x.e.name) + '</button>' + (x.e.last ? ' <span class="chip">آخر يوم ' + fmtD(x.e.last) + '</span>' : x.e.active === false ? ' <span class="chip">موقوف</span>' : '') + '</td><td>' + shTime(s.target) + '</td><td>' + shTime(s.actual) + '</td><td' + (s.over ? ' style="color:var(--ok)"' : '') + '>' + (s.over ? shTime(s.over) : '—') + '</td><td' + (s.short ? ' style="color:var(--err)"' : '') + '>' + (s.short ? shTime(s.short) : '—') + '</td><td>' + (s.balance || '—') + '</td><td>' + (s.salary || '—') + '</td><td>' + (s.forgot ? s.forgot + (s.forgotCut ? ' <span style="color:var(--err)">(خصم ' + attDaysAr(s.forgotCut) + ')</span>' : '') : '—') + '</td><td>' + (s.extra || '—') + '</td></tr>';

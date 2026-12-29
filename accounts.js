@@ -284,6 +284,14 @@ function deptOptions(ok, cur) {
     return (l.length && l[0] !== g[0] ? '<option disabled>' + esc(deptName(g[0])) + '</option>' : '') + l.map(function (id) { return '<option value="' + id + '"' + (cur === id ? ' selected' : '') + '>' + (id === g[0] ? '' : '\u00a0\u00a0\u00a0– ') + esc(deptName(id)) + '</option>'; }).join('');
   }).join('');
 }
+/** تاريخ التعيين والكود (جزء «ملفات الموظفين»). */
+function pnlInfoHtml(st) {
+  if (!st || st.emp_code === undefined || !hrP('file')) return '';
+  var can = vR.hf(st.id, 2), off = can ? '' : ' disabled';
+  return '<div class="emp-two"><div><label>تاريخ التعيين</label><input type="date" id="pi_d_' + st.id + '" aria-label="تاريخ التعيين" value="' + esc(st.hire_date || '') + '"' + off + '></div>' +
+    '<div><label>كود الموظف</label><input id="pi_c_' + st.id + '" aria-label="كود الموظف" dir="ltr" maxlength="30" autocomplete="off" value="' + esc(st.emp_code || '') + '"' + off + '></div></div>' +
+    (can ? '<button class="btn small block" style="margin-top:8px" onclick="pnlInfo(\'' + st.id + '\',\'' + jsArg(st.email) + '\')">حفظ التاريخ والكود</button>' : '');
+}
 /** كارت الموظف: بيانات الوظيفة، وبعدها المشروع. */
 function pnlHtml(email) {
   var a = pnlAcc(email), s = pnlFind(SEC.people, 'email', email), u = a || s, st = canPos() ? staffOf(email) : null;
@@ -300,9 +308,7 @@ function pnlHtml(email) {
   if (a && !no) h += '<select aria-label="إضافة إدارة أو قسم" onchange="if(this.value)pnlDept(\'' + jsArg(a.email) + '\',this.value,\'employee\')"><option value="">' + (a.departments.length ? '+ إدارة أو قسم تاني' : 'اختار الإدارة أو القسم') + '</option>' +
     deptOptions(function (id) { return !a.departments.some(function (x) { return x.id === id; }); }) + '</select>';
   else h += (u.departments.length ? '' : '<div>—</div>') + '<div class="muted">' + no + '</div>';
-  if (st && st.emp_code !== undefined) h += '<div class="emp-two"><div><label>تاريخ التعيين</label><input type="date" id="pi_d_' + st.id + '" aria-label="تاريخ التعيين" value="' + esc(st.hire_date || '') + '"></div>' +
-    '<div><label>كود الموظف</label><input id="pi_c_' + st.id + '" aria-label="كود الموظف" dir="ltr" maxlength="30" autocomplete="off" value="' + esc(st.emp_code || '') + '"></div></div>' +
-    '<button class="btn small block" style="margin-top:8px" onclick="pnlInfo(\'' + st.id + '\',\'' + jsArg(st.email) + '\')">حفظ التاريخ والكود</button>';
+  h += pnlInfoHtml(st);
   h += '</div><div class="acc-box emp"><h3>المشروع التابع ليه</h3>';
   var mine = (s || a).projects || [];
   if (!canProj() || s && !s.can_assign) return h + (mine.map(function (p) { return '<div class="emp-row"><b class="grow nt">' + esc(p.name) + '</b><span class="chip' + (p.role === 'manager' ? ' sel' : '') + '">' + (p.role === 'manager' ? 'مدير المشروع' : 'موظف في المشروع') + '</span></div>'; }).join('') || '<div>مش متعيّن على مشروع</div>') +

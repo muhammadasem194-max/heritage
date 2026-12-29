@@ -180,6 +180,11 @@ var SBMock = {
     var d = this.db(), id = s && s.access.slice(5);
     d.users.forEach(function (u) { if (u.id === id) u.pw = pw; }); this.put(d); return this.wait({});
   },
+  /** نفس hr_me في phase30: مدير الموارد البشرية والمالك معاهم الكل، والموظف: كشوف الحضور وتصحيح الانصراف وعرض الملفات. */
+  hr: function (u) {
+    var r = u.is_super_admin ? 'admin' : (u.departments.filter(function (x) { return x.id === 'hr'; })[0] || {}).role, all = r === 'admin'; if (!r) return null;
+    return { att: 1, fix: 2, leave: all ? 2 : 0, dev: all ? 2 : 0, site: all ? 2 : 0, set: all ? 2 : 0, file: all ? 2 : 1, docs: all ? 2 : 0, work: all ? 2 : 0, asset: all ? 2 : 0, adv: all ? 2 : 0, hire: all ? 2 : 0, post: all ? 2 : 1, head: all };
+  },
   rpc: function (tok, fn, a) {
     var d = this.db(), me = d.users.filter(function (u) { return 'mock:' + u.id === tok; })[0], self = this;
     if (!me) return this.fail('AUTH: جلسة الدخول انتهت — سجّل دخول تاني');
@@ -223,7 +228,7 @@ var SBMock = {
     function supers(except) { return d.users.filter(function (u) { return u.is_super_admin && u.status === 'active' && u.id !== except; }).length; }
     try {
       var t = a.target && find(a.target), out = null;
-      if (fn === 'my_profile') out = Object.assign(pub(me), { pending_count: d.users.filter(function (u) { return u.status === 'pending' && u.id !== me.id && canManage(u); }).length,
+      if (fn === 'my_profile') out = Object.assign(pub(me), { hr: this.hr(me), pending_count: d.users.filter(function (u) { return u.status === 'pending' && u.id !== me.id && canManage(u); }).length,
         labor_due: act ? projs(me).filter(function (p) { return recs(p.id) && !laborRow(p.id, today()); }).map(function (p) { return { id: p.id, name: p.name }; }) : [],
         safety_lead: Object.keys(d.safe).filter(function (k) { return safe(k); }), cases_due: act ? d.cases.filter(function (c) { return c.kind === 'violation' && c.status === 'pending' && c.user !== me.id && (runsP(me, c.project) || head && !bossesOf(c.project).length); }).length : 0,
         labor_lead: Object.keys(d.leads).filter(function (k) { var l = leadOf(k); return l && l.id === me.id; }),
@@ -289,7 +294,7 @@ var SBMock = {
             projects: projs(x).filter(function (p) { return all || x.id === me.id || mine.indexOf(p.id) >= 0; }) };
         });
       } else if (fn === 'staff_directory') {
-        var every = sup || act && adm(me, 'hr'), lead = projs(me).filter(function (p) { return p.role === 'manager'; }).map(function (p) { return p.id; });
+        var every = sup || act && !!this.hr(me), lead = projs(me).filter(function (p) { return p.role === 'manager'; }).map(function (p) { return p.id; });
         out = d.users.filter(function (x) { return every || x.id === me.id || canManage(x) || projs(x).some(function (p) { return lead.indexOf(p.id) >= 0; }); }).map(function (x) {
           return { id: x.id, is_super_admin: !!x.is_super_admin, roles: x.departments, email: x.email, full_name: x.full_name, job_title: x.job_title || '', hire_date: every || x.id === me.id ? x.hire_date || null : null, emp_code: every || x.id === me.id ? x.emp_code || '' : null, status: x.status, attendance_required: x.attendance_required, departments: x.departments.map(function (y) { return y.id; }),
             projects: projs(x).filter(function (p) { return every || all || x.id === me.id || lead.indexOf(p.id) >= 0; }).map(function (p) { return { id: p.id, name: p.name, role: p.role }; }) };

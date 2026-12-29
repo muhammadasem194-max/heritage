@@ -52,6 +52,7 @@ function attDayRow(e) {
   else if (sup && A.open[e.email] && (e.status === 'in' || e.status === 'out')) h += '<button class="btn ghost small" style="margin-top:6px" onclick="event.stopPropagation();attVoid(' + q + ')">إلغاء حضور اليوم</button>';
   if (A.open[e.email] && e.pairs.length) {
     h += e.pairs.map(function (p) {
+      if (!hrAdmin()) return '<div class="muted">حضور ' + p.in + ' · ' + esc(p.inSite) + (p.out ? ' ← انصراف ' + p.out + ' · ' + esc(p.outSite) : '') + '</div>'; // السيلفي لمدير الموارد البشرية بس
       return '<div class="row" style="margin-top:8px;align-items:flex-start">' + attPhotoBox(p.inSelfie, 'حضور ' + p.in + '<br>' + esc(p.inSite)) +
         (p.out ? attPhotoBox(p.outSelfie, 'انصراف ' + p.out + '<br>' + esc(p.outSite)) : '') + '</div>';
     }).join('');
@@ -71,7 +72,7 @@ function attVoid(email, undo) {
 var FX = { month: '', data: null };
 function attFixPick(m) { var now = A.me.now.date.slice(0, 7); FX.month = /^\d{4}-\d{2}$/.test(m || '') && m <= now ? m : now; FX.data = null; attRR(); }
 function attFixes() {
-  if (!payAdmin()) { $('attBody').innerHTML = hrTabs() + '<div class="empty">تصحيح الانصراف للموارد البشرية بس.</div>'; return; }
+  if (!hrP('fix')) { $('attBody').innerHTML = hrTabs() + '<div class="empty">تصحيح الانصراف للموارد البشرية بس.</div>'; return; }
   var now = A.me.now.date.slice(0, 7), last = attDateAdd(now + '-01', -1).slice(0, 7); if (!FX.month) FX.month = now;
   var h = hrTabs() + '<div class="card no-print"><h3 style="margin-top:0">تصحيح الانصراف</h3><input type="month" aria-label="الشهر" max="' + now + '" value="' + FX.month + '" onchange="attFixPick(this.value)">' +
     '<div style="margin-top:6px">' + [[now, 'الشهر ده'], [last, 'الشهر اللي فات']].map(function (x) { return '<button class="chip tog' + (FX.month === x[0] ? ' sel' : '') + '" onclick="attFixPick(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>' +
@@ -91,7 +92,7 @@ function attFixes() {
         var i = d.items.indexOf(x), self = x.email === A.me.email && !isSuper();
         return '<div class="entry"><div class="row"><b class="grow">' + x.n + '. ' + fmtDayAr(x.date) + '</b><span>حضور ' + x.in + '</span>' + (x.fix ? '<span class="chip stage-after">انصراف ' + x.fix.time + '</span>' : '<span class="chip stage-during">من غير انصراف</span>') + '</div><div class="muted nt">📍 ' + esc(x.site) + '</div>' +
           x.log.map(function (g) { return '<div class="muted">' + (g.active === false ? 'اتلغى التصحيح' : 'اتصحّح لـ ' + esc(g.time)) + ' · <span dir="ltr">' + esc(g.by) + '</span> · ' + esc(g.at) + ' · السبب: ' + esc(g.reason) + '</div>'; }).join('') +
-          (self ? '<div class="muted">انصرافك إنت بيصحّحه حد تاني.</div>' : '<div class="row" style="margin-top:8px"><div><label>وقت الانصراف</label><input type="time" id="fx_t' + i + '" value="' + esc(x.fix ? x.fix.time : '') + '"></div><div class="grow"><label>السبب (مطلوب)</label><input id="fx_r' + i + '" maxlength="200"></div></div>' +
+          (!hrP('fix', 2) ? '' : self ? '<div class="muted">انصرافك إنت بيصحّحه حد تاني.</div>' : '<div class="row" style="margin-top:8px"><div><label>وقت الانصراف</label><input type="time" id="fx_t' + i + '" value="' + esc(x.fix ? x.fix.time : '') + '"></div><div class="grow"><label>السبب (مطلوب)</label><input id="fx_r' + i + '" maxlength="200"></div></div>' +
           '<div class="row" style="margin-top:8px"><button class="btn small" onclick="attFixSave(' + i + ')">' + (x.fix ? 'تعديل التصحيح' : 'سجّل الانصراف') + '</button>' + (x.fix ? '<button class="btn ghost small" onclick="attFixSave(' + i + ',true)">إلغاء التصحيح</button>' : '') + '</div>') + '</div>';
       }).join('') + '</div>';
   });
@@ -235,8 +236,8 @@ function attSites() {
       '<label class="row" style="margin-top:8px"><input id="as_hq" type="checkbox" style="width:auto" ' + (s.hq ? 'checked' : '') + ' onchange="$(\'as_projBox\').classList.toggle(\'hide\',this.checked)"> ده مقر الشركة (مكان بصمة بس، مش موقع مشروع)</label>' +
       '<div id="as_projBox"' + (s.hq ? ' class="hide"' : '') + '><label style="margin-top:8px;display:block">مشروع التوثيق المربوط بالموقع</label><select id="as_proj" disabled><option value="">بيتحمّل…</option></select>' +
       '<div class="muted">كل موقع هنا بيبقى مشروع لوحده في التطبيق. غيّر الربط بس لو الموقع ليه توثيق قديم متسجل باسم مختلف.</div></div>' +
-      '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveSite()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
-  } else h += '<button class="btn block big" onclick="A.edit={kind:\'site\',v:{}};attRR()">+ موقع جديد</button>';
+      '<div class="row" style="margin-top:12px">' + (hrP('site', 2) ? '<button class="btn grow" onclick="attSaveSite()">حفظ</button>' : '') + '<button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
+  } else if (hrP('site', 2)) h += '<button class="btn block big" onclick="A.edit={kind:\'site\',v:{}};attRR()">+ موقع جديد</button>';
   if (!ad.sites.length) h += '<div class="empty">لسه مفيش مواقع.</div>';
   ad.sites.forEach(function (s, i) {
     h += '<div class="list-item" onclick="A.edit={kind:\'site\',v:Object.assign({},A.admin.sites[' + i + '])};attRR();window.scrollTo(0,0)"><div class="grow"><b>' + esc(s.name) + '</b><div class="muted" dir="ltr" style="text-align:right">' +
@@ -305,7 +306,7 @@ function attEmps() {
   } else if (A.edit && A.edit.kind === 'emp') {
     var e = A.edit.v;
     if (A.edit.existing) h += '<div class="card"><div class="row"><div class="grow"><h2 class="nt" style="margin:0">' + esc(e.name) + '</h2><div class="muted" dir="ltr" style="text-align:right">' + esc(e.email) + '</div></div><button class="btn ghost small" onclick="A.edit=null;attRR()">قفل</button></div><div id="empPnl"></div></div>' + attLastCard(e.email, e.name) + attDevCard(e.email);
-    h += '<div class="card"><h3>' + (A.edit.existing ? 'بيانات الحضور والإجازات' : 'موظف جديد') + '</h3>' +
+    if (hrP('set')) h += '<div class="card"><h3>' + (A.edit.existing ? 'بيانات الحضور والإجازات' : 'موظف جديد') + '</h3>' +
       '<label>الاسم</label><input id="ae_name" value="' + esc(e.name || '') + '">' +
       '<label style="margin-top:8px;display:block">الإيميل</label><input id="ae_email" type="email" dir="ltr" value="' + esc(e.email || '') + '" ' + (A.edit.existing ? 'disabled' : '') + ' placeholder="name@egyrestorer.com">' +
       '<label style="margin-top:8px;display:block">رصيد الإجازة السنوي (أيام)</label><input id="ae_annual" type="number" inputmode="numeric" value="' + (e.annual === '' || e.annual == null ? '' : e.annual) + '" placeholder="الافتراضي: ' + attYearSt(ad.settings, A.me.now.date.slice(0, 4)).annualDays + '">' +
@@ -319,19 +320,19 @@ function attEmps() {
       (!attIsGuard(e.email) ? '<div class="alert warn" style="margin-top:8px">مسماه مش «فرد أمن»، بس عليه شيفت. الشيفت بيفضل زي ما هو لحد ما تختار «عادي» وتأكد.</div>' : '') +
       (A.edit.existing ? '<label style="margin-top:8px;display:block">لو غيّرت الشيفت: يبدأ من يوم</label><input id="ae_sfrom" type="date" min="' + esc(A.me.now.date) + '" value="' + esc(e.shiftFrom && e.shiftFrom > A.me.now.date ? e.shiftFrom : '') + '">' +
         '<div class="muted">التغيير بيبدأ من النهارده أو بعده بس، والأيام اللي فاتت بتفضل محسوبة على الشيفت اللي كان وقتها. لو سبته فاضي، التغيير بيبدأ من النهارده.' + (e.shiftFrom ? ' آخر تغيير: من ' + esc(e.shiftFrom) + '، وقبله كان ' + attShiftName(attShiftOn(e, attDateAdd(e.shiftFrom, -1))) + '.' : '') + '</div>' : '')) +
-      (A.edit.existing ? '<div class="acc-box" style="margin-top:8px"><b>الصورة المرجعية لمقارنة الوش</b>' +
+      (A.edit.existing && hrAdmin() ? '<div class="acc-box" style="margin-top:8px"><b>الصورة المرجعية لمقارنة الوش</b>' +
         (e.faceRef ? '<div style="text-align:center;margin-top:6px"><img class="att-selfie" data-sid="' + esc(e.faceRef) + '" alt=""></div>' : '<div class="muted">لسه ما اتسجّلتش. من غيرها بصماته بتتسجّل «الوش ما اتقارنش».</div>') + attFacePendHtml(e) +
         '<label class="row" style="margin-top:8px"><input id="ae_facecons" type="checkbox" style="width:auto"> الموظف وافق على حفظ صورته</label>' +
         '<label class="btn ghost block" style="margin:6px 0 0">📷 <span>' + (e.faceRef ? 'غيّر الصورة' : 'صوّر الموظف أو اختار صورته') + '</span><input type="file" accept="image/*" class="hide" onclick="return attFaceConsent()" onchange="attFaceRefPick(this)"></label>' +
         '<div class="muted">وش الموظف من قدام وواضح، في إضاءة كويسة، من غير نضارة شمس. كل سيلفي بعد كده بيتقارن بالصورة دي عن طريق خدمة Amazon، فلازم موافقة الموظف.</div></div>' : '') +
-      '<label class="row" style="margin-top:8px"><input id="ae_noface" type="checkbox" style="width:auto" ' + (e.noFace ? 'checked' : '') + '> من غير فحص الوش (البصمة تتقبل من غير مقارنة)</label>' +
+      (!hrAdmin() ? '' : '<label class="row" style="margin-top:8px"><input id="ae_noface" type="checkbox" style="width:auto" ' + (e.noFace ? 'checked' : '') + '> من غير فحص الوش (البصمة تتقبل من غير مقارنة)</label>') +
       '<label class="row" style="margin-top:8px"><input id="ae_act" type="checkbox" style="width:auto" ' + (e.active !== false ? 'checked' : '') + '> شغال (لو اتشال، ما يقدرش يسجّل)</label>' +
-      '<div class="row" style="margin-top:12px"><button class="btn grow" onclick="attSaveEmp()">حفظ</button><button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
+      '<div class="row" style="margin-top:12px">' + (hrP('set', 2) ? '<button class="btn grow" onclick="attSaveEmp()">حفظ</button>' : '') + '<button class="btn ghost" onclick="A.edit=null;attRR()">إلغاء</button></div></div>';
   } else if (A.bulk) {
     h += '<div class="card"><h3>إضافة موظفين كتير مرة واحدة</h3><div class="muted">كل موظف في سطر: الاسم، وبعدين فاصلة، وبعدين الإيميل. كلهم هيتسجلوا «موظف»، وتقدر تعدّل أي حد بعدين.</div>' +
       '<textarea id="ae_bulk" rows="8" dir="auto" placeholder="أحمد محمد، ahmed@egyrestorer.com&#10;محمود علي، mahmoud@egyrestorer.com"></textarea>' +
       '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attBulkSave()">إضافة</button><button class="btn ghost" onclick="A.bulk=false;attRR()">إلغاء</button></div></div>';
-  } else {
+  } else if (hrP('set', 2)) {
     h += '<div class="row" style="margin-bottom:12px"><button class="btn grow" onclick="A.edit={kind:\'emp\',v:{}};attRR()">+ موظف</button><button class="btn secondary" onclick="A.bulk=true;attRR()">+ كذا موظف</button></div>';
   }
   h += '<div class="card" id="empFlt">' + fltHtml(A.empF, 'A.empF', 'attEmpList()') + '</div><div id="empList"></div>';
@@ -345,7 +346,7 @@ function attEmps() {
 function attLastOf(email) { return A.admin && A.admin.lasts && A.admin.lasts[email] || ''; }
 /** كارت آخر يوم عمل في ملف الموظف (للموارد البشرية). السيرفر القديم ما بيرجّعش lasts، فالكارت ما يظهرش معاه. */
 function attLastCard(email, name) {
-  if (!payAdmin() || !A.admin.lasts) return '';
+  if (!hrP('set', 2) || !A.admin.lasts) return '';
   var v = attLastOf(email), q = "'" + jsArg(email) + "'";
   return '<div class="card"><h3>آخر يوم عمل</h3>' + (v ? '<div class="alert warn" style="margin-top:0"><span>آخر يوم عمل متسجّل</span>: <b>' + fmtD(v) + '</b></div>' : '') +
     '<div class="muted">لو الموظف ساب الشغل: الحضور والغياب والمرتب بيقفوا بعد اليوم ده، والمرتب بيتحسب لحده. سيبه فاضي لو لسه شغال.</div><input id="ae_last" type="date" aria-label="آخر يوم عمل" value="' + esc(v) + '">' +
@@ -363,7 +364,7 @@ function attSaveLast(email, name) {
 }
 function attPnl() {
   var el = $('empPnl'), e = A.edit; if (!el) return;
-  if (!canPanel()) { el.innerHTML = '<div class="acc-box"><b>الوظيفة والمشاريع</b>' + (staffLine(e.v.email) || '<div class="muted">—</div>') + '<div class="muted">يحددهم الـ Super Admin ورئيس القطاع.</div></div>'; return; }
+  if (!canPanel()) { el.innerHTML = '<div class="acc-box"><b>الوظيفة والمشاريع</b>' + (staffLine(e.v.email) || '<div class="muted">—</div>') + '<div class="muted">يحددهم الـ Super Admin ورئيس القطاع.</div>' + pnlInfoHtml(staffOf(e.v.email)) + '</div>'; return; }
   if ((!canProj() || SEC.people) && (!isSuper() || ACC.users) && (!canPos() || STAFF.list)) { el.innerHTML = pnlHtml(e.v.email); return; }
   el.innerHTML = '<div class="muted">بيتحمّل…</div>';
   Promise.all([isSuper() ? SB.rpc('admin_users') : null, pnlLoad()]).then(function (r) { if (r[0]) ACC.users = r[0]; if ($('empPnl') && A.edit === e) $('empPnl').innerHTML = pnlHtml(e.v.email); }).catch(fail);
@@ -384,11 +385,12 @@ function attPcCard(d, q) {
 }
 /** كارت الجهاز جوه ملف الموظف. */
 function attDevCard(email) {
-  var d = attDevOf(email), q = "'" + jsArg(email) + "'";
+  if (!hrP('dev')) return '';
+  var d = attDevOf(email), q = "'" + jsArg(email) + "'", can = hrP('dev', 2);
   if (!d || !d.has && !d.pend) return '<div class="card"><h3>الجهاز</h3><div class="muted">لسه مالوش جهاز مسجّل. أول جهاز يدخل منه هيتسجّل جهازه.</div></div>' + attPcCard(d, q);
   return '<div class="card"><h3>الجهاز</h3>' + (d.has ? '<div>📱 <b>' + esc(d.devName || 'جهاز') + '</b> <span class="muted">مسجّل من ' + esc(d.since) + '</span></div>' : '<div class="muted">الربط اتفك. أول جهاز يدخل منه هيتسجّل.</div>') +
-    (d.pend ? '<div class="alert warn" style="margin-top:8px">بيطلب ينقل حسابه لجهاز جديد: <b>' + esc(d.pendName || 'جهاز') + '</b> (' + esc(d.pendAt) + ')</div><div class="row"><button class="btn grow" onclick="attDevAct(\'devApprove\',' + q + ')">موافقة على الجهاز الجديد</button><button class="btn ghost" onclick="attDevAct(\'devReject\',' + q + ')">رفض</button></div>' : '') +
-    (d.has ? '<button class="btn secondary block" style="margin-top:8px" onclick="attDevAct(\'devReset\',' + q + ')">فك ربط الجهاز</button><div class="muted">بعد فك الربط، أول جهاز يدخل منه الموظف هيتسجّل جهازه.</div>' : '') + '</div>' + attPcCard(d, q);
+    (d.pend ? '<div class="alert warn" style="margin-top:8px">بيطلب ينقل حسابه لجهاز جديد: <b>' + esc(d.pendName || 'جهاز') + '</b> (' + esc(d.pendAt) + ')</div>' + (can ? '<div class="row"><button class="btn grow" onclick="attDevAct(\'devApprove\',' + q + ')">موافقة على الجهاز الجديد</button><button class="btn ghost" onclick="attDevAct(\'devReject\',' + q + ')">رفض</button></div>' : '') : '') +
+    (d.has && can ? '<button class="btn secondary block" style="margin-top:8px" onclick="attDevAct(\'devReset\',' + q + ')">فك ربط الجهاز</button><div class="muted">بعد فك الربط، أول جهاز يدخل منه الموظف هيتسجّل جهازه.</div>' : '') + '</div>' + attPcCard(d, q);
 }
 var DEV_ASK = {
   devApprove: ['توافق على الجهاز الجديد؟', 'الجهاز الجديد هيشتغل، والقديم هيتقفل. وافق بس لو متأكد إنه موبايل الموظف نفسه.', 'موافقة'],
@@ -426,7 +428,7 @@ function attDevReqs() {
     h += '<div class="card"><div class="row"><b class="grow">' + esc(d.name || d.email) + '</b><span class="chip warn">' + esc(d.pendAt) + '</span></div>' + staffLine(d.email) +
       '<div style="margin-top:6px">الموبايل القديم: <b>' + (d.has ? esc(d.devName || 'جهاز') : '—') + '</b>' + (d.has && d.since ? ' <span class="muted">من ' + esc(d.since) + '</span>' : '') + '</div>' +
       '<div>الموبايل الجديد: <b>' + esc(d.pendName || 'جهاز') + '</b></div>' +
-      '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attDevAct(\'devApprove\',' + q + ')">✔ موافقة</button><button class="btn ghost grow" onclick="attDevAct(\'devReject\',' + q + ')">✕ رفض</button></div></div>';
+      (hrP('dev', 2) ? '<div class="row" style="margin-top:10px"><button class="btn grow" onclick="attDevAct(\'devApprove\',' + q + ')">✔ موافقة</button><button class="btn ghost grow" onclick="attDevAct(\'devReject\',' + q + ')">✕ رفض</button></div>' : '') + '</div>';
   });
   $('attBody').innerHTML = h;
   if (!STAFF.list) staffLoad().then(function () { if (S.view === 'hrdev' && $('attBody')) attDevReqs(); });
@@ -435,7 +437,7 @@ function attEmpList() {
   var all = A.admin.employees, have = {}, h = '';
   all.forEach(function (e) { have[e.email] = 1; });
   var l = all.filter(function (e) { return fltHit(A.empF, e.email, e.name); }).sort(function (a, b) { return (b.active !== false) - (a.active !== false) || a.name.localeCompare(b.name, 'ar'); });
-  var bad = attShiftBad();
+  var bad = hrP('set', 2) ? attShiftBad() : [];
   if (bad.length) h += '<div class="alert warn">' + bad.length + ' موظف عليهم شيفت ومسمّاهم مش «فرد أمن»: ' + bad.map(function (e) { return '<b class="nt">' + esc(e.name || e.email) + '</b>'; }).join('، ') +
     '. الشيفتات لأفراد الأمن بس.<div class="row" style="margin-top:8px"><button class="btn small" onclick="attClearShifts()">شيل الشيفت ورجّعهم لمواعيد الشركة</button></div></div>';
   h += '<h3 class="section-head">الموظفين (' + l.length + ')</h3>';
@@ -451,7 +453,7 @@ function attEmpList() {
     h += '<h3 class="section-head">حسابات مش في قايمة الحضور (' + out.length + ')</h3><div class="muted" style="margin:0 4px 8px">الحساب بيدخل القايمة لوحده أول ما يتفعّل.' +
       (canAccounts() ? ' <a href="#" onclick="go(\'accounts\');return false">فتح الحسابات والصلاحيات</a>' : '') + '</div>';
     out.forEach(function (u) {
-      h += '<div class="list-item" ' + (canPanel() || canTitles() ? 'onclick="attEditAcc(\'' + jsArg(u.email) + '\')"' : 'style="cursor:default"') + '><div class="grow"><b class="nt">' + esc(u.full_name || u.email) + '</b><div class="muted" dir="ltr" style="text-align:right">' + esc(u.email) + '</div>' + staffLine(u.email) + '</div>' +
+      h += '<div class="list-item" ' + (canPanel() || canTitles() || hrP('file') ? 'onclick="attEditAcc(\'' + jsArg(u.email) + '\')"' : 'style="cursor:default"') + '><div class="grow"><b class="nt">' + esc(u.full_name || u.email) + '</b><div class="muted" dir="ltr" style="text-align:right">' + esc(u.email) + '</div>' + staffLine(u.email) + '</div>' +
         '<span class="chip ' + (u.status === 'active' ? '' : 'stage-during') + '">' + (u.status === 'active' ? (u.attendance_required === false ? 'معفي من البصمة' : 'هيظهر بعد التحديث') : STATUS_AR[u.status] || u.status) + '</span></div>';
     });
   }
@@ -519,7 +521,7 @@ function attEditEmp(email) {
 function attEditAcc(email) { var u = staffOf(email); A.edit = { kind: 'acc', v: { email: u.email, name: u.full_name || u.email } }; attRR(); window.scrollTo(0, 0); }
 function attSaveEmp() {
   // الشيفت: لو الخانة مش ظاهرة ما بنبعتوش خالص (السيرفر بيسيب المتسجل)، وأي تغيير أو شيل محتاج تأكيد
-  var e = { name: $('ae_name').value, email: $('ae_email').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim(), hours: normDigits($('ae_hours').value).replace(/[,٫]/, '.').trim(), shift: $('ae_shift') ? $('ae_shift').value : undefined, shiftFrom: $('ae_sfrom') ? $('ae_sfrom').value : '', lead: $('ae_lead') ? $('ae_lead').value : undefined, noFace: $('ae_noface').checked };
+  var e = { name: $('ae_name').value, email: $('ae_email').value, sites: 'all', active: $('ae_act').checked, annual: normDigits($('ae_annual').value).trim(), hours: normDigits($('ae_hours').value).replace(/[,٫]/, '.').trim(), shift: $('ae_shift') ? $('ae_shift').value : undefined, shiftFrom: $('ae_sfrom') ? $('ae_sfrom').value : '', lead: $('ae_lead') ? $('ae_lead').value : undefined, noFace: $('ae_noface') ? $('ae_noface').checked : undefined };
   var was = A.edit.existing ? A.edit.v.shift || '' : null;
   if (e.shift === undefined || was === null || e.shift === was) { if (was === null) e.shiftOk = true; return attSaveEmpGo(e); }
   if (e.shiftFrom && e.shiftFrom < A.me.now.date) return toast('تغيير الشيفت بيبدأ من النهارده أو بعده.', 3500);
@@ -573,7 +575,7 @@ function attSettingsTab() {
     '<div class="row"><div class="grow"><label>الرصيد السنوي الافتراضي (أيام)</label><input id="at_annual" type="number" inputmode="numeric" value="' + st.annualDays + '"></div>' +
     '<div class="grow"><label>أقصى عارضة في السنة</label><input id="at_casual" type="number" inputmode="numeric" value="' + st.casualMax + '"></div></div>' +
     '<div class="muted">الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من «إدارة ملفات الموظفين والعمالة».</div>' + attYearNote(st, +A.me.now.date.slice(0, 4)) +
-    '<button class="btn block" style="margin-top:12px" onclick="attSaveSettings()">حفظ الإعدادات</button></div>';
+    (hrP('set', 2) ? '<button class="btn block" style="margin-top:12px" onclick="attSaveSettings()">حفظ الإعدادات</button>' : '') + '</div>';
   $('attBody').innerHTML = h;
 }
 /** التغييرات اللي فيها مواعيد أو سماح أو أيام إجازة، من غير اللي في الرصيد بس. */
@@ -669,7 +671,7 @@ var AttMock = {
       as = u.email;
       extra = { name: u.full_name, exempt: !u.attendance_required, super: !!u.is_super_admin,
         projects: (SBMock.db().members || []).filter(function (m) { return m.user === u.id; }).map(function (m) { return { id: m.project, role: m.role }; }),
-        admin: u.is_super_admin || u.departments.some(function (x) { return x.id === 'hr' && x.role === 'admin'; }),
+        admin: u.is_super_admin || u.departments.some(function (x) { return x.id === 'hr' && x.role === 'admin'; }), hr: SBMock.hr(u),
         depts: u.departments.map(function (x) { return x.id; }), deptAdmin: u.departments.filter(function (x) { return x.role === 'admin'; }).map(function (x) { return x.id; }) };
       attEnsureEmployee(store, as, extra, self.now());
       store.staff = function () { return SBMock.db().users; };

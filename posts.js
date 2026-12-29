@@ -4,7 +4,7 @@
  */
 var PO = { who: '', data: null, at: 0, busy: false, form: null, prev: false, names: null };
 
-function canPost() { return SB.signedIn() && canTitles(); }
+function canPost() { return SB.signedIn() && hrP('post', 2); }
 /** حساب تاني دخل على نفس الجهاز: ما يشوفش حاجة من اللي قبله. */
 function postsMine() { var w = PROF ? PROF.email : ''; if (PO.who !== w) PO = { who: w, data: null, at: 0, busy: false, form: null, prev: false, names: null }; return PO; }
 function postsFetch() {

@@ -929,7 +929,26 @@ function attFaceRecheck(store, emps) {
   out.left = l.length - i + wait;
   return out;
 }
+/** أجزاء الموارد البشرية في الحضور (شاشة «صلاحيات الإدارات»): كل طلب محتاج أنهي جزء وأنهي مستوى (1 يشوف، 2 يشوف ويسجّل).
+ *  اللي مش هنا (السيلفي، والصورة المرجعية، وإعادة فحصها) لمدير الموارد البشرية والمالك بس. */
+var ATT_HR = { day: ['att', 1], report: ['att', 1], fixList: ['fix', 1], fixOut: ['fix', 2], leaves: ['leave', 1], leaveDecide: ['leave', 1], leaveAdd: ['leave', 2], siteProjects: ['site', 1], saveSite: ['site', 2],
+  saveEmployee: ['set', 2], saveLast: ['set', 2], clearShifts: ['set', 2], saveSettings: ['set', 2], devApprove: ['dev', 2], devReset: ['dev', 2], devReject: ['dev', 2] };
+/** نفس الرد من غير أي حاجة تخص السيلفي أو صورة الوش أو وجود تقرير طبي. */
+var ATT_MEDIA = ['selfieId', 'inSelfie', 'outSelfie', 'face', 'faceSim', 'faceReview', 'noFace', 'faceRef', 'facePend', 'faceConsent', 'hasReport', 'report'];
+function attNoMedia(o) {
+  if (Array.isArray(o)) return o.map(attNoMedia);
+  if (!o || typeof o !== 'object') return o;
+  var r = {}; Object.keys(o).forEach(function (k) { if (ATT_MEDIA.indexOf(k) < 0) r[k] = attNoMedia(o[k]); });
+  return r;
+}
+/** extra.hr = مستويات موظف الموارد البشرية من حساب الشركة (my_profile). مدير الموارد البشرية (extra.admin) بيشوف الصور زي ما هو. */
 function attHandle(store, email, action, p, now, extra) {
+  var r = attHandle_(store, email, action, p, now, extra);
+  if (!extra || !extra.hr || extra.admin || extra.super || String(email || '').toLowerCase() === String(store.owner || '').toLowerCase()) return r;
+  // رئيس قسم تاني وهو موظف موارد بشرية: ردود إجازات قسمه زي ما هي طول ما «الإجازات» مقفولة عنده
+  return action === 'admin' || ATT_HR[action] && (ATT_HR[action][0] !== 'leave' || +extra.hr.leave) ? attNoMedia(r) : r;
+}
+function attHandle_(store, email, action, p, now, extra) {
   email = String(email || '').toLowerCase();
   extra = extra || {};
   var emps = store.employees(), emp = emps.filter(function (e) { return e.email === email; })[0] || null;
@@ -937,7 +956,12 @@ function attHandle(store, email, action, p, now, extra) {
   // الصلاحية من حساب الشركة بس. خانة «مدير» القديمة في شيت الموظفين مالهاش أي أثر
   var isAdmin = isOwner || !!extra.admin;
   if (extra.exempt) emp = null; // معفي من البصمة
-  function needAdmin() { if (!isAdmin) throw new Error('الصفحة دي للإدارة بس.'); }
+  /** مستوى الجزء ده من شغل الموارد البشرية: 0 مقفول، 1 يشوف، 2 يشوف ويسجّل. السيرفر القديم لقاعدة البيانات ما بيبعتش hr: المدير معاه الكل والباقي مفيش. */
+  function hp(k) { return isOwner || extra.super ? 2 : extra.hr ? +extra.hr[k] || 0 : isAdmin ? 2 : 0; }
+  function needAdmin() {
+    var q = ATT_HR[action];
+    if (action === 'admin' ? !['att', 'fix', 'leave', 'dev', 'site', 'set', 'file'].some(hp) : q ? hp(q[0]) < q[1] : !isAdmin) throw new Error('الصفحة دي للإدارة بس.');
+  }
   /** محدش بيعدّل سجله هو ولا يوافق لنفسه، حتى الموارد البشرية. المالك بس مستثنى. */
   function isSelf(em) { return String(em || '').trim().toLowerCase() === email && !isOwner && !extra.super; }
   function noSelf(em, what) { if (isSelf(em)) throw new Error('ما ينفعش ' + what + ' لنفسك. خلّي حد تاني من الموارد البشرية أو المالك يعملها.'); }
@@ -975,9 +999,7 @@ function attHandle(store, email, action, p, now, extra) {
   var pmProjects = (extra.projects || []).filter(function (x) { return x.role === 'manager'; }).map(function (x) { return x.id; });
   var isLead = emps.some(function (e) { return e.lead === email && e.active !== false; });
   var isSuper = !!extra.super;
-  // نقل الموبايل: الموارد البشرية (extra.admin من حساب الشركة) أو مجلس الإدارة بس، مش أي مدير في شيت الحضور
-  var isHrDev = !!extra.admin || isSuper;
-  var isApprover = isAdmin || deptAdmin.length > 0 || pmProjects.length > 0 || isLead || ownDepts.indexOf('projects') >= 0;
+  var isApprover = hp('leave') > 0 || deptAdmin.length > 0 || pmProjects.length > 0 || isLead || ownDepts.indexOf('projects') >= 0;
 
   /** {dept:[{email,name,dept}], pm:[…], hr:[…], super:[…]} من حسابات الشركة. strict: لو السيرفر وقع نوقف بدل ما نعدّي مرحلة موافقة. */
   function attApprovers(depts, projects, strict) {
@@ -1080,6 +1102,7 @@ function attHandle(store, email, action, p, now, extra) {
   }
   // رسالة ترحيب لموظف جديد على إيميل الشركة بتاعه. البيانات من قاعدة البيانات (مش من التطبيق)، ومن غير أي باسورد.
   if (action === 'hireMail') {
+    if (hp('hire') < 2) throw new Error('رسالة الموظف الجديد لمدير الموارد البشرية بس.');
     if (!store.newHire) throw new Error('الخدمة دي لحسابات الشركة بس.');
     var hi = store.newHire(String(p.email || '').trim().toLowerCase());
     if (!hi || !hi.email) throw new Error('التعيين ده مش موجود');
@@ -1091,7 +1114,7 @@ function attHandle(store, email, action, p, now, extra) {
     return { sent: true };
   }
   if (action === 'devApprove' || action === 'devReset' || action === 'devReject') {
-    if (!isHrDev) throw new Error('الموارد البشرية أو مجلس الإدارة بس.');
+    if (hp('dev') < 2) throw new Error('الموارد البشرية أو مجلس الإدارة بس.');
     if (action !== 'devReject') noSelf(p.email, 'توافق على تغيير الموبايل أو تفك ربطه');
     var dm = String(p.email || '').toLowerCase(), d = (store.devices() || []).filter(function (x) { return x.email === dm; })[0];
     if (!d) throw new Error('الموظف ده مالوش جهاز مسجّل.');
@@ -1138,7 +1161,7 @@ function attHandle(store, email, action, p, now, extra) {
     if (l.stage === 'sector') return isSuper || ownDepts.indexOf('projects') >= 0;
     if (l.stage === 'dept' && l.chain) return isSuper || has(l.depts, deptAdmin.concat(extra.deptAdmin || []));
     if (l.stage === 'board') return isSuper; // مالوش مدير: مجلس الإدارة
-    return isAdmin; // طلبات قديمة كانت مستنية الموارد البشرية قبل التعديل
+    return hp('leave') > 1; // طلبات قديمة كانت مستنية الموارد البشرية قبل التعديل
   }
   function salaryText(l) { return l.salaryDays ? '\nالرصيد مش كفاية: ' + (l.days - l.salaryDays) + ' يوم من الرصيد و' + l.salaryDays + ' يوم بخصم من الراتب.' : ''; }
   /** آخر موافقة: الإجازة اتعتمدت. الموظف يتبلّغ، والموارد البشرية للعلم. */
@@ -1217,11 +1240,12 @@ function attHandle(store, email, action, p, now, extra) {
       month: emp && !lite ? attMonthReport(mine, withHire([emp]), settings, month, now.date, leaves()).employees[0] : null,
       leaves: emp && !lite ? myLeaves() : [], balance: emp && !lite ? balanceOf(emp, now.date.slice(0, 4), email) : null, lite: lite,
       pendingLeaves: pendingCount, leaveApprover: isApprover, devState: devOn ? devState(true) : 'ok', noFace: !!(emp && emp.noFace), isSuper: isSuper, pcBoss: isPcBoss,
-      devPending: (isHrDev || isPcBoss) && store.devices ? (store.devices() || []).filter(function (x) { return isHrDev && x.pend || isPcBoss && x.pcPend; }).length : 0
+      devPending: (hp('dev') || isPcBoss) && store.devices ? (store.devices() || []).filter(function (x) { return hp('dev') && x.pend || isPcBoss && x.pcPend; }).length : 0,
+      hr: extra.hr || undefined // أجزاء الموارد البشرية للشاشة
     };
   }
   // مدير قسم أو مدير مشروع (مش موارد بشرية): يشوف ويرد على طلبات موظفينه بس
-  if (!isAdmin && isApprover && (action === 'leaves' || action === 'leaveDecide')) {
+  if (!hp('leave') && isApprover && (action === 'leaves' || action === 'leaveDecide')) {
     if (action === 'leaves') {
       var yr0 = /^\d{4}$/.test(String(p.year || '')) ? String(p.year) : now.date.slice(0, 4);
       var mineL0 = leaves().filter(function (l) { return mineToApprove(l) && (l.status === 'pending' || attLeaveInYear(l, yr0)); });
@@ -1240,7 +1264,7 @@ function attHandle(store, email, action, p, now, extra) {
     if (p.decision !== 'approved' && p.decision !== 'rejected') throw new Error('قرار غير معروف');
     var undo = L.status === 'approved' && p.decision === 'rejected';
     if (undo) noSelf(L.email, 'تلغي إجازة معتمدة');
-    if (undo ? !isAdmin : !canAct(L)) throw new Error(L.status !== 'pending' ? 'الطلب ده اتّرد عليه خلاص.' : 'الطلب ده مش مستني ردّك.');
+    if (undo ? hp('leave') < 2 : !canAct(L)) throw new Error(L.status !== 'pending' ? 'الطلب ده اتّرد عليه خلاص.' : 'الطلب ده مش مستني ردّك.');
     var stamp = now.date + ' ' + now.time;
     if (p.decision === 'approved') {
       L.reply = String(p.reply || '').slice(0, 300);
@@ -1407,7 +1431,7 @@ function attHandle(store, email, action, p, now, extra) {
     try { if (staffList() && attSyncStaff(store, staffList(), now)) emps = store.employees(); } catch (e) { }
   }
   if (action === 'siteProjects') return store.projects ? store.projects() : [];
-  if (action === 'admin') return { sites: store.sites(), employees: listOf(emps), lasts: lastsOf(emps), settings: attStNoVoids(settings), sheetUrl: isOwner ? store.sheetUrl() : '', now: now, devices: store.devices ? attDevList(store.devices()) : [],
+  if (action === 'admin') return { sites: store.sites(), employees: listOf(emps).map(function (e) { return isAdmin || hp('leave') || hp('set') ? e : Object.assign({}, e, { annual: '' }); }), lasts: lastsOf(emps), settings: attStNoVoids(settings), sheetUrl: isOwner ? store.sheetUrl() : '', now: now, devices: store.devices && (hp('dev') || isPcBoss) ? attDevList(store.devices()) : [],
     guards: staffList() ? Object.keys(attGuardSet(staffList())) : null, isSuper: isSuper, pcBoss: isPcBoss };
   // عضو مجلس الإدارة بيلغي حضور موظف في يوم: البصمات بتفضل محفوظة، واليوم بيتحسب غياب بخصم يوم. undo يرجّعه.
   if (action === 'voidDay') {
@@ -1428,7 +1452,7 @@ function attHandle(store, email, action, p, now, extra) {
   }
   // شاشة تصحيح الانصراف: كل اللي نسيوا الانصراف في شهر، وسجل كل تصحيح
   if (action === 'fixList') {
-    if (!isHrDev) throw new Error('تصحيح الانصراف للموارد البشرية بس.');
+    if (hp('fix') < ATT_HR[action][1]) throw new Error('تصحيح الانصراف للموارد البشرية بس.');
     var fm = /^\d{4}-\d{2}$/.test(p.month || '') ? p.month : now.date.slice(0, 7), fItems = [];
     attMonthReport(store.recs(fm + '-01', attDateAdd(attMonthDays(fm).slice(-1)[0], 1)), withHire(emps), settings, fm, now.date, leaves()).employees.forEach(function (e) {
       e.days.forEach(function (d) {
@@ -1440,7 +1464,7 @@ function attHandle(store, email, action, p, now, extra) {
   }
   // الموارد البشرية بتسجّل انصراف ناسيه الموظف (undo يلغي التصحيح). البصمات ما بتتلمسش، وكل تصحيح أو إلغاء صف جديد باسم اللي عمله والسبب
   if (action === 'fixOut') {
-    if (!isHrDev) throw new Error('تصحيح الانصراف للموارد البشرية بس.');
+    if (hp('fix') < ATT_HR[action][1]) throw new Error('تصحيح الانصراف للموارد البشرية بس.');
     var xEm = String(p.email || '').toLowerCase(), xDt = String(p.date || ''), xEmp = emps.filter(function (x) { return x.email === xEm; })[0];
     if (!xEmp) throw new Error('الموظف ده مش في نظام الحضور');
     if (xEm === email && !isSuper) throw new Error('ما ينفعش تصحّح انصرافك إنت. خلّي حد تاني من الموارد البشرية أو مجلس الإدارة يصحّحه.');
@@ -1465,7 +1489,6 @@ function attHandle(store, email, action, p, now, extra) {
   }
   // آخر يوم عمل: الحضور والغياب والمرتب بيقفوا بعده. فاضي = لسه شغال. المعفي من البصمة بيتسجّل له صف من غير حضور
   if (action === 'saveLast') {
-    if (!isHrDev) throw new Error('آخر يوم عمل بتسجّله الموارد البشرية بس.');
     noSelf(p.email, 'تسجّل آخر يوم عمل');
     var lEm = String(p.email || '').trim().toLowerCase(), lDt = String(p.date || '').trim(), lEmp = withHire(emps.filter(function (x) { return x.email === lEm; }))[0];
     if (lDt && !attValidDate(lDt)) throw new Error('تاريخ آخر يوم عمل مش مظبوط');
@@ -1504,6 +1527,8 @@ function attHandle(store, email, action, p, now, extra) {
     } else rep = attMonthReport(store.recs(m + '-01', attDateAdd(attMonthDays(m).slice(-1)[0], 1)), withHire(emps), settings, m, now.date, leaves());
     rep.lasts = lastsOf(emps); // للمرتبات: المعفيين من البصمة كمان
     if (p.email) rep.employees = rep.employees.filter(function (e) { return e.email === p.email; });
+    // خصم الغياب في الشيت بيتحسب من الرصيد: اللي «الإجازات» مقفولة عنده بياخد المتبقي بس
+    if (p.bal && hp('leave') < 1) { rep.bal = {}; emps.forEach(function (e) { if (e.active !== false) rep.bal[e.email] = balanceOf(e, (p.from || m).slice(0, 4)).remaining; }); }
     return rep;
   }
   if (action === 'photo') return { b64: store.photo(String(p.id || '')) };
@@ -1578,7 +1603,8 @@ function attHandle(store, email, action, p, now, extra) {
       if (!gl) throw new Error('ما قدرتش أتأكد من المسمى الوظيفي دلوقتي. جرّب تاني بعد شوية.');
       if (!attGuardSet(gl)[em]) throw new Error('الشيفت لأفراد الأمن بس (المسمى فيه «أمن» زي «' + ATT_GUARD + '» في ملف الموظف).');
     }
-    var noFace = e.noFace === undefined ? !!(prev && prev.noFace) : !!e.noFace;
+    var noFace = e.noFace === undefined || !isAdmin ? // فحص الوش والمدير المباشر (بيوافق على إجازاته): مدير الموارد البشرية بس
+       !!(prev && prev.noFace) : !!e.noFace;
     // تغيير الشيفت بيبدأ من النهارده (أو يوم بعده)، والأيام اللي قبله بتفضل على الشيفتات اللي كانت وقتها (التاريخ كله في shiftPrev)
     var sFrom = prev && prev.shiftFrom || '', sPrev = prev && prev.shiftPrev || '', nf = e.shiftFrom ? String(e.shiftFrom).trim() : '';
     if (nf && !attValidDate(nf)) throw new Error('تاريخ بداية الشيفت مش مظبوط');
@@ -1590,7 +1616,7 @@ function attHandle(store, email, action, p, now, extra) {
       sFrom = nf;
     }
     // المدير المباشر (قائد الفريق مثلًا): أول واحد يوافق على إجازاته
-    var lead = e.lead === undefined ? (prev && prev.lead || '') : String(e.lead || '').trim().toLowerCase();
+    var lead = e.lead === undefined || !isAdmin ? (prev && prev.lead || '') : String(e.lead || '').trim().toLowerCase();
     if (lead && (lead === em || !emps.some(function (x) { return x.email === lead; }))) throw new Error('المدير المباشر لازم يكون موظف تاني في نظام الحضور');
     store.saveEmployee({ email: em, name: String(e.name).trim(), role: 'employee', sites: 'all', active: e.active !== false, since: prev && prev.since ? prev.since : (e.since || now.date), annual: annual, hours: hours, hoursHist: prev ? attHoursNext(prev, hours, now.date) : '', shift: shift, shiftFrom: sFrom, shiftPrev: sPrev, lead: lead, noFace: noFace, last: prev && prev.last || '' });
     return listOf(store.employees());

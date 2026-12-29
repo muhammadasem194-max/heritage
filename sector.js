@@ -58,7 +58,7 @@ function projChip(p) { return p.building ? '<span class="chip code">' + esc(p.bu
 function newProjectHtml(phase) {
   if (!seesAllProjects()) return '';
   if (!useDriveServer()) return '<button class="btn block big" onclick="S.newPhase=\'' + phase + '\';S.newFor=null;S.view=\'new\';render()">+ مشروع جديد</button>';
-  return '<div class="alert ok">المشروعات هي مواقع الشركة، وأي موقع جديد بيظهر هنا لوحده.' + (canDept('hr') && hrAdmin() ? ' <button class="btn small" onclick="go(\'hrsites\')">مواقع الشركة</button>' : ' لو فيه مشروع ناقص، كلّم الموارد البشرية تضيف الموقع.') + '</div>';
+  return '<div class="alert ok">المشروعات هي مواقع الشركة، وأي موقع جديد بيظهر هنا لوحده.' + (canDept('hr') && hrP('site') ? ' <button class="btn small" onclick="go(\'hrsites\')">مواقع الشركة</button>' : ' لو فيه مشروع ناقص، كلّم الموارد البشرية تضيف الموقع.') + '</div>';
 }
 function roleIn(u, dept) { var d = u.departments.filter(function (x) { return x.id === dept; })[0]; return d ? d.role : ''; }
 function projRole(u, pid) { var x = u.projects.filter(function (y) { return y.id === pid; })[0]; return x ? x.role : ''; }

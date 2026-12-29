@@ -35,10 +35,10 @@ T.static = async function () {
   // نسخة واحدة من كل دالة بين الملفات المشتركة والتطبيق
   var seen = {}; ['base.js', 'attend-me.js', 'attend-leaves.js', 'attend.js'].concat('index.html').forEach(function (f) { (rd(f).match(/^function [\w$]+/gm) || []).forEach(function (x) { assert.ok(!seen[x], x + ' في ' + f + ' و ' + seen[x]); seen[x] = f; }); });
   ['attPunch(', 'compressImage(', 'attGetPos('].forEach(function (x) { assert.ok(li.indexOf('function ' + x) < 0); }); ok('مفيش نسخة تانية من أي دالة حضور');
-  // أي دالة بره القايمة دي لازم تفضل زي آخر نسخة نزلت (v49) بالحرف، علشان مفيش حاجة تتغيّر من غير قصد في v50
+  // أي دالة بره القايمة دي لازم تفضل زي آخر نسخة نزلت (v49) بالحرف، علشان مفيش حاجة تتغيّر من غير قصد. دوال attend.js و renderAtt و renderLeaves و lvRequests: صلاحيات أجزاء الموارد البشرية (phase30)
   var git = function (f, v) { return cp.execFileSync('git', ['show', (v || OLD) + ':' + f], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }).replace(/\r\n/g, '\n'); };
   var parts = function (x) { var o = {}; x.split(/\n(?=(?:function|var) )/).forEach(function (p) { o[/^(?:function|var) ([\w$]+)/.test(p) ? RegExp.$1 : '^'] = p.split('\n/**')[0].split('\n//')[0].trim(); }); return o; };
-  [['attend-me.js', ['ATT', 'attLoadMe', 'attMe', 'attOnce', 'attPunch', 'camClose']], ['attend-leaves.js', ['renderLeaves', 'lvFormHtml', 'lvHalfHtml', 'lvHalfOpts', 'lvCount', 'lvType', 'lvSubmit', 'lvMine', 'lvReqList']], ['attend.js', []]].forEach(function (f) {
+  [['attend-me.js', ['ATT', 'attLoadMe', 'attMe', 'attOnce', 'attPunch', 'camClose', 'renderAtt']], ['attend-leaves.js', ['lvFormHtml', 'lvHalfHtml', 'lvHalfOpts', 'lvCount', 'lvType', 'lvSubmit', 'lvMine', 'lvReqList', 'lvRequests', 'renderLeaves']], ['attend.js', ['attDayRow', 'attFixes', 'attSites', 'attEmps', 'attLastCard', 'attPnl', 'attDevCard', 'attDevReqs', 'attEmpList', 'attSaveEmp', 'attSettingsTab', 'AttMock']]].forEach(function (f) {
     var a = parts(git(f[0], '4007767')), b = parts(rd(f[0])), diff = Object.keys(a).filter(function (k) { return a[k] !== b[k]; }); assert.deepStrictEqual(diff.sort(), f[1].slice().sort(), f[0]);
   }); ok('attend-me.js و attend-leaves.js و attend.js: الدوال اللي اتغيّرت عن v49 هي المقصودة بس');
   var oi = git('index.html'); rd('base.js').split('\n').slice(4).forEach(function (l) { assert.ok(oi.indexOf(l) >= 0, l); }); ok('base.js من index.html القديم بالحرف');
@@ -157,7 +157,7 @@ T.nav = async function () {
     }),
     withLab({ set: S, api: function (u, b, L) { if (L.bad && /script\.google/.test(u)) return [{ ok: false, code: L.bad, error: 'رفض تجربة' }, 20]; } }, async function (L) {
       L.bad = 'DEVICE'; await L.go(); await L.until(CHOICE); L.posts.length = 0; await L.ev('openAttend();0'); await L.until('/جرّب تاني/.test($("app").innerText)'); assert.strictEqual(L.alerts.length, 1); L.bad = ''; await L.ev('[].filter.call(document.querySelectorAll("#app button"),function(b){return /جرّب/.test(b.textContent)})[0].click()'); await L.until(READY); ok('البيانات ما اتحمّلتش: رسالة وزرار جرّب تاني');
-      L.bad = ''; await L.ev('devLockShow({state:"shared"})'); assert.ok(await L.ev('!!$("devLock")')); await L.ev('devLockOff();signOutNow()'); assert.ok(await L.ev('!localStorage.hc_sb&&document.body.classList.contains("gate")')); ok('قفل الجهاز وتسجيل الخروج منه');
+      L.bad = ''; await L.until('DEVG.st'); /* رد devStatus بتاع رفض DEVICE اللي فوق: لو وصل بعد القفل بيشيله */ await L.ev('devLockShow({state:"shared"})'); assert.ok(await L.ev('!!$("devLock")')); await L.ev('devLockOff();signOutNow()'); assert.ok(await L.ev('!localStorage.hc_sb&&document.body.classList.contains("gate")')); ok('قفل الجهاز وتسجيل الخروج منه');
     })
   ]);
 };

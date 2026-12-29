@@ -218,8 +218,17 @@ function vPpUndo() {
 
 // ================= صلاحيات الإدارات (للمالك بس) =================
 /** السيرفر هو اللي بيحسب ويحفظ (perm_screen وperm_preview وperm_apply). هنا: اختيار، ومعاينة بالأسماء، وتأكيد.
- * V.dp = { d: بيانات الشاشة، ch: اختيارات الأدوار اللي لسه ما اتحفظتش، ask: التغييرات المستنية تأكيد }. إدارة واحدة دلوقتي: المشتريات. */
-var VDPD = 'procurement', VDPM = { old: ['النظام القديم', 'القواعد القديمة هي اللي شغالة. اللي هنا تجهيز بس، وما بيأثرش على حد.'], compare: ['مقارنة', 'القواعد القديمة لسه شغالة، وبتجهّز الجديدة وتقارن بينهم.'], new: ['النظام الجديد', 'الجدول ده هو اللي بيحكم صلاحيات المشتريات.'] };
+ * V.dp = { d: بيانات الشاشة، ch: اختيارات الأدوار اللي لسه ما اتحفظتش، ask: التغييرات المستنية تأكيد }. VDPD = الإدارة المفتوحة. */
+var VDPD = 'procurement', VDPM = { old: ['النظام القديم', 'القواعد القديمة هي اللي شغالة. اللي هنا تجهيز بس، وما بيأثرش على حد.'], compare: ['مقارنة', 'القواعد القديمة لسه شغالة، وبتجهّز الجديدة وتقارن بينهم.'], new: ['النظام الجديد', 'الجدول ده هو اللي بيحكم الصلاحيات.'] };
+/** كلام كل إدارة: المدير، والموظفين، والسطر اللي تحت الجدول، ورسالة الرجوع للنظام القديم. */
+var VDPT = {
+  procurement: { h: 'مدير المشتريات', m: 'موظفين المشتريات', on: 'الجدول ده هو اللي بيحكم صلاحيات المشتريات.', note: 'عضو مجلس الإدارة معاه كل الصلاحيات دايمًا. واللي سجّل الأمر أو الفاتورة ما يعتمدهاش بنفسه.', old: 'المشتريات هترجع للقواعد القديمة على طول. اختياراتك في الجدول بتفضل محفوظة.' },
+  hr: { h: 'مدير الموارد البشرية', m: 'موظفين الموارد البشرية', on: 'الجدول ده هو اللي بيحكم صلاحيات الموارد البشرية.', note: 'المالك معاه كل الصلاحيات دايمًا. المرتبات واعتمادها والسلف ويوميات العمال والتقارير الطبية والسيلفي وصور الوش مش هنا: بتفضل لمدير الموارد البشرية والمالك بس. وإلغاء حضور يوم للمالك بس. أي تغيير في الحضور بيوصل خلال دقيقتين.', old: 'الموارد البشرية هترجع للقواعد القديمة: المدير معاه كل حاجة، والموظف من غير كشوف الحضور والملفات. اختياراتك في الجدول بتفضل محفوظة.' }
+};
+/** يفتح إدارة تانية في الشاشة. */
+function vDpDept(d) { if (d === VDPD || V.dp && V.dp.ch && vDpBusy()) return; VDPD = d; V.dp = null; vRR(); }
+/** المستويات اللي ينفع تتختار للصلاحية دي (max_l: السيرفر القديم ما بيبعتهاش). */
+function vDpOpts(c) { return [0, 1, 2].filter(function (l) { return l >= c.min_l && l <= (c.max_l == null ? 2 : c.max_l); }); }
 function vDpCat(k) { return V.dp.d.cat.filter(function (c) { return c.key === k; })[0]; }
 function vDpLv(c, l, a) { return VLV[l] + (c.can_a && a ? ' + يعتمد' : ''); }
 function vDpRow(role, k) { var o = V.dp.d.rows.filter(function (r) { return r.role === role && r.key === k; })[0]; return V.dp.ch[role + '|' + k] || o; }
@@ -236,14 +245,15 @@ function vDpSave(p) { vDo(p, function (d) { vDpGot(d); toast('✔ اتحفظ', 1
 function vDpLoad(keep) { vRpc('perm_screen', { d: VDPD }).then(function (d) { vDpGot(d, keep); vLater();}, function (e) { if (!keep) V.dp = { err: e.message }; vLater(); }); }
 V.P.dperm = function () {
   if (!V.perm || !V.perm.owner) return vDeny(); V.title = 'صلاحيات الإدارات'; V.crumb = [['الرئيسية', 'home'], ['صلاحيات الإدارات']];
-  var top = vHero('صلاحيات الإدارات', DEPT_AR[VDPD] + ' — كل صلاحية للمدير والموظفين، والاستثناءات بالاسم. محدش يفتح الشاشة دي غيرك.');
+  var top = vHero('صلاحيات الإدارات', DEPT_AR[VDPD] + ' — كل صلاحية للمدير والموظفين، والاستثناءات بالاسم. محدش يفتح الشاشة دي غيرك.') +
+    '<div class="tabs no-print">' + Object.keys(VDPT).map(function (k) { return '<button class="' + (k === VDPD ? 'on' : '') + '" onclick="vDpDept(\'' + k + '\')">' + DEPT_AR[k] + '</button>'; }).join('') + '</div>', T = VDPT[VDPD];
   if (!V.dp) { V.dp = { wait: 1 }; vDpLoad(); }
   if (V.dp.err) { var er = V.dp.err; V.dp = null; return top + '<div class="alert err">' + esc(er) + '</div>' + vBtn('حاول تاني', 'render()', 'refresh'); }
   if (V.dp.wait) return top + '<section class="card"><div class="muted">بحمّل…</div></section>';
   var d = V.dp.d, n = Object.keys(V.dp.ch).length, ex = d.exc.filter(function (x) { return !x.over; });
   var col = function (role, t) {
     return vSec(t, d.cat.map(function (c) {
-      var r = vDpRow(role, c.key), q = '\'' + role + '\',\'' + c.key + '\'', opts = [0, 1, 2].filter(function (l) { return l >= c.min_l; });
+      var r = vDpRow(role, c.key), q = '\'' + role + '\',\'' + c.key + '\'', opts = vDpOpts(c);
       return vPRow(esc(c.name), esc(c.note), vLvSel('dp_' + role + '_' + c.key.replace('.', '_'), r.l, opts, 'vDpSet(' + q + ',+this.value,null)') + (c.can_a ? vChk(r.a, 'vDpSet(' + q + ',null,this.checked)', 'يعتمد', !r.l) : ''));
     }).join(''));
   };
@@ -251,11 +261,11 @@ V.P.dperm = function () {
     var own = ex.filter(function (x) { return x.user === p.id; }).map(function (x) { return x.key; });
     return { c: ['<b class="nt">' + esc(p.n) + '</b><br><small class="muted">' + (p.sup ? 'عضو مجلس إدارة' : p.role === 'admin' ? 'المدير' : 'موظف') + (p.on ? '' : ' · موقوف') + '</small>'].concat(d.cat.map(function (c) { var v = p.v[c.key]; return vDpLv(c, v[0], v[1]) + (own.indexOf(c.key) >= 0 ? ' <small class="muted">(استثناء)</small>' : ''); })) };
   });
-  return top + vSec('الحالة: ' + VDPM[d.mode][0], '<p class="muted" style="margin-top:0">' + VDPM[d.mode][1] + '</p><div class="row">' + vBtn('قارن القديم بالجديد', 'vDpCheck()', 'swap') +
+  return top + vSec('الحالة: ' + VDPM[d.mode][0], '<p class="muted" style="margin-top:0">' + (d.mode === 'new' ? T.on : VDPM[d.mode][1]) + '</p><div class="row">' + vBtn('قارن القديم بالجديد', 'vDpCheck()', 'swap') +
       (d.mode === 'new' ? vBtn('ارجع للنظام القديم', 'vDpMode(\'old\')', 'refresh') : vBtn('شغّل النظام الجديد', 'vDpCheck(1)', 'check', '')) + '</div>') +
     (n ? '<div class="alert warn" style="margin-bottom:12px">عندك ' + n + ' تغيير لسه ما اتحفظش. <span class="row" style="margin-top:8px">' + vBtn('راجع واحفظ', 'vDpReview()', 'check', '') + vBtn('إلغاء التغييرات', 'V.dp.ch={};vKeepY(function(){})', 'x') + '</span></div>' : '') +
-    '<div class="vprg">' + col('admin', 'مدير المشتريات') + col('employee', 'موظفين المشتريات') + '</div>' +
-    '<p class="muted">عضو مجلس الإدارة معاه كل الصلاحيات دايمًا. واللي سجّل الأمر أو الفاتورة ما يعتمدهاش بنفسه.</p>' +
+    '<div class="vprg">' + col('admin', T.h) + col('employee', T.m) + '</div>' +
+    '<p class="muted">' + T.note + '</p>' +
     vSec('استثناءات لأشخاص', d.exc.length ? d.exc.map(function (x) {
       var c = vDpCat(x.key);
       return vPRow(esc((d.people.filter(function (p) { return p.id === x.user; })[0] || {}).n || vPName(x.user)), esc(c.name) + ': ' + vDpLv(c, x.l, x.a) + ' · ' + (x.over ? 'انتهى' : x.until ? 'لحد ' + vDate(x.until) : 'من غير نهاية') + ' · السبب: ' + esc(x.reason), vBtn('شيل', 'vDpDel([{user:\'' + jsArgP(x.user) + '\',key:\'' + x.key + '\',clear:true}])', 'x'));
@@ -299,7 +309,7 @@ function vDpEx() {
     '<label for="dx_r">السبب <span class="vq">*</span></label><textarea id="dx_r" maxlength="300"></textarea><label for="dx_d">آخر يوم (اختياري)</label><input type="date" id="dx_d" min="' + today() + '"><div id="v_err"></div>', '<button class="btn" onclick="vDpExOk()">' + ic('check') + '<span>التالي</span></button>');
   vDpExK();
 }
-function vDpExK() { var c = vDpCat($('dx_k').value); $('dx_v').innerHTML = vLvSel('dx_l', 2, [0, 1, 2].filter(function (l) { return l >= c.min_l; }), '') + (c.can_a ? '<label class="vchk"><input type="checkbox" id="dx_a"><span>يعتمد</span></label>' : ''); }
+function vDpExK() { var c = vDpCat($('dx_k').value); $('dx_v').innerHTML = vLvSel('dx_l', vDpOpts(c).slice(-1)[0], vDpOpts(c), '') + (c.can_a ? '<label class="vchk"><input type="checkbox" id="dx_a"><span>يعتمد</span></label>' : ''); }
 function vDpExOk() {
   var r = $('dx_r').value.trim(), l = +$('dx_l').value, a = !!($('dx_a') && $('dx_a').checked), bad = r.length < 3 ? 'اكتب السبب الأول.' : a && !l ? 'الاعتماد محتاج إنه يشوف على الأقل.' : '';
   if (bad) { $('v_err').innerHTML = '<div class="alert err">' + bad + '</div>'; return; }
@@ -314,7 +324,7 @@ function vDpCheck(on) {
       on ? '<button class="btn" onclick="vClose();vDpSet1(\'new\')">' + ic('check') + '<span>شغّل النظام الجديد</span></button>' : V.dp.d.mode === 'old' ? '<button class="btn" onclick="vClose();vDpSet1(\'compare\')"><span>خلّيها على وضع المقارنة</span></button>' : '');
   });
 }
-function vDpMode(m) { if (vDpBusy()) return; askBox({ icon: 'refresh', title: 'ترجع للنظام القديم؟', text: 'المشتريات هترجع للقواعد القديمة على طول. اختياراتك في الجدول بتفضل محفوظة.', ok: 'ارجع', cancel: 'إلغاء' }).then(function (y) { if (y) vDpSet1(m); }); }
+function vDpMode(m) { if (vDpBusy()) return; askBox({ icon: 'refresh', title: 'ترجع للنظام القديم؟', text: VDPT[VDPD].old, ok: 'ارجع', cancel: 'إلغاء' }).then(function (y) { if (y) vDpSet1(m); }); }
 function vDpSet1(m) { if (!vDpBusy()) vDpSave(vRpc('perm_set_mode', { p_dept: VDPD, p_mode: m, p_ver: V.dp.d.ver, p_expect: m === 'new' ? V.dp.h : null })); }
 
 // ================= التعيين على المشروع بالدور =================

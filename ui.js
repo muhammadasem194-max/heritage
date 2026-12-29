@@ -23,7 +23,7 @@ function menuHtml() {
     it('docs', DEPT_IC.docs, DEPT_AR.engineering) + it('projects', DEPT_IC.projects, DEPT_AR.projects) +
     (signedIn() && canDept('projects') ? it('teams', '📋', 'المشروعات', 'sector') + SECTIONS.map(function (s) { return it(s.view, s.ic, deptName(s.id), 'sector'); }).join('') + (canLabor() ? it('labor', '👷', 'العمالة اليومية', 'sector') : '') + (canCases() ? it('safety', '🦺', 'المخالفات والجزاءات', 'sector') : '') : '') +
     (canProj() && !canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'sector') : '') +
-    it('hr', DEPT_IC.hr, DEPT_AR.hr) + (canDept('hr') && hrAdmin() ? Object.keys(HR_VIEWS).filter(function (v) { return !HR_VIEWS[v].sub; }).map(function (v) { return it(v, HR_VIEWS[v].ic, HR_VIEWS[v].title, 'hr'); }).join('') : '') + (canProj() && canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'hr') : '') +
+    it('hr', DEPT_IC.hr, DEPT_AR.hr) + (canDept('hr') ? Object.keys(HR_VIEWS).filter(function (v) { return !HR_VIEWS[v].sub && hrView(v); }).map(function (v) { return it(v, HR_VIEWS[v].ic, HR_VIEWS[v].title, 'hr'); }).join('') : '') + (canProj() && canDept('hr') ? it('assign', '👥', 'التعيين على المشروعات', 'hr') : '') +
     it('finance', DEPT_IC.finance, DEPT_AR.finance) + it('procurement', DEPT_IC.procurement, DEPT_AR.procurement) +
     (canNotif() ? '<div class="menu-h">حسابي</div>' + it('posts', '📢', 'منشورات الشركة') + it('notif', '🔔', 'الإشعارات' + (PROF.unread ? ' <b class="chip on">' + PROF.unread + '</b>' : '')) : '') +
     (canAccounts() ? '<div class="menu-h">الإدارة</div>' + it('accounts', '🔑', 'الحسابات والصلاحيات') : '') +
