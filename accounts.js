@@ -17,6 +17,8 @@ function techMe() { return PROF && PROF.tech || { open: true, photos: 2, old: tr
 /** المالك وعضو مجلس الإدارة: يشوف كل المشروعات والحضور والصور. عرض بس، ومش بيغيّر أي صلاحية تانية. */
 function techAll() { return !!techMe().all; }
 function techOpen() { return !!techMe().open; }
+/** مشروعاتي اللي بتفتح لي. open = false (phase29): متعيّن عضو عادي، ومش مشرف ترميم ولا مهندس تنفيذ (زي مدير مشروع تاني). التسجيل اللي مكلّف بيه فيه شغّال. */
+function myProjs() { return (PROF && PROF.projects || []).filter(function (p) { return p.open !== false; }); }
 /** تسجيل مستقل من غير «الإدارة الفنية»: l = مكلّف بتسجيل العمالة، s = مسؤول سيفتي في مشروع متعيّن عليه. */
 function techRec() {
   var on = function (l) { return (PROF.projects || []).some(function (p) { return (l || []).indexOf(p.id) >= 0; }); };

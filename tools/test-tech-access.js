@@ -9,7 +9,8 @@ var SRV = process.env.HC_SERVER || path.join(X.root, '../../heritage-server/tech
 var W = new Function('require', 'process', '__dirname', fs.readFileSync(tf, 'utf8').split('// ---- القراية')[0] + ';return { world: world, users: users };')(function (m) { return require(m[0] === '.' ? path.join(SRV, 'tests', m) : m); }, { argv: [], env: {} }, path.join(SRV, 'tests'));
 // [الإدارة الفنية، صور X، صور Y، كارت X، كارت Y، يشوف X، يشوف Y]. نفس نتيجة phase29_test.sql
 var M = { owner: [1, 2, 2, 1, 1, 1, 1], board: [1, 1, 1, 1, 1, 1, 1], bbuy: [1, 1, 1, 1, 1, 1, 1], pmx: [1, 0, 0, 1, 0, 1, 0], pmy: [1, 0, 0, 0, 1, 0, 1], hr: [1, 0, 0, 0, 0, 1, 1], head: [1, 0, 0, 0, 0, 1, 1],
-  tech: [1, 2, 0, 0, 0, 1, 0], eng: [1, 1, 1, 0, 0, 1, 1], sup: [1, 0, 0, 0, 0, 1, 0], exec: [1, 0, 0, 0, 0, 1, 0], plain: [0, 0, 0, 0, 0, 0, 0], lead: [0, 0, 0, 0, 0, 0, 0], safe: [0, 0, 0, 0, 0, 0, 0] };
+  tech: [1, 2, 0, 0, 0, 1, 0], eng: [1, 1, 1, 0, 0, 1, 1], sup: [1, 0, 0, 0, 0, 1, 0], exec: [1, 0, 0, 0, 0, 1, 0], plain: [0, 0, 0, 0, 0, 0, 0], lead: [0, 0, 0, 0, 0, 0, 0], safe: [0, 0, 0, 0, 0, 0, 0],
+  pmxy: [1, 0, 0, 1, 0, 1, 0], pmxyt: [1, 0, 0, 1, 0, 1, 1], buy: [1, 0, 0, 0, 0, 1, 1], buym: [1, 0, 0, 0, 0, 1, 1], fin: [1, 0, 0, 0, 0, 0, 0], hre: [1, 0, 0, 0, 0, 0, 0] };
 // أسماء عمالة النهارده وامبارح في المشروعين: أي ظهور لاسم «سر» عند حد مش من حقه = تسريب
 var DAY = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }), YDAY = new Date(Date.parse(DAY) - 864e5).toISOString().slice(0, 10), LAB = function (p) { return ['1', '2', '3'].map(function (i) { return { n: 'سر' + p + i, j: 'نجار', c: '', d: true }; }); };
 var CHOICE = 'document.querySelector(".pick2 button")', IDLE = '$("overlay").style.display!=="flex"', HOME = 'document.querySelector("#app .feature")&&window.V&&V.ready&&' + IDLE, NM = { PX: 'مشروع أ', PY: 'مشروع ب' };
@@ -22,7 +23,7 @@ function reply(L, u, body) {
     try { return [{ ok: true, data: L.w.s.call(k + '@x.co', a.action, p) }, 5]; } catch (e) { return [{ ok: false, error: e.message }, 5]; }
   }
   var f = u.split('/').pop().split('?')[0]; L.rpcs.push(f);
-  var prof = { id: k, email: k + '@x.co', full_name: 'حساب ' + k, status: L.st || 'active', attendance_required: true, is_super_admin: !!me.is_super_admin, all_projects: !!me.all_projects, departments: me.departments || [], projects: (me.projects || []).map(function (x) { return { id: x.id, name: NM[x.id], role: x.role, unread: 0 }; }), labor_lead: me.labor_lead || [], safety_lead: me.safety_lead || [], tech: me.tech, pending_count: 0, unread: 0 };
+  var prof = { id: k, email: k + '@x.co', full_name: 'حساب ' + k, status: L.st || 'active', attendance_required: true, is_super_admin: !!me.is_super_admin, all_projects: !!me.all_projects, departments: me.departments || [], projects: (me.projects || []).map(function (x) { return { id: x.id, name: NM[x.id], role: x.role, open: x.open, unread: 0 }; }), labor_lead: me.labor_lead || [], safety_lead: me.safety_lead || [], tech: me.tech, pending_count: 0, unread: 0 };
   if (f === 'my_profile') return L.down1 ? [{ message: 'x' }, 5, 500] : [prof, 5];
   if (/^my_notifications|^posts_list/.test(f)) return [f[0] === 'm' ? [] : { can_post: false, posts: [] }, 5];
   // العمالة (sees_labor و labor_range في phase29): مدير المشروع واللي بيسجّل، والموارد البشرية من غير النهارده
@@ -33,12 +34,13 @@ function reply(L, u, body) {
   if (f === 'labor_projects') return hrs || me.all_projects && (me.departments || []).some(function (d) { return d.id === 'projects' && d.role === 'admin'; }) ? [[{ id: 'PX', name: NM.PX }, { id: 'PY', name: NM.PY }], 5] : NO('not allowed');
   if (f === 'save_labor') { if (!recs) return NO('تسجيل العمالة لمدير المشروع'); L.saved = a; return [true, 5]; }
   if (f === 'company_workers_list') return recs || hrs || (me.labor_lead || []).length || (me.projects || []).some(function (x) { return x.role === 'manager'; }) ? [[{ id: 7, n: 'عامل الشركة', j: 'حداد', c: 'C7', active: true, p: '' }], 5] : NO('x');
-  if (f === 'cases_list') return [[], 5];
-  if (f === 'case_people') return (me.safety_lead || []).indexOf(a.p_project) >= 0 || mgr ? [{ lead: null, staff: [{ id: 'sup', n: 'موظف', j: '', mgr: false }], workers: [{ n: 'عامل', j: 'نجار', c: '' }] }, 5] : NO('x');
+  var hd = me.all_projects && (me.departments || []).some(function (d) { return d.id === 'projects' && d.role === 'admin'; });
+  if (f === 'cases_list') return [hd || (me.safety_lead || []).indexOf('PY') >= 0 ? ['PX', 'PY'].filter(function (p) { return hd || p === 'PY'; }).map(function (p) { return { id: 'c' + p, kind: 'violation', status: 'approved', project: p, project_name: NM[p], day: DAY, worker: { n: 'مخالف' + p, j: 'نجار', c: '' }, name: 'مخالف' + p, title: 'خوذة', note: '', photos: [], can_punish: hd }; }) : [], 5];
+  if (f === 'case_people') return (me.safety_lead || []).indexOf(a.p_project) >= 0 || mgr || hd ? [{ lead: null, staff: [{ id: 'sup', n: 'موظف', j: '', mgr: false }], workers: [{ n: 'عامل', j: 'نجار', c: '' }] }, 5] : NO('x');
   if (f === 'add_violation') { L.viol = a; return (me.safety_lead || []).indexOf(a.p_project) >= 0 ? [true, 5] : NO('x'); }
   if (!m[0]) return [{ message: 'الحساب ده مش مفعّل' }, 5, 400]; // v36_active بترفض
   if (f === 'v36_site_today') return m[a.p_project === 'PX' ? 3 : 4] ? [{ day: '2026-12-29', saved: true, staff: [{ id: 'pmx', n: 'س', job: '', role: 'manager' }, { id: 'sup', n: 'ص', job: '', role: 'member' }], workers: [{ n: 'ع1' }, { n: 'ع2' }, { n: 'ع3' }] }, 5] : [{ message: 'الموجودين النهارده لمدير المشروع بس' }, 5, 400];
-  return [{ v36_load: { records: [{ _k: 'iss', id: 'ISS-1', project: 'PX', name: 'ملاحظة', type: 'ملاحظة جودة', status: 'مفتوح', priority: 'متوسطة', date: '2026-12-28', by: 'zz' }, { _k: 'log', id: 'LOG-1', project: 'PX', date: DAY, status: 'قيد المراجعة', summary: 'شغل', by: 'zz' }], access: [{ project: 'PX', user: 'sup', role: 'fore' }, { project: 'PX', user: 'exec', role: 'sup' }, { project: 'PX', user: 'tech', role: 'toe' }], settings: {} },
+  return [{ v36_load: { records: [{ _k: 'iss', id: 'ISS-1', project: 'PX', name: 'ملاحظة', type: 'ملاحظة جودة', status: 'مفتوح', priority: 'متوسطة', date: '2026-12-28', by: 'zz' }, { _k: 'log', id: 'LOG-1', project: 'PX', date: DAY, status: 'قيد المراجعة', summary: 'شغل', by: 'zz' }], access: [{ project: 'PX', user: 'sup', role: 'fore' }, { project: 'PX', user: 'exec', role: 'sup' }, { project: 'PX', user: 'tech', role: 'toe' }, { project: 'PY', user: 'pmxyt', role: 'sup' }, { project: 'PY', user: 'pmxy', role: 'sup' }], settings: {} },
     v36_people: { users: W.users.map(function (x) { var i = x.email.split('@')[0]; return { id: i, n: 'حساب ' + i, on: true, sup: !!x.is_super_admin, deps: x.departments || [], projs: (x.projects || []) }; }), workers: [] },
     v36_proj_list: [{ id: 'PX', name: NM.PX }, { id: 'PY', name: NM.PY }], v36_bq_all: {}, my_perms: null, admin_users: [], report_remind_get: { can_edit: true } }[f] || (f === 'my_perms' ? null : []), 5];
 }
@@ -120,7 +122,7 @@ async function role(L, k) {
       await L.ev('go("home");go("' + v + '");0'); await wait(180); await L.until(IDLE); await wait(60);
       var tx = await L.ev('$("app").innerText'), sx = /سرPX/.test(tx), sy = /سرPY/.test(tx); eq('أسماء النهارده في ' + v, [sx && !m[3], sy && !m[4]], [false, false]);
       if (!m[3] && !m[4]) eq('رقم النهارده في ' + v, /عمالة النهارده(?! بتظهر)|عامل النهارده|مش في كشف النهارده|العمالة في اليوم ده/.test(tx), false);
-      if (v === 'x:p/PX/team' && m[5] && k !== 'tech') eq('التعيينات زي ما هي', /حساب sup/.test(tx), true);
+      if (v === 'x:p/PX/team' && m[5] && ['tech', 'buy', 'buym'].indexOf(k) < 0) eq('التعيينات زي ما هي', /حساب sup/.test(tx), true);
       if (v === 'x:p/PX/team' && m[3]) eq('مدير المشروع شايف الأسماء', sx, true);
       if (v === 'x:log/LOG-1' && m[3]) eq('والتقرير اليومي بالعدد', /العمالة في اليوم ده \(3\)/.test(tx), true);
       if (v === 'labor' && k === 'hr') eq('يوميات الأيام اللي فاتت موجودة، والنهارده لأ', [/قديم/.test(tx), sx || sy], [true, false]);
@@ -136,6 +138,24 @@ async function role(L, k) {
       eq('ولا مرتبات ولا موارد بشرية ولا رفع', await L.ev('[canLabor(),vR.hr(),vR.head(),canCases(),vCan("people"),vCan("wages"),vCan("hist")&&false,/vForm/.test(vPHead("PX","overview")),prMay("PX")]'), [false, false, false, false, false, false, false, false, false]);
       eq('قايمة المشروعات', await L.ev('vMenu().some(function(g){return g[3].some(function(x){return x[0]==="projects"})})'), true); await L.ev('vgo("projects");0'); await L.until('/مشروع أ/.test($("app").innerText)&&/مشروع ب/.test($("app").innerText)'); n++;
       eq('السيرفر يرفض رفع صورة', await L.ev('ATT.call("drive",{op:"uploadFile",args:{parent:"b1",name:"a",mime:"image/jpeg",b64:"eA=="}}).then(function(){return 1},function(){return 0})'), 0);
+    }
+    // قرارات المالك 2026-12-29
+    var men = await L.ev('vMenu().map(function(g){return g[3].map(function(x){return x[0]}).join()}).join()'), has = function (x) { return (',' + men + ',').indexOf(',' + x + ',') >= 0; }, page = async function (p) { await L.ev('vgo("' + p + '");0'); await wait(150); return L.ev('/مش من صلاحية حسابك|لموظفينها بس|لموظفينه بس/.test($("app").innerText)'); };
+    if (k === 'buy' || k === 'buym') { // (د) المشتريات
+      eq('شاشات المشتريات في القايمة', ['proc', 'req', 'po', 'rec', 'mat', 'sup'].map(has), [true, true, true, true, true, true]); for (var bp of ['proc', 'po', 'sup', 'projects']) eq('وبتفتح ' + bp, await page(bp), false);
+      eq('من غير توثيق ولا عمالة ولا قطاع', ['go:heritage', 'go:techoffice', 'go:labor', 'sector'].map(has), [false, false, false, k === 'buym']); eq('ولا محادثة ولا فريق المشروع', await L.ev('[!!chatProject("PX"),vR.inP("PX"),vR.full("PX")]'), [false, false, false]);
+    }
+    if (k === 'fin' || k === 'hre') { eq('إدارته', await L.ev('canDept("' + (k === 'fin' ? 'finance' : 'hr') + '")'), true); eq('الرئيسية والسلف والإشعارات', [has('go:home'), has('me'), has('go:notif'), has('go:leaves')], [true, true, true, true]); eq('من غير مشروعات ولا كشوف الكل', ['projects', 'sector', 'go:techoffice', 'go:labor', 'go:hrday'].map(has), [false, false, false, false, false]); }
+    if (k === 'hr') { await L.ev('go("hrday");0'); await L.until(IDLE + '&&/plain@x\\.co/.test($("app").innerText)'); eq('(و) حضور كل الناس', await L.ev(JSON.stringify(W.users.filter(function (u) { return !u.is_super_admin; }).map(function (u) { return u.email; })) + '.filter(function(e){return $("app").innerText.indexOf(e)<0})'), []); }
+    if (k === 'head') { // (ج) المخالفات والجزاءات
+      await L.ev('openSafety("","home");0'); await L.until('SF.data&&SF.projects&&' + IDLE); eq('(ج) أسماء العمال في المخالفات', await L.ev('/مخالفPX/.test($("app").innerText)&&/مخالفPY/.test($("app").innerText)'), true);
+      await L.ev('sfPeople("PY",function(){});0'); await L.until('SF.people.PY'); eq('(ج) وفي اختيار العامل', await L.ev('SF.people.PY.workers.length'), 1);
+    }
+    if (k === 'pmxy' || k === 'pmxyt') { // (هـ) مدير X وعضو في Y
+      var yy = k === 'pmxyt'; eq('(هـ) Y: محادثة، تعيين، تسجيل، تبويبات', await L.ev('[!!chatProject("PY"),vR.inP("PY"),vR.tab("PY","daily")>0,vR.tab("PY","quality")>0]'), [yy, yy, yy, yy]); eq('وX زي ما هو', await L.ev('[!!chatProject("PX"),vR.inP("PX"),!!vR.runs("PX"),!!V.T.log.add({project:"PX"}),vR.tab("PX","daily")]'), [true, true, true, true, 2]);
+      eq('(هـ) ملف Y من السيرفر', await L.ev('api("getProject","PY").then(function(){return true},function(){return false})'), yy); eq('(هـ) قايمة الدرايف', await L.ev('api("listProjects").then(function(l){return l.map(function(p){return p.id}).filter(function(x){return x==="PY"}).length},function(e){return e.message})'), yy ? 1 : 0);
+      if (!yy) { await L.ev('openSafety("PY","home");0'); await L.until('SF.data&&' + IDLE); eq('مسؤول سيفتي Y لسه بيسجّل فيه', await L.ev('[canCases(),sfRec().map(function(p){return p.id}).join(),/مخالفPY/.test($("app").innerText)]'), [true, 'PX,PY', true]);
+        eq('وصورته بتترفع', await L.ev('api("safetyFolder","PY").then(function(d){return api("uploadPhoto","v1.jpg",d.folder,"/9j/4AAQ",false)}).then(function(){return "ok"},function(e){return e.message})'), 'ok'); }
     }
     if (k === 'pmx') { await L.ev('openLabor("PX");0'); await L.until('LB.data&&' + IDLE); await L.ev('laborSave();0'); await L.until('!LB.dirty&&' + IDLE); eq('مدير المشروع بيسجّل العمالة', L.saved && L.saved.p_project, 'PX'); }
     if (k === 'tech' || k === 'eng') {

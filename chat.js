@@ -4,7 +4,7 @@
  */
 var CHAT = { pid: '', name: '', back: '', msgs: [], members: [], more: false, timer: 0, sig: '' };
 
-function chatProject(pid) { return SB.signedIn() && PROF && PROF.status === 'active' ? (PROF.projects || []).filter(function (p) { return p.id === pid; })[0] : null; }
+function chatProject(pid) { return SB.signedIn() && PROF && PROF.status === 'active' ? myProjs().filter(function (p) { return p.id === pid; })[0] : null; }
 /** زرار المحادثة: بيظهر للمتعيّن على المشروع بس. */
 function chatBtn(pid) {
   var p = chatProject(pid);

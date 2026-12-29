@@ -39,7 +39,7 @@ var DEPT_LOCK = { docs: 'الإدارة الهندسية لموظفينها بس
 function canDept(k) {
   if (!SB.signedIn() || Auth.hasDrive()) return canDocs() || k === 'hr' && !!(A.me && A.me.role === 'admin');
   if (k === 'hr' && A.me && A.me.role === 'admin') return true; // مدير في نظام الحضور نفسه
-  if (k === 'projects' && PROF && PROF.status === 'active' && (PROF.projects || []).length) return true; // متعيّن على مشروع وهو من إدارة تانية (الإدارة الهندسية مثلًا)
+  if (k === 'projects' && PROF && PROF.status === 'active' && myProjs().length) return true; // متعيّن على مشروع وهو من إدارة تانية (الإدارة الهندسية مثلًا)
   return isSuper() || !!(PROF && PROF.status === 'active' && PROF.departments.some(function (d) { return k === 'docs' ? isEng(d.id) : k === 'projects' ? inSector(d.id) : d.id === k; }));
 }
 function deptLocked(v) { var k = deptOf(v); return !!k && signedIn() && !canDept(k); }

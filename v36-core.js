@@ -164,7 +164,7 @@ var vR = {
   head: function () { return isSuper() || sectorHead(); },
   eng: function () { return canEng(); },
   mgr: function (pid) { return !!pid && (PROF && PROF.projects || []).some(function (p) { return p.id === pid && p.role === 'manager'; }); },
-  inP: function (pid) { return !!pid && (PROF && PROF.projects || []).some(function (p) { return p.id === pid; }); },
+  inP: function (pid) { return !!pid && myProjs().some(function (p) { return p.id === pid; }); },
   seesP: function (pid) { return !pid || isSuper() || techAll() || seesAllProjects() || vR.inP(pid) || vR.fin() || vR.proc() || vR.hr(); },
   /** داخل المشروع كله (الفريق والتقارير والتوثيق والجودة...). المشتريات والمالية من غير تعيين على المشروع: لأ. */
   full: function (pid) { return !pid || isSuper() || techAll() || seesAllProjects() || vR.inP(pid) || vR.hr() || vR.head(); },
