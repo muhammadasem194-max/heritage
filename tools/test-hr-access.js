@@ -48,7 +48,9 @@ function reply(L, u, body) {
   if (f === 'labor_range' || f === 'labor_projects' || f === 'v36_proj_list') return [f === 'labor_range' ? [] : [{ id: 'PX', name: 'مشروع أ' }], 5];
   if (f === 'company_workers_list') return [[{ id: 7, n: 'عامل الشركة', j: 'حداد', c: 'C7', active: true, p: '' }], 5];
   if (f === 'perm_screen') return [permScreen(a.d), 5]; if (f === 'perm_preview') { L.preview = a; return [[{ n: 'حساب hre', key: a.p_changes[0].key, from: [0, false], to: [a.p_changes[0].l, false] }], 5]; } if (f === 'perm_apply') { L.applied = a; return [permScreen(a.p_dept), 5]; } if (f === 'perm_check') return [{ l: [], h: 'x' }, 5];
-  if (['v36_bq_all', 'new_hire_list', 'v36_sat_get', 'board_list', 'report_remind_get'].indexOf(f) < 0) L.other[f] = 1;
+  if (f === 'new_hire_list') return [[{ id: 'new@x.co', email: 'new@x.co', n: 'موظف جديد', phone: '01012345678', dept: 'restoration', job: 'مشرف ترميم', grade: '', spec: '', hire: '2026-12-01', code: '', att: true, state: 'waiting' }], 5];
+  if (f === 'new_hire_save') { L.hire = a.p; return [null, 5]; }
+  if (['v36_bq_all', 'v36_sat_get', 'board_list', 'report_remind_get'].indexOf(f) < 0) L.other[f] = 1;
   return [f === 'v36_bq_all' ? {} : f === 'v36_sat_get' ? null : [], 5];
 }
 /** صفوف perm_catalog من ملف phase30 نفسه، والمشتريات صلاحية واحدة للتجربة (من غير max_l زي السيرفر القديم). */
@@ -96,6 +98,17 @@ async function role(L, k) {
     await L.ev('vgo("emp/emp/info");0'); await wait(150); await L.until(IDLE); var ft = await L.ev('$("app").innerText'); eq('ملف الموظف بيفتح ببياناته', [/PHONEMARK/.test(ft), /CODE-emp/.test(ft)], [true, true]); eq('تبويب الأجر', await L.ev('!!document.querySelector("[onclick*=\\"emp/emp/pay\\"]")'), !!h.head);
     eq('تعديل الملف', await L.ev('vR.hf("emp",2)'), h.file > 1); eq('ملفه هو ما يعدّلوش', await L.ev('vR.hf("' + k + '",2)'), !!h.head && h.file > 1);
   }
+  // التعيين: الإضافة والإدارة والوظيفة للمدير بس (new_hire_save)، وغيره بيعدّل الباقي والإدارة والوظيفة بيتبعتوا زي ما هم
+  if (h.hire > 1) {
+    await L.ev('vgo("hires");0'); await wait(150); await L.until(IDLE + '&&V.hires&&V.hires.length'); await wait(80);
+    eq('زرار إضافة تعيين', await L.ev('[].some.call(document.querySelectorAll("#app [onclick]"),function(b){return b.getAttribute("onclick").indexOf("vHireNew")>=0})'), !!h.head);
+    await L.ev('vHireEdit("new@x.co");0'); await wait(100);
+    eq('خانات الإدارة والوظيفة', await L.ev('["dept","job","grade","phone"].map(function(x){return !!$("vf_"+x)})'), [!!h.head, !!h.head, !!h.head, true]);
+    L.hire = null; await L.ev('vSet("phone","01099999999");vSubmit();0'); await wait(200); await L.until(IDLE);
+    eq('التعديل اتبعت بنفس الإدارة والوظيفة', L.hire && [L.hire.phone, L.hire.dept, L.hire.job], ['01099999999', 'restoration', 'مشرف ترميم']);
+  }
+  // ملف المالك والمدير: يتشاف، وما يتعدّلش غير منهم
+  if (h.file) eq('ملف المالك والمدير', await L.ev('["owner","hr"].map(function(x){return [vR.hf(x),vR.hf(x,2)]})'), ['owner', 'hr'].map(function () { return [true, !!h.head && h.file > 1]; }));
   eq('السيلفي والتقارير والوش', L.acts.filter(function (a) { return /^(photo|leaveReport|faceRef|faceRecheck)$/.test(a) && !h.head; }), []);
   eq('النشر', await L.ev('canPost()'), h.post > 1);
   // شاشة الصلاحيات: للمالك بس، والإدارتين
