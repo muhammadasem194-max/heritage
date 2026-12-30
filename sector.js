@@ -90,6 +90,7 @@ function secNoProjects() { return viewsAllProjects() ? 'لسه مفيش مشرو
 // ================= الإدارة الهندسية =================
 function renderDocs() {
   var h = deptCard('heritage', '🏛', DEPT_AR.eng_heritage) + deptCard('arch', '📏', DEPT_AR.eng_arch) + deptCard('techoffice\',\'docs', '🗺', 'متابعة المكتب الفني');
+  if (typeof tnShow === 'function' && tnShow()) h += deptCard('x:tenders', '📁', DEPT_AR.eng_tender, TNX.card);
   if (canProj()) h += deptCard('assign\',\'docs', '👥', 'التعيين على المشروعات');
   if (!useDriveServer()) h += '<div class="card"><h3>👥 مشاركة مع الفريق</h3><div class="muted">اكتب إيميل حد من الفريق، فيشوف كل المشاريع ويعدّل فيها من الآب على حسابه. ' +
     'لازم إيميله يكون متضاف في Google Cloud الأول.</div>' +

@@ -30,6 +30,7 @@ function ptrRefresh() {
     SEC.people = null; SEC.fresh = SB.signedIn(); S.projectsLoaded = false;
     LB.data = null; LB.rep = null; LB.projects = null; A.me = null; A.admin = null; A.day = null; A.rep = null; LV.data = null; STAFF.list = null; ACC.users = null; NT.list = null; PO.data = null; PO.names = null; SH.data = null; PY.data = null; SF.data = null; SF.people = {}; SF.projects = null; RP.key = ''; PR.data = null; PR.proj = null; CW.list = null; CW.at = null; CW.atLoad = false;
     if (v === 'voidday') { A.me = me; return vdRefresh(); } // بيستنى الأسماء واليوم المختار
+    if (window.tnFresh) tnFresh();
     if (v === 'list') return loadProjects();
     render();
   }).catch(fail);
