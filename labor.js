@@ -44,9 +44,9 @@ function laborNew(pid) { return { pid: pid || '', day: today(), data: null, list
 var LB = { pid: '', list: [], dirty: false };
 /** المشروعات اللي بسجّل عمالتها: أنا مديرها، أو المدير كلّفني بيها. */
 function myLabor() { var l = PROF && PROF.labor_lead || []; return PROF && PROF.status === 'active' ? (PROF.projects || []).filter(function (p) { return p.role === 'manager' || l.indexOf(p.id) >= 0; }) : []; }
-/** يوميات العمال للموارد البشرية (والمالك). أسماء النهارده لمدير المشروع واللي بيسجّل بس، والسيرفر بيرجّع لغيرهم الأيام اللي فاتت. */
-function laborViewer() { return SB.signedIn() && (techMe().old ? sectorHead() : isSuper()) || SB.signedIn() && hrP('work'); }
-function laborPast(pid) { return !techMe().old && !techAll() && !laborRuns(pid); }
+/** يوميات العمال للموارد البشرية (والمالك)، ورئيس القطاع بيشوف كل المشروعات عرض بس. أسماء النهارده لمدير المشروع واللي بيسجّل ورئيس القطاع، والسيرفر بيرجّع لغيرهم الأيام اللي فاتت. */
+function laborViewer() { return SB.signedIn() && (sectorHead() || hrP('work')); }
+function laborPast(pid) { return !techMe().old && !techAll() && !sectorHead() && !laborRuns(pid); }
 function canLabor() { return SB.signedIn() && !!PROF && (myLabor().length > 0 || laborViewer()); }
 function laborRuns(pid) { return myLabor().some(function (p) { return p.id === pid; }); }
 function laborProjects() { return laborViewer() ? LB.projects || [] : myLabor(); }

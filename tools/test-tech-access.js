@@ -8,7 +8,7 @@ var assert = require('assert'), fs = require('fs'), path = require('path'), X = 
 var SRV = process.env.HC_SERVER || path.join(X.root, '../../heritage-server/technical-access'), tf = path.join(SRV, 'tests/tech-access.test.js');
 var W = new Function('require', 'process', '__dirname', fs.readFileSync(tf, 'utf8').split('// ---- القراية')[0] + ';return { world: world, users: users };')(function (m) { return require(m[0] === '.' ? path.join(SRV, 'tests', m) : m); }, { argv: [], env: {} }, path.join(SRV, 'tests'));
 // [الإدارة الفنية، صور X، صور Y، كارت X، كارت Y، يشوف X، يشوف Y]. نفس نتيجة phase29_test.sql
-var M = { owner: [1, 2, 2, 1, 1, 1, 1], board: [1, 1, 1, 1, 1, 1, 1], bbuy: [1, 1, 1, 1, 1, 1, 1], pmx: [1, 0, 0, 1, 0, 1, 0], pmy: [1, 0, 0, 0, 1, 0, 1], hr: [1, 0, 0, 0, 0, 1, 1], head: [1, 0, 0, 0, 0, 1, 1],
+var M = { owner: [1, 2, 2, 1, 1, 1, 1], board: [1, 1, 1, 1, 1, 1, 1], bbuy: [1, 1, 1, 1, 1, 1, 1], pmx: [1, 0, 0, 1, 0, 1, 0], pmy: [1, 0, 0, 0, 1, 0, 1], hr: [1, 0, 0, 0, 0, 1, 1], head: [1, 0, 0, 1, 1, 1, 1],
   tech: [1, 2, 0, 0, 0, 1, 0], eng: [1, 1, 1, 0, 0, 1, 1], sup: [1, 0, 0, 0, 0, 1, 0], exec: [1, 0, 0, 0, 0, 1, 0], plain: [0, 0, 0, 0, 0, 0, 0], lead: [0, 0, 0, 0, 0, 0, 0], safe: [0, 0, 0, 0, 0, 0, 0],
   pmxy: [1, 0, 0, 1, 0, 1, 0], pmxyt: [1, 0, 0, 1, 0, 1, 1], buy: [1, 0, 0, 0, 0, 1, 1], buym: [1, 0, 0, 0, 0, 1, 1], fin: [1, 0, 0, 0, 0, 0, 0], hre: [1, 0, 0, 0, 0, 0, 0] };
 // أسماء عمالة النهارده وامبارح في المشروعين: أي ظهور لاسم «سر» عند حد مش من حقه = تسريب
@@ -27,7 +27,7 @@ function reply(L, u, body) {
   if (f === 'my_profile') return L.down1 ? [{ message: 'x' }, 5, 500] : [prof, 5];
   if (/^my_notifications|^posts_list/.test(f)) return [f[0] === 'm' ? [] : { can_post: false, posts: [] }, 5];
   // العمالة (sees_labor و labor_range في phase29): مدير المشروع واللي بيسجّل، والموارد البشرية من غير النهارده
-  var mgr = (me.projects || []).some(function (x) { return x.id === a.p_project && x.role === 'manager'; }), recs = mgr || (me.labor_lead || []).indexOf(a.p_project) >= 0, all = !!me.tech.all;
+  var mgr = (me.projects || []).some(function (x) { return x.id === a.p_project && x.role === 'manager'; }), recs = mgr || (me.labor_lead || []).indexOf(a.p_project) >= 0, all = !!me.tech.all || (me.departments || []).some(function (d) { return d.id === 'projects' && d.role === 'admin'; }); // رئيس القطاع: عرض بس في كل المشروعات (phase32b)
   var hrs = !!me.is_super_admin || (me.departments || []).some(function (d) { return d.id === 'hr' && d.role === 'admin'; }), NO = function (t) { return [{ message: t }, 5, 400]; };
   if (f === 'labor_day') return recs || all ? [{ saved: true, workers: LAB(a.p_project), note: '', can_save: recs, lead: null, team: mgr ? [] : null, known: LAB(a.p_project), at: DAY + 'T08:00:00Z', by: 'س' }, 5] : NO('أسماء العمالة لمدير المشروع ومسؤول تسجيلها بس');
   if (f === 'labor_range') return recs || all || hrs ? [[{ day: YDAY, workers: [{ n: 'قديم' + a.p_project, j: 'نجار', c: '', d: true }] }].concat(recs || all ? [{ day: DAY, workers: LAB(a.p_project) }] : []), 5] : NO('العمالة لمدير المشروع');
@@ -130,7 +130,7 @@ async function role(L, k) {
       if (v === 'x:p/PX/team' && m[3]) eq('مدير المشروع شايف الأسماء', sx, true);
       if (v === 'x:log/LOG-1' && m[3]) eq('والتقرير اليومي بالعدد', /العمالة في اليوم ده \(3\)/.test(tx), true);
       if (v === 'labor' && k === 'hr') eq('يوميات الأيام اللي فاتت موجودة، والنهارده لأ', [/قديم/.test(tx), sx || sy], [true, false]);
-      if (v === 'labor' && k === 'owner') { eq('المالك شايف عمالة النهارده', sx || sy, true); eq('من غير جملة المنع ولا زرار حفظ', [/عمالة النهارده بتظهر لمدير/.test(tx), await L.ev('!!document.querySelector("[onclick*=\\"laborSave\\"]")')], [false, false]); }
+      if (v === 'labor' && (k === 'owner' || k === 'head')) { eq('المالك ورئيس القطاع شايفين عمالة النهارده', sx || sy, true); eq('من غير جملة المنع ولا زرار حفظ', [/عمالة النهارده بتظهر لمدير/.test(tx), await L.ev('!!document.querySelector("[onclick*=\\"laborSave\\"]")')], [false, false]); }
       if (SHOT && /team|labor|force/.test(v)) await L.shot(path.join(SHOT, k + '-' + v.replace(/\W/g, '_') + '.png'));
     }
     var sv = function (p) { return L.ev('Promise.all([SB.rpc("labor_day",{p_project:"' + p + '",p_day:today()}),ATT.call("projectDay",{project:"' + p + '",date:"2026-12-29"})].map(function(q){return q.then(function(){return 1},function(){return 0})}))'); };
@@ -151,7 +151,16 @@ async function role(L, k) {
     }
     if (k === 'fin' || k === 'hre') { eq('إدارته', await L.ev('canDept("' + (k === 'fin' ? 'finance' : 'hr') + '")'), true); eq('الرئيسية والسلف والإشعارات', [has('go:home'), has('me'), has('go:notif'), has('go:leaves')], [true, true, true, true]); eq('من غير مشروعات ولا كشوف الكل', ['projects', 'sector', 'go:techoffice', 'go:labor', 'go:hrday'].map(has), [false, false, false, false, false]); }
     if (k === 'hr') { await L.ev('go("hrday");0'); await L.until(IDLE + '&&/plain@x\\.co/.test($("app").innerText)'); eq('(و) حضور كل الناس', await L.ev(JSON.stringify(W.users.filter(function (u) { return !u.is_super_admin; }).map(function (u) { return u.email; })) + '.filter(function(e){return $("app").innerText.indexOf(e)<0})'), []); }
-    if (k === 'head') { // (ج) المخالفات والجزاءات
+    if (k === 'head') { // حضور كل المواقع عرض بس
+      eq('شاشة العمالة في القايمة', has('go:labor'), true);
+      for (var hp of ['PX', 'PY']) {
+        await L.ev('openLabor("' + hp + '");0'); await L.until('S.view==="labor"&&LB.data&&' + IDLE); var lt = await L.ev('$("app").innerText'); if (SHOT) await L.shot(path.join(SHOT, 'head-labor-' + hp + '.png'));
+        eq('عمالة ' + hp + ': الأسماء ظاهرة', new RegExp('سر' + hp + '1').test(lt), true); eq('من غير حفظ ولا إضافة ولا تكليف', await L.ev('[!!document.querySelector("[onclick*=laborSave]"),!!$("lb_n"),!!document.querySelector("[onclick*=laborSetLead],[onclick*=leadOpen]"),laborRuns("' + hp + '")]'), [false, false, false, false]);
+      }
+      await L.ev('LB.tab="month";renderLabor();0'); await L.until('LB.rep&&' + IDLE); eq('كشف الشهر فيه النهارده، ومن غير جملة المنع', await L.ev('[LB.rep.length,/عمالة النهارده بتظهر لمدير/.test($("app").innerText)]'), [2, false]);
+      eq('السيرفر يرفض تسجيله', [await L.ev('SB.rpc("save_labor",{p_project:"PY",p_day:today(),p_workers:[],p_note:""}).then(function(){return 1},function(){return 0})'), L.saved === undefined], [0, true]);
+      eq('مش عضو مجلس، ومفيش شاشات موارد بشرية ولا مرتبات', await L.ev('[techAll(),vR.hr(),hrP("att"),hrP("work"),vCan("wages")]'), [false, false, false, false, false]);
+      // (ج) المخالفات والجزاءات
       await L.ev('openSafety("","home");0'); await L.until('SF.data&&SF.projects&&' + IDLE); eq('(ج) أسماء العمال في المخالفات', await L.ev('/مخالفPX/.test($("app").innerText)&&/مخالفPY/.test($("app").innerText)'), true);
       await L.ev('sfPeople("PY",function(){});0'); await L.until('SF.people.PY'); eq('(ج) وفي اختيار العامل', await L.ev('SF.people.PY.workers.length'), 1);
     }

@@ -122,7 +122,7 @@ function vLabRange(key, list, from, to) {
   return o;
 }
 /** الموارد البشرية: الأيام اللي فاتت بس (يوميات العمال)، والسيرفر هو اللي بيشيل النهارده. */
-function vLabSees(pid) { return hrP('work') || techMe().old && vR.head() || vR.mgr(pid) || techAll(); }
+function vLabSees(pid) { return hrP('work') || vR.head() || vR.mgr(pid) || techAll(); }
 function vLab(m) {
   var e = new Date(+m.slice(0, 4), +m.slice(5, 7), 0);
   return vLabRange('m:' + m, vProjects(true).filter(function (p) { return vLabSees(p.id); }).map(function (p) { return p.id; }), m + '-01', m + '-' + pad(e.getDate(), 2));
@@ -260,8 +260,8 @@ function vPhotoLv(pid) {
   var t = techMe(); if (t.old) return vTabLv0(pid, 'photos');
   return !t.photos || !vR.seesP(pid) ? 0 : t.photos < 2 ? 1 : Math.max(1, vTabLv0(pid, 'photos'));
 }
-/** حضور الموقع (أسماء وأعداد): مدير المشروع ده، والمالك وعضو المجلس. من غير مشروع: مدير أي مشروع. التعيينات والتسجيل مش من هنا. */
-function vPres(pid) { return !!techMe().old || techAll() || (pid ? vR.mgr(pid) : (PROF && PROF.projects || []).some(function (p) { return vR.mgr(p.id); })); }
+/** حضور الموقع (أسماء وأعداد): مدير المشروع ده، ورئيس القطاع في كل المشروعات (عرض بس)، والمالك وعضو المجلس. من غير مشروع: مدير أي مشروع. التعيينات والتسجيل مش من هنا. */
+function vPres(pid) { return !!techMe().old || techAll() || vR.head() || (pid ? vR.mgr(pid) : (PROF && PROF.projects || []).some(function (p) { return vR.mgr(p.id); })); }
 /** كارت «الموجودين النهارده». */
 function vSiteOk(pid) { return techMe().old ? vR.tab(pid, 'team') > 0 : vPres(pid); }
 /** الموجودين النهارده في المشروع من السيرفر (v36_site_today)، وهو اللي بيرفض أي حد تاني. null = لسه بيتحمّل. */
