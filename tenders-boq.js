@@ -212,7 +212,8 @@ function tnImpHtml(id, o) {
     var x = r.x, c = r.e.ch || {}, d = r.e.d, was = function (k, f) { return r.st === 'upd' && c[k] !== undefined ? '<small class="muted"><span>كان قبل كده:</span> ' + (f ? f(d[k]) || '—' : '<span class="nt">' + esc(d[k] || '—') + '</span>') + '</small>' : ''; };
     return { c: [tnNo(x.no), '<span class="nt tnt"' + (x.section ? ' style="font-weight:700"' : '') + '>' + esc(x.section || c.title === undefined ? boqShort(x.title) : x.title) + '</span>' + (c.title !== undefined && !x.section ? '<div><span class="vb">وصفه اتغيّر</span></div>' : '') + was('title'), '<span class="nt">' + esc(x.unit || '') + '</span>' + was('unit'), tnQty(x.qty) + (x.share ? ' <span class="vb wait">كمية مشتركة، راجعها</span>' : '') + was('qty', tnQty), r.st === 'new' ? vB('جديد') : r.st === 'upd' ? vB('تحديث') : r.st === 'keep' ? '<span class="vb wait">سايبين القديم</span>' : '<span class="muted">زي ما هو</span>'] };
   })) + '</div>' + (l.length < o.rows.length ? '<div class="vacts" style="margin-top:8px"><span class="muted"><span>المعروض دلوقتي:</span> <b class="vn">' + l.length + '</b> / <b class="vn">' + o.rows.length + '</b></span>' + vBtn('اعرض الباقي', 'TN.imp[' + a + '].all=1;tnDraw(' + a + ')', 'down') + '</div>' : '');
-  return vSec('مراجعة ملف المقايسة', h + (o.block.length ? '<div class="alert err" id="tn_blk"><b>قبل الحفظ:</b> ' + o.block.map(function (x) { return '<span>' + x + '</span>'; }).join(' ') + '</div>' : !o.ops.length ? '<div class="alert ok">كل اللي في الورقة دي متسجّل، ومفيش حاجة تتحفظ.</div>' : '') + foot(!o.block.length && o.ops.length ? tnBtn('imp', 'حفظ البنود', 'tnImpSave(' + a + ')', 'check', 'pri') : ''));
+  // وقت الحفظ المراجعة كلها مقفولة: اختيار اتغيّر بعد الإرسال مش هيتحفظ
+  return vSec('مراجعة ملف المقايسة', '<fieldset' + (tnS().on.imp ? ' disabled' : '') + ' style="border:0;padding:0;margin:0;min-width:0">' + h + (o.block.length ? '<div class="alert err" id="tn_blk"><b>قبل الحفظ:</b> ' + o.block.map(function (x) { return '<span>' + x + '</span>'; }).join(' ') + '</div>' : !o.ops.length ? '<div class="alert ok">كل اللي في الورقة دي متسجّل، ومفيش حاجة تتحفظ.</div>' : '') + foot(!o.block.length && o.ops.length ? tnBtn('imp', 'حفظ البنود', 'tnImpSave(' + a + ')', 'check', 'pri') : '') + '</fieldset>');
 }
 /** تحديد الأعمدة باليد من أول 10 صفوف. العمود اللي عنوانه سعر ما بيتختارش، وأرقامه مش بتتعرض. */
 function tnPkHtml(id, o) {
@@ -230,25 +231,27 @@ function tnPkGo(id) {
   if (!(pk.first > 0)) bad = bad || 'اكتب رقم أول صف فيه بنود.'; if (bad) return toast(bad, 5000);
   o.cfg[o.k] = Object.assign({}, o.cfg[o.k], { map: m, first: pk.first, fix: {} }); o.man[o.k] = true; o.ack = {}; delete o.pk; tnImpRe(id);
 }
-function tnImpRe(id) { var o = TN.imp[id]; if (o.raw) o.raw[o.k] = null; tnImpCalc(id); tnDraw(id); }
+function tnImpRe(id) { var o = TN.imp[id]; o.ch = 1; if (o.raw) o.raw[o.k] = null; tnImpCalc(id); tnDraw(id); }
 function tnImpSheet(id, k) { var o = TN.imp[id]; o.k = k; o.ack = {}; o.sent = []; o.all = 0; delete o.pk; tnImpRe(id); }
 function tnImpSet(id, k, v) { var o = TN.imp[id]; if (k === 'hidden') { o.cfg[o.k] = Object.assign({}, o.cfg[o.k], { hidden: v }); o.ack.out = o.ack.restart = false; return tnImpRe(id); } o.ack[k] = v; tnImpCalc(id); tnDraw(id); }
 function tnImpFix(id, n, v) { var o = TN.imp[id]; v = tnXlClean(v); if (!v) return; if (o.sheets) { var c = o.cfg[o.k] = Object.assign({}, o.cfg[o.k]); c.fix = Object.assign({}, c.fix); c.fix[n] = v; } else { o.fix = o.fix || {}; o.fix[n] = v; } tnImpRe(id); }
-function tnImpAns(id, i, j) { var o = TN.imp[id], q = o.qs[i]; o.ren[q.id] = j < 0 ? '-' : q.opts[j].v; tnImpCalc(id); tnDraw(id); }
-function tnImpConf(id, i, on) { var o = TN.imp[id]; o.conf[o.ask[i].e.b.id] = on; tnImpCalc(id); tnDraw(id); }
+function tnImpAns(id, i, j) { var o = TN.imp[id], q = o.qs[i]; o.ch = 1; o.ren[q.id] = j < 0 ? '-' : q.opts[j].v; tnImpCalc(id); tnDraw(id); }
+function tnImpConf(id, i, on) { var o = TN.imp[id]; o.ch = 1; o.conf[o.ask[i].e.b.id] = on; tnImpCalc(id); tnDraw(id); }
 /** اللي اتبعت ورده ما جاش ما يتبعتش تاني بعد الإلغاء. */
 function tnImpOff(id) { var o = TN.imp[id], c = tnCur(id); Object.keys(c.pend).forEach(function (k) { if (o.sent.indexOf(c.pend[k].id) >= 0) delete c.pend[k]; }); delete TN.imp[id]; tnDraw(id); }
 function tnImpSave(id) {
-  var o = TN.imp[id], c = tnCur(id), n = 0, fin = false; if (o.block.length || !o.ops.length) return;
+  var o = TN.imp[id], c = tnCur(id), n = 0, fin = false, was = {}; o.sent.forEach(function (x) { was[x] = c.last[x]; }); if (o.block.length || !o.ops.length) return;
   tnDo(id, 'imp', function () {
     // اللي ردّه ضاع الأول، وبعدين آخر بيانات، والمقارنة من جديد
-    return tnSettle(id, o.sent).then(function () { return tnPull(id); }).then(function () {
+    return (o.ch ? tnLook : tnSettle)(id, o.sent).then(function () { o.ch = 0; return tnPull(id); }).then(function () {
       if (TN.imp[id] !== o) throw tnE('المراجعة اتقفلت، وما اتحفظش حاجة.');
       var other = Object.keys(c.items).some(function (k) { var x = c.items[k]; return x.kind === 'boq' && x.seq > o.seq && !(c.last[k] && c.last[k].ver === x.ver); }); o.seq = c.seq; tnImpCalc(id);
       if (other) throw tnE('حد حفظ بنود وإنت بتراجع. دي المعاينة الجديدة، راجعها واحفظ.'); if (o.block.length) throw tnE('راجع الملاحظات قبل الحفظ.');
-      var ops = o.ops; o.sent = o.sent.concat(ops.map(function (x) { return x.id; })); n = o.sent.length; return ops.length ? tnPush(id, ops) : [];
-    }).then(function (r) { return tnPull(id).catch(tnQuiet).then(function () { fin = true; tnImpNext(id); return r; }); });
-  }, '').then(function (r) { if (fin && !tnSaid(id, r)) toast('✔ اتحفظ ' + n + ' سطر' + (TN.imp[id] ? '. كمّل بالورقة اللي بعدها.' : ''), TN.imp[id] ? 6000 : 3000); }, function () { if (TN.imp && TN.imp[id] === o) { tnImpCalc(id); tnDraw(id); } });
+      // اللي اتحجز لقرار المدير (رده جه دلوقتي، أو العطاء لسه مقفول) ما يتبعتش مرتين، والباقي بيتبعت. البند الجديد رقمه بيتغيّر مع كل مقارنة، فبنعرفه بكلامه وبيفضل برقمه الأول: قبول المحجوز بعدها ما يكرّرهوش
+      var lock = /^(awarded|lost)$/.test(c.d.tender.status), held = o.sent.filter(function (x) { var p = c.last[x]; return p && p.st === 'held' && (lock || p !== was[x]); });
+      var ops = o.ops.filter(function (p) { var x = o.sent.filter(function (x) { var q = c.last[x]; return q && q.st === 'held' && (x === p.id || q.data === JSON.stringify(p.data)); })[0]; if (x) p.id = x; return held.indexOf(x) < 0; }); o.sent = o.sent.concat(ops.map(function (x) { return x.id; }).filter(function (x) { return o.sent.indexOf(x) < 0; })); return Promise.resolve(ops.length ? tnPush(id, ops) : []).then(function (r) { return held.map(function (x) { return { id: x, status: 'held' }; }).concat(r); });
+    }).then(function (r) { return tnPull(id).catch(tnQuiet).then(function () { n = o.sent.filter(function (x) { return c.last[x] && /^(ok|same)$/.test(c.last[x].st); }).length; fin = true; tnImpNext(id); return r; }); });
+  }, '').then(function (r) { if (!fin || tnSaid(id, r)) return; if (!n) toast('كل اللي في الورقة دي متسجّل، ومفيش حاجة تتحفظ.'); else toast('✔ اتحفظ ' + n + ' سطر' + (TN.imp[id] ? '. كمّل بالورقة اللي بعدها.' : ''), TN.imp[id] ? 6000 : 3000); }, function () { if (TN.imp && TN.imp[id] === o) { tnImpCalc(id); tnDraw(id); } });
 }
 /** بعد الحفظ: الورقة اللي بعدها، أو المراجعة بتتقفل. */
 function tnImpNext(id) {
@@ -260,7 +263,7 @@ TNX.keep = function () {
   var id = V.p.indexOf('tender/') === 0 && V.p.split('/')[1], o = id && TN.imp && TN.imp[id], R = o && o.R; if (!o) return null;
   var k = { me: TN.me, path: 'tender/' + id + '/boq', k: 'imp', id: id, a: [id] }, c = TN.t[id]; if (R.need || o.pk || o.man && o.man[o.k] && !o.ack.cols) return k;
   k.R = { list: R.list, out: R.out, err: R.err, cnt: R.cnt, cols: R.cols, skip: [], odd: R.odd, share: R.share, nounit: R.nounit, sheet: R.sheet }; k.F = { path: Object.keys(o.flat.path), key: Object.keys(o.flat.key), main: Object.keys(o.flat.main) };
-  k.o = { ack: o.ack, ren: o.ren, conf: o.conf, sent: o.sent, seq: o.seq, more: o.sheets ? o.items.filter(function (y, i) { return y && i !== o.k && !o.done[i]; }).length : o.more }; k.pend = Object.keys(c.pend).map(function (x) { return c.pend[x]; }).filter(function (x) { return o.sent.indexOf(x.id) >= 0; }); return k;
+  k.o = { ack: o.ack, ren: o.ren, conf: o.conf, ch: o.ch, sent: o.sent, seq: o.seq, more: o.sheets ? o.items.filter(function (y, i) { return y && i !== o.k && !o.done[i]; }).length : o.more }; k.pend = Object.keys(c.pend).map(function (x) { return c.pend[x]; }).filter(function (x) { return o.sent.indexOf(x.id) >= 0; }); return k;
 };
 TNX.open.imp = function (id, k) {
   if (!k.R) throw new Error('اختار ملف Excel تاني علشان تكمّل. ما حفظناش منه حاجة.');
@@ -294,9 +297,9 @@ function tnStepDone(id, rid, on) {
 function tnStepMove(id, rid, by) {
   var c = tnCur(id), l = tnAll(c, 'step'), i = l.map(function (x) { return x.id; }).indexOf(rid), o = l.slice(); if (!l[i + by]) return; o[i] = l[i + by]; o[i + by] = l[i]; var ids = o.map(function (x) { return x.id; });
   tnDo(id, 'order', function () {
-    return tnSettle(id, ids).then(function () { return tnPull(id); }).then(function () {
+    return tnLook(id, ids).then(function () { return tnPull(id); }).then(function () {
       var now = o.map(function (x) { return c.items[x.id]; }), so = now.map(tnSort).sort(function (a, b) { return a - b; }); if (so.some(function (x, k) { return k && x === so[k - 1]; })) so = so.map(function (x, k) { return k + 1; });
-      return tnPush(id, o.map(function (x, k) { return now[k].del || tnSort(now[k]) === so[k] ? null : { id: x.id, kind: 'step', base: x.ver, data: Object.assign({}, x.data, { sort: so[k] }) }; }).filter(Boolean));
+      return tnPush(id, o.map(function (x, k) { var y = now[k], p = c.last[x.id]; if (p && p.ver === y.ver) x = y; /* تعديلنا إحنا وصل ورده ضاع: الترتيب ما يرجّعش الكلام القديم */ return now[k].del || tnSort(now[k]) === so[k] ? null : { id: x.id, kind: 'step', base: x.ver, data: Object.assign({}, x.data, { sort: so[k] }) }; }).filter(Boolean));
     });
   }, '', function (c) { return tnAll(c, 'step').map(function (x) { return x.id; }).join() === ids.join(); }).catch(tnQuiet);
 }
