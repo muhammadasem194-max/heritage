@@ -1,17 +1,17 @@
 /**
  * node tools/test-void-day.js [دور …]
  * «إلغاء حضور يوم» في التطبيق: كل دور، على 390×844، في Chrome مخفي ببروفايل مؤقت. سيرفر الحضور هو Code.js الحقيقي على شيت في الذاكرة (HC_SERVER).
- * ومعاه: التطبيق الجديد على السيرفر الشغال @44، والتطبيق الشغال v57 (6ba61a2) على السيرفر الجديد. مفيش أي اتصال حقيقي. SHOT=فولدر لصور الشاشة.
+ * ومعاه: التطبيق الجديد على السيرفر الشغال @45، والتطبيق الشغال v59 (b39ff27) على السيرفر الجديد. مفيش أي اتصال حقيقي. SHOT=فولدر لصور الشاشة.
  */
 var assert = require('assert'), cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path'), X = require('./chrome-lab.js'), wait = X.wait;
 var SRV = process.env.HC_SERVER || path.join(X.root, '../../heritage-server/board-void-day'), T = path.join(SRV, 'tests'), SHOT = process.env.SHOT, n = 0;
-var OLD = path.join(os.tmpdir(), 'void-app-old-' + process.pid + '.js'); fs.writeFileSync(OLD, cp.execFileSync('git', ['show', '9ad4961:apps-script/Code.js'], { cwd: SRV, maxBuffer: 1e8 })); process.on('exit', function () { fs.unlinkSync(OLD); });
+var OLD = path.join(os.tmpdir(), 'void-app-old-' + process.pid + '.js'); fs.writeFileSync(OLD, cp.execFileSync('git', ['show', '22ec610:apps-script/Code.js'], { cwd: SRV, maxBuffer: 1e8 })); process.on('exit', function () { fs.unlinkSync(OLD); });
 var W = new Function('require', 'process', '__dirname', fs.readFileSync(path.join(T, 'void-day.test.js'), 'utf8').split('// ---- 1)')[0] + ';return { world, users, DAY, LOG };')(function (m) { return require(m[0] === '.' ? path.join(T, m) : m); }, { argv: [0, 0, OLD], env: {} }, T);
 var IDLE = '$("overlay").style.display!=="flex"', H = '@x.co', DAY = W.DAY, ITEM = 'vMenu().some(function(g){return g[3].some(function(x){return x[0]==="go:voidday"})})', TX = '$("app").innerText';
 // screen = الشاشة في القايمة، btn = الزرار في «حضور اليوم»، on = موظف من نطاقه، off = موظف برّه
 var M = { boss: { btn: 1, on: 'plain' }, hr: { btn: 1, on: 'plain' }, board: { screen: 1, on: 'e_proc' }, boardsec: { screen: 1, on: 'e_eng' }, eng: { screen: 1, on: 'e_tend', off: 'e_res' }, sector: { screen: 1, on: 'e_site', off: 'e_her' }, both: { screen: 1, on: 'e_arch', off: 'e_proc' },
   hrboard: { btn: 1, on: 'plain' }, hre: {}, pm: {}, plain: {}, sec: {}, tendh: {} };
-var JOBS = Object.keys(M).map(function (k) { return { k: k }; }).concat([{ k: 'eng', en: 1 }, { k: 'board', srv: OLD }, { k: 'boss', srv: OLD }, { k: 'boss', app: '6ba61a2' }, { k: 'board', app: '6ba61a2' }]);
+var JOBS = Object.keys(M).map(function (k) { return { k: k }; }).concat([{ k: 'eng', en: 1 }, { k: 'board', srv: OLD }, { k: 'boss', srv: OLD }, { k: 'boss', app: 'b39ff27' }, { k: 'board', app: 'b39ff27' }]);
 function reply(L, u, body) {
   var me = L.x.w.users.filter(function (z) { return z.email === L.k + H; })[0], a = JSON.parse(body || '{}'), f = u.split('/').pop().split('?')[0], hr = me.departments.some(function (d) { return d.id === 'hr'; }), head = me.is_super_admin || me.departments.some(function (d) { return d.id === 'hr' && d.role === 'admin'; });
   if (/script\.google/.test(u)) {
@@ -67,6 +67,17 @@ async function job(L, j) {
     var n0 = log().length; L.cut = 'voidDay'; await L.ev('vdSave();0'); await yes(); eq('اتقطع بعد التنفيذ: كمل', [await L.ev('VD.look.state'), log().slice(n0), x.w.pushes.length, await L.ev('$("vd_why").value')], ['void', ['إلغاء اتطلب', 'إلغاء تم'], 1, '']);
     await L.ev('$("vd_why").value="رجوع";vdSave();0'); await yes(); eq('نجح: السبب اتمسح', [x.on(m.on), await L.ev('$("vd_why").value')], [false, '']);
   }
+  if (k === 'sector') { // phase32b: بيشوف حضور كل المواقع، والإلغاء لسه لموظفين قسمه بس
+    x.w.sheets['المواقع'][1][6] = 'PX'; var far = ['e_her', 'e_eng', 'e_proc'], n2 = log().length, dir = JSON.stringify(x.w.sheets), p0 = (x.w.pushes || []).length;
+    await L.ev('S.projects=[{id:"PX",name:"موقع التجربة"}];S.projectsLoaded=true;openPrep("PX");PR.tab="force";prDay("' + DAY + '");0'); await L.until('S.view==="prep"&&PR.data&&$("prBody")&&/اسم e_site/.test($("prBody").innerText)&&' + IDLE);
+    eq('حضور الموقع: شايف اللي بره قسمه', await L.ev(JSON.stringify(far) + '.map(function(k){return $("prBody").innerText.indexOf("اسم "+k)>=0})'), [true, true, true]); eq('ومن غير أي زرار إلغاء', await L.ev('document.querySelectorAll("#app [onclick*=attVoid],#app [onclick*=vdSave],#app [onclick*=voidday]").length'), 0); await shot('site');
+    await L.ev('go("voidday");0'); await wait(150); await L.until('$("vd_who")&&' + IDLE); eq('ومش في قايمة الإلغاء، واللي من قسمه فيها', await L.ev('["e_her","e_eng","e_proc","e_site"].map(function(k){return [].some.call($("vd_who").options,function(o){return o.value===k+"' + H + '"})})'), [false, false, false, true]);
+    for (var fk of far) for (var un of [false, true]) { // نفس دالة الإرسال بتاعة الزرار، لواحد من بره القايمة
+      L.refused.length = 0; await L.ev('SAID.length=0;attVoidSend({email:"' + fk + H + '",name:"اسم ' + fk + '"},"' + DAY + '","سبب",' + un + ',function(){});0'); await yes(); await wait(100); await L.until(IDLE);
+      eq('السيرفر رفض ' + fk + (un ? ' ترجيع' : ' إلغاء'), [L.refused.some(function (r) { return /^voidDay: /.test(r); }), await L.ev('SAID.length>0'), x.on(fk), log().length], [true, true, false, n2]); }
+    L.refused.length = 0; await L.ev('VD.email="e_her' + H + '";VD.date="' + DAY + '";vdLook();0'); await wait(200); await L.until(IDLE); eq('ولا يفتح يومه', [L.refused.some(function (r) { return /^voidLook: /.test(r); }), await L.ev('!!VD.look')], [true, false]);
+    eq('ومفيش حرف اتكتب ولا إشعار', [JSON.stringify(x.w.sheets) === dir, (x.w.pushes || []).length - p0], [true, 0]); L.refused.length = 0;
+  }
   if (m.btn || j.app) {
     await L.ev('A.dayDate="";go("hrday");0'); await wait(150); await L.until(IDLE);
     if (j.app && k === 'board') eq('التطبيق القديم: زي النهارده، مفيش إلغاء عنده', [await L.ev('document.querySelectorAll("[onclick*=attVoid],[onclick*=voidday]").length'), L.acts.indexOf('admin'), L.acts.indexOf('voidDay')], [0, -1, -1]);
@@ -90,7 +101,7 @@ async function job(L, j) {
   eq('ولا طلب مرفوض', L.refused.filter(function (r) { return !/^(drive|photo: صورة غير معروفة)/.test(r); /* السيلفي في الشيت الوهمي مالهاش ملفات */ }), []); eq('أخطاء جافاسكربت', L.errs, []); console.log('✔ ' + q);
 }
 (async function () {
-  var want = process.argv.slice(2), js = JOBS.filter(function (j) { return !want.length || want.indexOf(j.k) >= 0; }), bad = 0, now = X.files(), old = X.files('6ba61a2');
+  var want = process.argv.slice(2), js = JOBS.filter(function (j) { return !want.length || want.indexOf(j.k) >= 0; }), bad = 0, now = X.files(), old = X.files('b39ff27');
   await Promise.all([0, 1, 2].map(async function () {
     while (js.length) { var j = js.shift(), L = await X.lab({ set: j.app ? old : now, api: function (u, b, l) { return reply(l, u, b); } });
       try { await job(L, j); } catch (e) { bad++; console.log('✘ ' + JSON.stringify(j) + ': ' + String(e.stack || e).slice(0, 900) + '\n  errs: ' + L.errs.join(' | ').slice(0, 500) + ' refused: ' + (L.refused || []).join(' | ').slice(0, 300) + ' alerts: ' + L.alerts.join('|').slice(0, 200)); } finally { await L.close(); } }
