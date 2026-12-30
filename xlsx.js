@@ -82,8 +82,8 @@ function saveFile(blob, name) {
   if (!navigator.canShare({ files: [f] })) return link();
   navigator.share({ files: [f] }).catch(function (e) { if (e.name !== 'AbortError') link(); });
 }
-/** يقرا ملف .xlsx: بيرجّع كل ورقة كصفوف من النصوص. من غير مكتبات. */
-function xlsxRead(buf) {
+/** يقرا ملف .xlsx: بيرجّع كل ورقة كصفوف من النصوص. من غير مكتبات. more(g, xml, sheet, styles): معلومات زيادة لمقايسة العطاءات (tenders-xl.js)، والناتج نفسه ما بيتغيّرش. */
+function xlsxRead(buf, more) {
   var b = new Uint8Array(buf), v = new DataView(buf), dec = new TextDecoder(), files = {}, e = b.length - 22, BAD = 'الملف مش Excel حديث. افتحه في Excel واحفظه بصيغة xlsx.';
   while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
   if (e < 0) return Promise.reject(new Error(BAD));
@@ -102,15 +102,15 @@ function xlsxRead(buf) {
   function xml(t) { return new DOMParser().parseFromString(t, 'text/xml'); }
   function all(x, tag) { return Array.prototype.slice.call(x.getElementsByTagNameNS('*', tag)); }
   function str(x) { return all(x, 't').filter(function (t) { return t.parentNode.localName !== 'rPh'; }).map(function (t) { return t.textContent; }).join(''); }
-  return Promise.all([text('xl/workbook.xml'), text('xl/_rels/workbook.xml.rels'), text('xl/sharedStrings.xml')]).then(function (r) {
+  return Promise.all([text('xl/workbook.xml'), text('xl/_rels/workbook.xml.rels'), text('xl/sharedStrings.xml'), more ? text('xl/styles.xml') : '']).then(function (r) {
     if (!r[0]) throw new Error(BAD);
     var rel = {}, sh = r[2] ? all(xml(r[2]), 'si').map(str) : [];
     all(xml(r[1]), 'Relationship').forEach(function (x) { var t = x.getAttribute('Target'); rel[x.getAttribute('Id')] = t[0] === '/' ? t.slice(1) : 'xl/' + t; });
     var ss = all(xml(r[0]), 'sheet');
     return Promise.all(ss.map(function (s) { return text(rel[s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')]); })).then(function (l) {
       // كل ورقة مصفوفة صفوف، واسمها في name
-      return l.map(function (t, k) { return { t: t, name: ss[k].getAttribute('name') || '' }; }).filter(function (x) { return x.t; }).map(function (x) {
-        var g = all(xml(x.t), 'row').map(function (row) {
+      return l.map(function (t, k) { return { t: t, name: ss[k].getAttribute('name') || '', s: ss[k] }; }).filter(function (x) { return x.t; }).map(function (x) {
+        var d = xml(x.t), g = all(d, 'row').map(function (row) {
           var out = [], i = -1;
           all(row, 'c').forEach(function (c) {
             var ref = (c.getAttribute('r') || '').replace(/\d/g, ''), ty = c.getAttribute('t'), val = all(c, 'v')[0];
@@ -119,7 +119,7 @@ function xlsxRead(buf) {
           });
           return Array.from(out, function (x) { return x == null ? '' : x; });
         });
-        g.name = x.name; return g;
+        g.name = x.name; if (more) more(g, d, x.s, r[3]); return g;
       });
     });
   });
