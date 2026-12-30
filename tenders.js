@@ -14,7 +14,7 @@ var TN_F = { type: 'النوع', name: 'الاسم', ext: 'نوع الملف', n
 var TN_MAX = 10 * 1024 * 1024; // السيرفر بيستلم الملف نص base64، أكبر بالتلت
 
 /** بيانات العطاءات للحساب ده بس. لو الحساب اتغيّر بتبدأ من الأول. */
-function tnS() { if (TN.me !== vMe()) TN = { me: vMe(), l: null, err: '', at: 0, run: null, t: {}, imp: {}, q: '', bq: '', ap: null, on: {}, files: {}, up: null, no: {} }; return TN; }
+function tnS() { if (TN.me !== vMe()) TN = { me: vMe(), l: null, err: '', at: 0, run: null, t: {}, imp: {}, q: '', bq: '', ap: null, on: {}, files: {}, up: null, no: {}, tries: {} }; return TN; }
 function tnId() {
   if (window.crypto.randomUUID) return crypto.randomUUID();
   var a = crypto.getRandomValues(new Uint8Array(16)); a[6] = a[6] & 15 | 64; a[8] = a[8] & 63 | 128;
@@ -23,8 +23,10 @@ function tnId() {
 /** ممكن يبقى ليه عطاءات: الإدارة الهندسية، والمالك ومجلس الإدارة. غيرهم ما بنسألش السيرفر عنهم. */
 function tnMay() { return !!PROF && PROF.status === 'active' && (isSuper() || techAll() || PROF.departments.some(function (d) { return isEng(d.id); })); }
 /** يظهر في القايمة؟ لمدير، أو موظف القسم، أو اللي ليه عطاء يشوفه. */
+var TN_TRY = false;
 function tnShow() {
-  tnKept(); if (!tnMay()) return false;
+  var k = tnKept(); if (!tnMay()) return false;
+  if (k && !TN_TRY && V.ready) { TN_TRY = true; setTimeout(tnBack, 0); } // الصفحة اتحملت من جديد، أو الدخول كان من المسار الخفيف
   var s = tnS(); if (!s.l && !s.err && !s.run) setTimeout(function () { tnListGet().catch(function () { }); }, 0);
   return memberOf('eng_tender') || tnMgr() || !!s.l && (s.l.create || s.l.list.length > 0);
 }
@@ -86,13 +88,26 @@ function tnSettle(id, ids) {
   var go = function (i) { return i >= l.length ? Promise.resolve() : tnSend(c, id, l.slice(i, i + 100), true).catch(function (e) { if (l.slice(i, i + 100).some(function (o) { return c.pend[o.op]; })) throw e; }).then(function () { return go(i + 100); }); };
   return go(0);
 }
+function tnSameData(d, x) { return Object.keys(d || {}).every(function (k) { var a = d[k], b = (x || {})[k]; return (a || a === 0 ? a : '') === (b || b === 0 ? b : ''); }); }
+/** عمليات ردها ضاع والمستخدم غيّر كلامه أو سابها: ما بتتبعتش تاني. بنسحب، واللي وصلت منها بنكمّل عليها، واللي ما وصلتش بتتنسي. */
+function tnLook(id, ids) {
+  var c = tnCur(id), l = Object.keys(c.pend).map(function (k) { return c.pend[k]; }).filter(function (o) { return ids.indexOf(o.id) >= 0; }); if (!l.length) return Promise.resolve();
+  return tnPull(id).then(function () {
+    l.forEach(function (o) {
+      var i = c.items[o.id]; delete c.pend[o.op];
+      if (i && i.upd === vMe() && i.ver > o.base && !!i.del === !!o.del && (o.del || tnSameData(o.data, i.data))) c.last[o.id] = { op: o.op, base: o.base, ver: i.ver, st: 'ok', data: JSON.stringify(o.data || null), del: !!o.del };
+    });
+  }, function (e) { if (e.shut) return tnSettle(id, ids); throw tnAuth(e) ? e : tnE(TN_LOST, 'lost'); }); // العطاء اتقفل عليه: السيرفر بيقول العملية حصل فيها إيه
+}
 /** op = {id, kind, base, data, del}. base = النسخة اللي المستخدم شافها. لو نسختنا إحنا دخلت بعدها، بنكمّل عليها من غير تعارض مع نفسنا. */
 function tnPush(id, ops) {
-  var c = tnCur(id), out = [];
-  return tnSettle(id, ops.map(function (o) { return o.id; })).then(function () {
+  var c = tnCur(id), out = [], old = {}, same = [], diff = [];
+  ops.forEach(function (o) { old[o.id] = c.last[o.id]; Object.keys(c.pend).forEach(function (k) { var x = c.pend[k]; if (x.id === o.id) (!!x.del === !!o.del && JSON.stringify(x.data || null) === JSON.stringify(o.data || null) ? same : diff).push(o.id); }); });
+  same = same.filter(function (x) { return diff.indexOf(x) < 0; });
+  return tnLook(id, diff).then(function () { return tnSettle(id, same); }).then(function () {
     ops = ops.map(function (o) {
       o = Object.assign({}, o, { op: tnId() }); if (o.del) o.seen = c.seq; var p = c.last[o.id];
-      if (p && p.base === o.base) { if (p.data === JSON.stringify(o.data || null) && p.del === !!o.del && p.st !== 'conflict') return Object.assign(o, { was: p }); o.prev = p.op; if (p.ver) o.base = p.ver; } return o;
+      if (p && p.base === o.base) { if (p.data === JSON.stringify(o.data || null) && p.del === !!o.del && (p !== old[o.id] || p.st === 'ok' || p.st === 'same')) return Object.assign(o, { was: p }); o.prev = p.op; if (p.ver) o.base = p.ver; } return o;
     });
     var todo = ops.filter(function (o) { return !o.was; });
     var go = function (i) { return i >= todo.length ? null : tnSend(c, id, todo.slice(i, i + 100)).then(function (r) { out = out.concat(r); return go(i + 100); }); };
@@ -157,7 +172,8 @@ function tnSubmit() {
     if (f.req && (x === '' || x === null)) bad = bad || (f.t === 'file' ? 'اختار الملف الأول.' : 'اكتب «' + f.l + '»');
   });
   if (bad) return tnErr(bad);
-  var b = $('tn_go'), on = function (y) { F.on = y; if (!tnOpenF(F)) return; b.disabled = y; if (y) b.setAttribute('data-busy', ''); else b.removeAttribute('data-busy'); b.querySelector('span').textContent = y ? 'بحفظ…' : 'حفظ'; };
+  // الخانات بتتقفل وقت الحفظ: اللي يتكتب بعد الإرسال مش هيتحفظ
+  var b = $('tn_go'), on = function (y) { F.on = y; if (!tnOpenF(F)) return; Array.prototype.forEach.call(document.querySelectorAll('#vm .tnf input, #vm .tnf select, #vm .tnf textarea'), function (x) { x.disabled = y; }); b.disabled = y; if (y) b.setAttribute('data-busy', ''); else b.removeAttribute('data-busy'); b.querySelector('span').textContent = y ? 'بحفظ…' : 'حفظ'; };
   on(true); $('tn_err').innerHTML = '';
   Promise.resolve().then(function () { return F.save(o); }).then(function (m) {
     F.on = false; if (tnOpenF(F)) { TN.f = null; vClose(); } if (m !== false) toast(m || '✔ اتحفظ', m && m.length > 25 ? 6000 : 3000); tnStale(); tnDraw();
@@ -176,7 +192,7 @@ var TN_KEEP = 'tn_keep';
 /** اللي متساب من قبل الدخول. لو مش بتاع الحساب ده بيتمسح. */
 function tnKept() {
   var k = null; try { k = JSON.parse(sessionStorage.getItem(TN_KEEP) || 'null'); } catch (e) { }
-  if (k && PROF && k.me !== vMe()) { tnUnkeep(); k = null; } return k;
+  if (k && (PROF && k.me !== vMe() || !(Date.now() - k.at < 36e5))) { tnUnkeep(); k = null; } return k; // ساعة بالكتير
 }
 function tnUnkeep() { try { sessionStorage.removeItem(TN_KEEP); } catch (e) { } }
 /** قبل شاشة الدخول: الفورم المفتوح باسم الحساب. الملف المختار نفسه ما بيتحفظش. */
@@ -186,12 +202,12 @@ function tnKeep() {
     if (F.keep && V.fm && V.fm.dirty) { var c = F.keep.id && TN.t[F.keep.id], st = F.keep.st; /* مش tnCur: الحساب خرج خلاص، وtnS هتفضّي كل حاجة */ o = { me: F.me, path: V.p, k: F.keep.k, id: F.keep.id, a: F.keep.a, st: st, v: tnVals(F), file: F.fields.some(function (f) { return f.t === 'file' && $('tn_' + f.k).files.length; }), pend: c ? Object.keys(c.pend).map(function (x) { return c.pend[x]; }).filter(function (x) { return x.id === st.rid; }) : [] }; }
     TN.f = null; vClose();
   } else if (TNX.keep) o = TNX.keep();
-  if (!o) return;
-  try { sessionStorage.setItem(TN_KEEP, JSON.stringify(o)); } catch (e) { try { sessionStorage.setItem(TN_KEEP, JSON.stringify({ me: o.me, path: o.path, id: o.id, k: 'big' })); } catch (e2) { } }
+  if (!o) return; o.at = Date.now();
+  try { sessionStorage.setItem(TN_KEEP, JSON.stringify(o)); } catch (e) { try { sessionStorage.setItem(TN_KEEP, JSON.stringify({ at: o.at, me: o.me, path: o.path, id: o.id, k: 'big' })); } catch (e2) { } }
 }
 /** بعد الدخول بنفس الحساب: الصفحة بتتفتح والكلام بيرجع مكانه. */
 function tnBack() {
-  var k = tnKept(); if (!k || TN.back) return; TN.back = true;
+  var k = tnKept(); if (!k || !PROF || tnS().back) return; TN.back = true;
   Promise.resolve(V.ready ? 0 : vLoad()).then(function () { vgo(k.path); return k.id ? tnPull(k.id) : tnListGet(); }).then(function () {
     TN.back = false; tnUnkeep(); tnDraw();
     if (k.k === 'big') return toast('ملف المقايسة أكبر من إننا نحفظه مؤقتًا. اختار ملف Excel تاني.', 7000);
@@ -408,28 +424,35 @@ function tnCanUp(f) { return tnBig(f) || (TN.up ? 'فيه ملف بيترفع د
 /** بيرفع الملف على سجل اتعمل للملف ده بالذات، فأي ملف على السجل ده يبقى هو. بيرجّع ok أو held، والرسالة من رد السيرفر. */
 function tnUp(id, rid, f, olds) {
   var s = tnS(), c = tnCur(id); s.up = { id: id, rid: rid }; s.on[rid] = 'up'; s.files[rid] = { f: f, olds: olds || [] }; tnDraw(id);
-  var there = function () { return tnPull(id).then(function () { return !!(c.items[rid] && c.items[rid].file); }, function (e) { if (tnAuth(e)) throw e; return false; }); };
+  var there = function () { return tnPull(id).then(function () { var x = c.items[rid]; if (x && x.del) throw tnE(TN_GONE, 'gone'); return !!(x && x.file); }, function (e) { if (tnAuth(e)) throw e; return false; }); };
   return there().then(function (y) { // المحاولة اللي فاتت وصلت والرد ضاع
     if (y) return 'ok';
     return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { no(tnE('مش قادر أقرا الملف. اختاره تاني.')); }; r.readAsDataURL(f); })
       .then(function (b) { return tnDrive('upload', id, { item: rid, b64: b, size: f.size, mime: TN_MIME[tnExt(f)] || 'application/octet-stream' }); })
       .then(function (r) { if (!r || r.status !== 'ok' && r.status !== 'held' || typeof r.file !== 'string' || !r.file) throw tnE(TN_ODDF); return there().then(function (z) { if (r.status === 'ok' && !z && c.d) throw tnE(TN_ODDF); return r.status; }); })
-      .catch(function (e) { if (tnAuth(e)) throw e; return there().then(function (z) { if (z) return 'ok'; throw e; }); });
+      .catch(function (e) { if (tnAuth(e) || e.gone) throw e; return there().then(function (z) { if (z) return 'ok'; throw e; }); });
   }).then(function (st) {
     var o = s.files[rid].olds; delete s.files[rid]; if (st !== 'ok') return st;
-    // السجل القديم الفاضي: بعد ما الجديد اتأكد، ولو لسه فاضي
-    var dead = o.map(function (x) { return c.items[x]; }).filter(function (x) { return x && !x.del && !x.file; }); return (dead.length ? tnPush(id, dead.map(function (x) { return { id: x.id, kind: 'doc', base: x.ver, del: true }; })).then(function () { return tnPull(id); }).catch(tnQuiet) : Promise.resolve()).then(function () { return st; });
-  }).then(function (st) { end(); return st; }, function (e) { end(); throw e; });
+    // السجل القديم الفاضي: بعد ما الجديد اتأكد، ولو لسه فاضي، وبتاع نفس الشخص بس. سجل الزميل ممكن ملفه لسه بيترفع
+    var dead = o.map(function (x) { return c.items[x]; }).filter(function (x) { return x && !x.del && !x.file && x.by === vMe(); }); return (dead.length ? tnPush(id, dead.map(function (x) { return { id: x.id, kind: 'doc', base: x.ver, del: true }; })).then(function () { return tnPull(id); }).catch(tnQuiet) : Promise.resolve()).then(function () { return st; });
+  }).then(function (st) { end(); return st; }, function (e) { if (e.gone) { delete s.files[rid]; e.at = [id, c.items[rid].data, f]; } end(); throw e; });
   function end() { s.up = null; delete s.on[rid]; tnStale(); if (s === TN) tnDraw(id); }
 }
 function tnUpSay(p) {
-  return p.then(function (st) { toast(st === 'held' ? 'الملف وصل ومستني قرار المدير.' : '✔ الملف اترفع', st === 'held' ? 6000 : 3000); return st; }, function (e) { if (tnAuth(e)) { fail(e); throw e; } toast(e.message === TN_ODDF ? e.message : 'المستند متسجّل، بس الملف ما اترفعش: ' + e.message, 7000); throw e; });
+  var s = TN; return p.then(function (st) { toast(st === 'held' ? 'الملف وصل ومستني قرار المدير.' : '✔ الملف اترفع', st === 'held' ? 6000 : 3000); return st; }, function (e) { if (tnAuth(e)) { fail(e); throw e; } if (e.gone) { if (s === TN) tnGone.apply(null, e.at); throw e; } toast(e.message === TN_ODDF ? e.message : 'المستند متسجّل، بس الملف ما اترفعش: ' + e.message, 7000); throw e; });
+}
+var TN_GONE = 'المستند ده اتمسح وقت الرفع، فملفك مش ظاهر في العطاء. ضيفه كمستند جديد.';
+/** السجل اتمسح والملف بيترفع. فورم مفتوح ما بيتقفلش علشان الرسالة. */
+function tnGone(id, d, f) {
+  if ($('vm') && !$('vm').classList.contains('hide')) return toast(TN_GONE, 8000);
+  TN.take = function () { vClose(); tnAddFile(id, Object.assign({}, d, { ext: tnExt(f) }), f, []).catch(tnQuiet); };
+  vModal('المستند اتمسح وقت الرفع', '<p>حد مسح المستند ده وملفك بيترفع، فملفك مش ظاهر في العطاء.</p><p class="nt">' + esc(tnName(d)) + '</p><div class="vacts"><button class="btn" onclick="TN.take()">' + ic('plus') + '<span>ضيفه كمستند جديد</span></button><button class="btn secondary" onclick="vClose()">' + ic('x') + '<span>مش محتاجه</span></button></div>', '');
 }
 function tnRetry(id, rid) { var x = TN.files[rid], bad = x ? tnCanUp(x.f) : 'اختار الملف تاني.'; if (bad) return toast(bad, 5000); tnUpSay(tnUp(id, rid, x.f, x.olds)).catch(tnQuiet); }
-/** سجل جديد برقم جديد للملف ده، وبعدين الرفع عليه. */
-function tnAddFile(id, d, f, olds) {
-  var rid = tnId();
-  return tnPush(id, [{ id: rid, kind: 'doc', base: 0, data: { type: d.type, name: d.name, note: d.note || '', ext: tnExt(f) } }]).then(function () { return tnUpSay(tnUp(id, rid, f, olds)); }, function (e) { if (tnAuth(e)) fail(e); else toast('الملف ما اترفعش: ' + e.message, 6000); throw e; });
+/** سجل جديد برقم جديد للملف ده، وبعدين الرفع عليه. from = السجل اللي اتداس منه: لو تسجيل السجل ردّه ضاع، المحاولة اللي بعدها بنفس الرقم. */
+function tnAddFile(id, d, f, olds, from) {
+  var s = tnS(), rid = from && s.tries[from] || tnId(); if (from) s.tries[from] = rid;
+  return tnPush(id, [{ id: rid, kind: 'doc', base: 0, data: { type: d.type, name: d.name, note: d.note || '', ext: tnExt(f) } }]).then(function () { if (from) delete s.tries[from]; return tnUpSay(tnUp(id, rid, f, olds)); }, function (e) { if (tnAuth(e)) fail(e); else toast('الملف ما اترفعش: ' + e.message, 6000); throw e; });
 }
 /** «ارفع الملف» على سجل فاضي، أو «نسخة جديدة» لسجل عليه ملف. مفيش تبديل في مكانه: اختيار ملف = سجل جديد، فمحدش بيغطي على حد. */
 function tnNewFile(id, rid, input) {
@@ -440,7 +463,7 @@ function tnNewFile(id, rid, input) {
     var x = c.items[rid]; free();
     if (!had && x && x.file) return tnTaken(id, rid, x.data, f);
     var olds = had ? [] : [rid].concat(s.files[rid] ? s.files[rid].olds : []);
-    return tnAddFile(id, d.data, f, olds).then(function (st) { if (had && st === 'ok') return tnOldOut(id, rid); }, tnQuiet);
+    return tnAddFile(id, d.data, f, olds, rid).then(function (st) { if (had && st === 'ok') return tnOldOut(id, rid); }, tnQuiet);
   }, function (e) { free(); if (tnAuth(e)) return fail(e); toast('الملف ما اترفعش: ' + e.message, 5000); });
 }
 function tnTaken(id, rid, d, f) {

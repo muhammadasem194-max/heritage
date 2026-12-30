@@ -332,7 +332,7 @@ function signOut() {
     return most(need(['push.js?v=' + V]).then(function () { return PUSH.disable(); }).catch(function () { }));
   }).then(function () { return most(signOutNow()); }).then(function () { location.reload(); }, function () { noFiles(); });
 }
-function signOutNow() { var out = SB.signOut(); PROF = null; A.me = null; A.stale = false; A.next = null; ATT_EARLY = null; ASKED = false; S.view = 'home'; render(); return out; }
+function signOutNow() { try { sessionStorage.removeItem('tn_keep'); } catch (e) { } var out = SB.signOut(); PROF = null; A.me = null; A.stale = false; A.next = null; ATT_EARLY = null; ASKED = false; S.view = 'home'; render(); return out; }
 
 // ---------- الحضور ----------
 /** بياناتي وبيانات الحضور والمكان بيبدأوا مع بعض. الشاشة نفسها attMe في attend-me.js. */
