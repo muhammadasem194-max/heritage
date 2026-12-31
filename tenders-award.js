@@ -64,7 +64,7 @@ function tnaNew(id, c, t, s, a) {
 function tnaAsk1(id) {
   var S0 = tnS(), s = tnaS(id), k = 'ak' + id, pid = s.pid; if (S0.on[k] || S0.on['aw' + id]) return;
   S0.on[k] = 'ask'; s.msg = ''; tnDraw(id);
-  tnTime((S0.run || Promise.resolve()).then(tnQuiet, tnQuiet).then(tnListGet), 30000).then(function (l) { return l.odd ? tnE(TN_ODD) : ''; }, function (e) { return e; }).then(function (e) {
+  tnTime((S0.run || Promise.resolve()).then(tnQuiet, tnQuiet).then(tnListGet), 30000).then(function () { return ''; }, function (e) { return e; }).then(function (e) {
     delete S0.on[k]; if (S0 !== TN) return; if (e && tnAuth(e)) { tnDraw(id); return fail(e); }
     if (e) s.msg = navigator.onLine === false ? 'مفيش نت، وما اتغيّرش حاجة. لما النت يرجع جرّب تاني.' : 'ما قدرناش نتأكد إن المشروع مش مربوط بعطاء تاني. ما اتغيّرش حاجة، جرّب تاني.';
     tnDraw(id); if (e || S.view !== 'x' || V.p !== 'tender/' + id + '/award' || s.pid !== pid || !s.ask) return;

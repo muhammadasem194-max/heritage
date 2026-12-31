@@ -1312,6 +1312,7 @@
     'ما اتأكدش إنه اتحفظ. النت وقف قبل ما الرد يوصل. جرّب تاني.': 'Not confirmed as saved. The connection dropped before the reply arrived. Try again.',
     'مفيش نت، ما اتحفظش. لما النت يرجع جرّب تاني.': 'No internet, not saved. Try again when you are back online.',
     'السيرفر رد رد مش مفهوم، ومش متأكدين إنه اتحفظ. جرّب تاني.': 'The server sent an unclear reply, so we cannot confirm it was saved. Try again.',
+    'السيرفر رد رد مش مفهوم. جرّب تاني.': 'The server sent an unclear reply. Try again.',
     'السيرفر رد رد مش مفهوم، والملف مش متأكد إنه اترفع.': 'The server sent an unclear reply, so we cannot confirm the file was uploaded.',
     'ما اتحفظش. جرّب تاني.': 'Not saved. Try again.',
     'إنت عدّلت نفس السجل من مكان تاني. النسختين اتحفظوا، واختاروا من تبويب «محتاج قرار».': 'You edited this record from another device. Both versions are saved. Choose in the Needs a decision tab.',

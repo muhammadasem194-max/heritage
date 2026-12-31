@@ -38,7 +38,7 @@ var TN_LIST_MS = 25000; // طلب علّق ومارجعش كان بيفضل ما
 function tnListGet() {
   var s = tnS(), n, p; if (s.run) return s.run; n = s.ln = (s.ln || 0) + 1;
   return s.run = p = tnTime(vRpc('tn_list').then(function (l) {
-    if (!l || !Array.isArray(l.list)) l = { create: false, list: [], odd: true }; /* رد غير متوقع ما يوقّعش القايمة الجانبية */
+    if (!l || !Array.isArray(l.list)) throw tnE('السيرفر رد رد مش مفهوم. جرّب تاني.'); // رد غير متوقع مش معناه «مفيش عطاءات»: القديم بيفضل
     if (s !== TN || s.me !== vMe() || n < (s.lg || 0)) return l;
     var had = JSON.stringify(s.l), nav = !s.l; s.lg = n; s.l = l; s.err = ''; if (s.run === p) { s.run = null; s.at = Date.now(); } else if (s.at && !s.run) s.at = Date.now();
     if (nav) drawNav(); if (had !== JSON.stringify(l)) tnDraw(); return l;
