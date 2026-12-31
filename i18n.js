@@ -287,6 +287,7 @@
     'النت بطيء أو سيرفر الدخول مش بيرد. إنت لسه داخل بحسابك. جرّب تاني بعد شوية.': 'The internet is slow or the sign-in server is not responding. You are still signed in. Try again shortly.',
     'الرد اتأخر. بتأكد من السيرفر إن البصمة وصلت، ما تقفلش التطبيق…': 'The reply is late. Checking with the server that your punch arrived, keep the app open…',
     'البصمة لسه ما اتأكدتش:': 'Your punch is not confirmed yet:',
+    'ممكن تكون اتسجّلت، بس يوم الشغل اتبدّل ومش هينفع نتأكد من هنا. ما تسجّلهاش تاني، وراجع الموارد البشرية.': 'It may have been recorded, but the work day has changed and it cannot be checked from here. Do not punch it again, and check with HR.',
     'السيرفر ردّ، والبصمة لسه مش ظاهرة عنده. سجّل تاني دلوقتي. لو الأولى كانت وصلت، مش هتتسجّل مرتين.': 'The server replied, and the punch is not there yet. Punch again now. If the first one did arrive, it will not be recorded twice.',
     'النت ضعيف أو مقطوع، وما قدرناش نسأل السيرفر. ممكن تكون اتسجّلت. لما النت يرجع افتح الحضور وشوف حالتك، ولو مش متسجّلة سجّل تاني. مش هتتسجّل مرتين.': 'The internet is weak or down, and we could not ask the server. Your punch may have been recorded. When the internet is back, open attendance and check your status. If it is not there, punch again. It will not be recorded twice.',
     'مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.': 'No internet connection, or the attendance server is not responding. Try again.',
