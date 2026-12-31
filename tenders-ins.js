@@ -35,7 +35,7 @@ function tniBoq(c, d) { var b = d.boq && c.items[d.boq]; return b ? '<span>بن�
 function tniSrc(id, p) {
   if (TNO.src[p.id]) return Promise.resolve(TNO.src[p.id]);
   return (p.wait && p.wait.ph ? tnoPhoto(p.id).then(function (x) { return x && x.d; }) : Promise.resolve(null)).then(function (d) {
-    if (d) return d; if (!p.file) throw tnE('الصورة لسه ما اترفعتش من الموبايل اللي صوّرها.');
+    if (d) return d; if (!p.file) throw tnE(p.wait ? 'الصورة ما اتفتحتش. جرّب تاني.' : 'الصورة لسه ما اترفعتش من الموبايل اللي صوّرها.');
     return tnDrive('read', id, { id: p.file }).then(function (r) { if (!r || typeof r.b64 !== 'string' || !r.b64) throw tnE('الصورة ما اتفتحتش. جرّب تاني.'); return r.b64; });
   }).then(function (d) {
     var k = Object.keys(TNO.src); if (k.length > 30) delete TNO.src[k[0]]; // صور كتير بتملا ذاكرة الموبايل
@@ -84,11 +84,12 @@ function tniPics(id, m, parent, w, role) {
 function tniTab(id, c, t, w) {
   var sub = V.p.split('/')[3] || '', m = tniAll(id), dr = tniDraft(), h = tnoBar(id); setTimeout(function () { tniLoad(id); }, 0);
   if (dr && dr.id === id && !tnOpenF(TN.f)) h += '<div class="alert warn row"><span class="grow">فيه كلام كتبته وما اتحفظش.</span>' + vBtn('كمّله', 'tniResume()', 'edit', 'pri') + vBtn('سيبه', 'tniUndraft();tnDraw()', 'x', 'ghost') + '</div>';
+  if (sub !== 'list' && w) h += '<div class="muted" style="margin-bottom:10px">الصورة بتتحفظ بعد ما ترجع من الكاميرا للتطبيق.</div>';
   if (sub === 'list') return tniBack(id, '') + h + tniList(tniKids(m, 'place').concat(tniKids(m, 'damage')));
   if (sub) { var p = m[sub]; return p && p.kind === 'place' ? h + tniPlace(id, c, m, p, w) : tniBack(id, '') + h + vEmpty('المكان ده اتمسح أو مش موجود.'); }
   var a = '\'' + id + '\'', site = tniKids(m, 'site'), qs = tniKids(m, 'question'), st = tnAll(c, 'step'), dm = tniKids(m, 'damage');
   h += '<div class="vtwo"><div>' + vSec('١. الموقع', site.length ? site.map(function (s) {
-    var d = s.data, g = typeof d.lat === 'number'; return '<div class="vpr tnd"><span class="grow">' + (d.address ? '<b class="nt">' + esc(d.address) + '</b>' : '') + (g ? '<small><span class="nt" dir="ltr">' + d.lat.toFixed(6) + ', ' + d.lng.toFixed(6) + '</span>' + (d.acc ? ' · <span>الدقة</span> <b class="vn">' + Math.round(d.acc) + '</b> <span>متر</span>' : '') + '</small>' : '<span class="vb wait">من غير إحداثيات</span>') + (d.note ? '<small class="nt">' + esc(d.note) + '</small>' : '') + tniState(s) + tniPics(id, m, s.id, w, 'general') + '</span><span class="vacts">' + (g ? '<a class="btn small ghost" target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + d.lat + ',' + d.lng + '">' + ic('pin') + '<span>الخريطة</span></a>' : '') + (w ? tnIcon('edit', 'تعديل', 'tniSite(' + a + ',\'' + s.id + '\')') : '') + '</span></div>';
+    var d = s.data, g = typeof d.lat === 'number'; return '<div class="vpr tnd"><span class="grow">' + (d.address ? '<b class="nt">' + esc(d.address) + '</b>' : '') + (g ? '<small><span class="nt" dir="ltr">' + d.lat.toFixed(6) + ', ' + d.lng.toFixed(6) + '</span>' + (d.acc ? ' · <span>الدقة</span> <b class="vn">' + Math.round(d.acc) + '</b> <span>متر</span>' + (tniFar(d) ? ' <span class="vb wait">الموقع تقريبي</span>' : '') : '') + '</small>' : '<span class="vb wait">من غير إحداثيات</span>') + (d.note ? '<small class="nt">' + esc(d.note) + '</small>' : '') + tniState(s) + tniPics(id, m, s.id, w, 'general') + '</span><span class="vacts">' + (g ? '<a class="btn small ghost" target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + d.lat + ',' + d.lng + '">' + ic('pin') + '<span>الخريطة</span></a>' : '') + (w ? tnIcon('edit', 'تعديل', 'tniSite(' + a + ',\'' + s.id + '\')') : '') + '</span></div>';
   }).join('') : vEmpty('لسه ما اتسجلش مكان الموقع.'), w && !site.length ? vBtn('سجّل الموقع', 'tniSite(' + a + ')', 'pin', 'pri') : '') +
     tniPlaces(id, m, 'facade', '٢. الواجهات', 'ابدأ بواجهة: صورة عامة، وبعدها علّم التلف عليها.', w) + tniPlaces(id, m, 'space', '٣. الفراغات الداخلية', 'سجّل كل فراغ بدوره، وجواه الحوائط والسقف والأرضية.', w) + '</div><div>' +
     vSec('٤. الأسئلة الناقصة', qs.length ? qs.map(function (q) { return tniQ(id, m, q, w); }).join('') : vEmpty('مفيش أسئلة متسجلة.'), w ? vBtn('سؤال جديد', 'tniQForm(' + a + ')', 'plus') : '') +
@@ -124,10 +125,17 @@ function tniQ(id, m, q, w) {
   var d = q.data, p = q.parent && m[q.parent], b = '\'' + id + '\',\'' + (q.parent || '') + '\',\'' + q.id + '\'';
   return '<div class="vpr tnd"><span class="grow"><b class="nt">' + esc(d.text) + '</b> <span class="vb ' + (d.closed ? 'ok' : 'wait') + '">' + (d.closed ? 'اتقفل' : 'مفتوح') + '</span>' + tniState(q) + (p && p.kind === 'place' ? '<small>' + tniCode(p) + '</small>' : '') + (d.answer ? '<small><span>الإجابة:</span> <span class="nt">' + esc(d.answer) + '</span></small>' : '') + tniPics(id, m, q.id, w) + '</span>' + (w ? '<span class="vacts">' + tnIcon('edit', 'تعديل', 'tniQForm(' + b + ')') + tnIcon('trash', 'مسح', 'tniDel(\'' + id + '\',\'' + q.id + '\')', q.id) + '</span>' : '') + '</div>';
 }
+/** الدقة أضعف من 100 متر: بيتحفظ، بس بنقول إنه تقريبي. */
+function tniFar(d) { return typeof d.lat === 'number' && d.acc > 100; }
 /** قبل ما تمشي: الناقص من المعاينة، من السجلات نفسها. */
 function tniLeave(id, c, m, site, qs, st) {
   var P = 'tender/' + id + '/', ph = function (i, r) { return tniKids(m, 'photo', i.id, r && function (x) { return x.data.role === r; }).length; }, no = [], add = function (t, l) { if (l.length) no.push([t, l.length, l[0]]); }, all = tniKids(m, 'place'), go = function (p) { return P + 'ins/' + p.id; };
-  if (!site.some(function (s) { return typeof s.data.lat === 'number'; })) no.push(['إحداثيات الموقع لسه ما اتسجلتش', 0, P + 'ins']);
+  var mine = tnoMine(id), dr = tniDraft(), cf = c.d ? c.d.conflicts.length : 0, geo = site.filter(function (s) { return typeof s.data.lat === 'number'; });
+  if (mine.length) no.push(['حاجات لسه على الموبايل وما وصلتش السيرفر', mine.length, P + 'ins']);
+  if (dr && dr.id === id) no.push(['كلام كتبته وما اتحفظش', 0, P + 'ins']);
+  if (cf) no.push(['سجلات عليها نسختين، ومحتاجة تختاروا', cf, P + 'fix']);
+  if (geo.length && geo.every(function (s) { return tniFar(s.data); })) no.push(['الموقع تقريبي. حدده تاني لو تقدر. الدقة بالمتر:', Math.round(Math.min.apply(null, geo.map(function (s) { return s.data.acc; }))), P + 'ins']);
+  if (!geo.length) no.push(['إحداثيات الموقع لسه ما اتسجلتش', 0, P + 'ins']);
   if (!all.some(tniIs('facade'))) no.push(['مفيش ولا واجهة متسجلة', 0, P + 'ins']);
   if (!all.some(tniIs('space'))) no.push(['مفيش ولا فراغ داخلي متسجل', 0, P + 'ins']);
   add('أماكن من غير صورة عامة', all.filter(function (p) { return !ph(p, 'general'); }).map(go));
@@ -159,30 +167,31 @@ V.P.tnproj = function (pid) {
 };
 
 // ================= الفورمات =================
-var TNI_DR = 'tn_draft';
+function tniDK() { return 'tn_draft_' + vMe(); } // لكل حساب مسودته
 /** الكلام اللي بيتكتب بيتحفظ مع كل حرف: لو الموبايل قفل التطبيق في النص، بيرجع. باسم الحساب، ومن غير صور. */
-function tniDraft() { var d = null; try { d = JSON.parse(localStorage.getItem(TNI_DR) || 'null'); } catch (e) { } return d && d.me === vMe() ? d : null; }
-function tniUndraft() { try { localStorage.removeItem(TNI_DR); } catch (e) { } }
+function tniDraft() { var d = null; try { d = JSON.parse(localStorage.getItem(tniDK()) || 'null'); } catch (e) { } return d && d.me === vMe() ? d : null; }
+/** rid: بيمسح مسودة السجل ده بس. ممكن تكون نافذة تانية بتكتب في غيره. */
+function tniUndraft(rid) { var d = tniDraft(); if (rid && d && d.st.rid !== rid) return; try { localStorage.removeItem(tniDK()); } catch (e) { } }
 function tniResume() { var d = tniDraft(); if (d) { TNX.open[d.k].apply(null, d.a.concat([d])); V.fm.dirty = true; } }
 /** أي فورم معاينة: بيحفظ على الموبايل، والمسودة بتتمسح بعد الحفظ أو لو المستخدم قفل من غير حفظ. */
 function tniOpen(title, fields, v, k, id, a, st, save) {
-  tnForm(title, fields, v, function (o) { return Promise.resolve(save(o)).then(function (m) { tniUndraft(); return m; }); }, '', { k: k, id: id, a: a, st: st });
-  var F = TN.f, keep = function () { if (tnOpenF(F)) try { localStorage.setItem(TNI_DR, JSON.stringify({ me: vMe(), id: id, k: k, a: a, st: st, v: tnVals(F) })); } catch (e) { } }, f = document.querySelector('#vm .tnf');
+  tnForm(title, fields, v, function (o) { return Promise.resolve(save(o)).then(function (m) { tniUndraft(st.rid); return m; }); }, '', { k: k, id: id, a: a, st: st });
+  var F = TN.f, keep = function () { if (tnOpenF(F)) try { localStorage.setItem(tniDK(), JSON.stringify({ me: vMe(), id: id, k: k, a: a, st: st, v: tnVals(F) })); } catch (e) { } }, f = document.querySelector('#vm .tnf');
   f.addEventListener('input', keep, true); f.addEventListener('change', keep, true); F.keepNow = keep; return F;
 }
 function tniOld(id, rid) { return rid ? tniAll(id)[rid] : null; }
 /** النسخة اللي المستخدم شايفها: لو ليه تعديل لسه على الموبايل، الأساس بتاعه هو. */
-function tniSt(old, back) { return back ? back.st : { rid: old ? old.id : tnId(), base: old ? old.wait && old.wait.kind !== 'photo' ? old.wait.base : old.ver : 0 }; }
+function tniSt(old, back) { return back ? back.st : { rid: old ? old.id : tnId(), base: old ? old.wait ? old.wait.base : old.ver : 0, op: old && old.wait ? old.wait.op : '' }; }
 
 function tniSite(id, rid, back) {
   var old = tniOld(id, rid), d = old ? old.data : {}, v = back ? back.v : { pos: typeof d.lat === 'number' ? [d.lat, d.lng, d.acc || 0].join() : '', address: d.address, note: d.note }, st = tniSt(old, back);
-  tniOpen('الموقع', [{ k: 'pos', l: 'الإحداثيات', t: 'raw', full: 1, html: '<div class="vacts"><button type="button" class="btn small secondary" id="tn_gps" onclick="tniGps(this)">' + ic('pin') + '<span>هات مكاني دلوقتي</span></button><span class="nt" dir="ltr" id="tn_posv"></span></div>' }, { k: 'address', l: 'العنوان', full: 1, max: 300 }, { k: 'note', l: 'ملاحظة', t: 'area', max: 1000 }], v, 'site', id, [id, rid || ''], st, function (o) {
+  tniOpen('الموقع', [{ k: 'pos', l: 'الإحداثيات', t: 'raw', full: 1, html: '<div class="vacts"><button type="button" class="btn small secondary" id="tn_gps" onclick="tniGps(this)">' + ic('pin') + '<span>هات مكاني دلوقتي</span></button><span class="nt" dir="ltr" id="tn_posv"></span></div><div class="alert warn hide" id="tn_far">الموقع تقريبي. اطلع مكان مكشوف وحدد تاني لو تقدر.</div>' }, { k: 'address', l: 'العنوان', full: 1, max: 300 }, { k: 'note', l: 'ملاحظة', t: 'area', max: 1000 }], v, 'site', id, [id, rid || ''], st, function (o) {
     if (!o.pos && !o.address) throw new Error('سجّل الإحداثيات أو العنوان.'); var p = o.pos ? o.pos.split(',').map(Number) : null, x = { address: o.address, note: o.note }; if (p) { x.lat = p[0]; x.lng = p[1]; if (p[2]) x.acc = p[2]; }
     return tnoSave(id, 'site', st, null, x);
   }); tniPosSay();
 }
 TNX.open.site = tniSite;
-function tniPosSay() { var p = $('tn_pos').value.split(','); $('tn_posv').textContent = p[1] ? (+p[0]).toFixed(6) + ', ' + (+p[1]).toFixed(6) + (+p[2] ? ' ±' + p[2] + 'm' : '') : ''; }
+function tniPosSay() { var p = $('tn_pos').value.split(','); $('tn_posv').textContent = p[1] ? (+p[0]).toFixed(6) + ', ' + (+p[1]).toFixed(6) + (+p[2] ? ' ±' + Math.round(p[2]) + 'm' : '') : ''; $('tn_far').classList.toggle('hide', !(+p[2] > 100)); }
 function tniGps(b) {
   var F = TN.f; b.disabled = true; b.querySelector('span').textContent = 'بحدد المكان…';
   attGetPos().then(function (p) { if (!tnOpenF(F)) return; $('tn_pos').value = [p.lat, p.lng, p.acc].join(); V.fm.dirty = true; tniPosSay(); F.keepNow(); }, function (e) { if (tnOpenF(F)) tnErr(e.message); }).then(function () { if (tnOpenF(F)) { b.disabled = false; b.querySelector('span').textContent = 'هات مكاني دلوقتي'; } });
@@ -240,15 +249,17 @@ TNX.open.ques = tniQForm;
 
 // ================= المسح =================
 function tniDel(id, rid) {
-  var m = tniAll(id), i = m[rid], srv = tnCur(id) && tnCur(id).items[rid]; if (!i) return;
-  var kids = Object.keys(m).map(function (k) { return m[k]; }).filter(function (x) { return x.parent === rid || x.data.gen === rid; }), hard = kids.filter(function (x) { return x.kind !== 'photo'; }), mine = tnoMine(id).filter(function (r) { return r.id === rid || kids.some(function (k) { return k.id === r.id; }); });
+  var m = tniAll(id), i = m[rid], busy = 'السجل ده بيتبعت دلوقتي. استنى لما يوصل وبعدها امسحه.'; if (!i) return;
+  var kids = Object.keys(m).map(function (k) { return m[k]; }).filter(function (x) { return x.parent === rid || x.data.gen === rid; }), hard = kids.filter(function (x) { return x.kind !== 'photo'; }), ids = [rid].concat(kids.map(function (k) { return k.id; }));
+  // السجل وصل السيرفر، حتى لو صورته لسه بتترفع أو لسه ما سحبناهوش
+  var there = function () { return !!(tnCur(id) && tnCur(id).items[rid]) || tnoMine(id).some(function (r) { return r.id === rid && (r.done || r.fin); }); }, sending = function () { return tnoMine(id).some(function (r) { return ids.indexOf(r.id) >= 0 && r.tried && !r.done && !r.fin && !r.stop; }); };
   if (hard.length) return toast(i.kind === 'photo' ? 'الصورة العامة دي عليها علامات تلف. امسح التلف الأول.' : 'فيه حاجات متسجلة جوه المكان ده. امسحها الأول.', 6000);
-  if (mine.some(function (r) { return r.tried && !r.stop && !r.done; })) return toast('السجل ده بيتبعت دلوقتي. استنى لما يوصل وبعدها امسحه.', 5000);
-  askBox({ icon: 'trash', title: 'مسح ' + TN_KIND[i.kind] + '؟', text: String(i.code || i.data.text || i.data.name || '').slice(0, 160) + (kids.length ? '\nوصوره هتتمسح معاه: ' + kids.length : '') + (srv ? '' : '\nده لسه على الموبايل بس، ومش هيرجع.'), ok: 'امسح', cancel: 'رجوع', warn: true }).then(function (y) {
-    if (!y) return; var ids = [rid].concat(kids.map(function (k) { return k.id; })), out = function () { if (V.p === 'tender/' + id + '/ins/' + rid) vgo('tender/' + id + '/ins' + (i.parent ? '/' + i.parent : ''), 1); };
-    if (tnoMine(id).some(function (r) { return ids.indexOf(r.id) >= 0 && r.tried && !r.done && !r.stop; })) return toast('السجل ده بيتبعت دلوقتي. استنى لما يوصل وبعدها امسحه.', 5000);
-    if (!srv) return tnoCut(id, ids).then(out);
-    return tnDelNow(id, rid).then(function () { var n = tnCur(id).items[rid]; if (n && n.del) return tnoCut(id, ids).then(out); });
+  if (sending()) return toast(busy, 5000);
+  askBox({ icon: 'trash', title: 'مسح ' + TN_KIND[i.kind] + '؟', text: String(i.code || i.data.text || i.data.name || '').slice(0, 160) + (kids.length ? '\nوصوره هتتمسح معاه: ' + kids.length : '') + (there() ? '' : '\nده لسه على الموبايل بس، ومش هيرجع.'), ok: 'امسح', cancel: 'رجوع', warn: true }).then(function (y) {
+    if (!y) return; var out = function () { if (V.p === 'tender/' + id + '/ins/' + rid) vgo('tender/' + id + '/ins' + (i.parent ? '/' + i.parent : ''), 1); };
+    if (sending()) return toast(busy, 5000);
+    if (!there()) return tnoCut(id, ids).then(function (ok) { if (ok) out(); else toast(busy, 5000); });
+    return (tnCur(id) && tnCur(id).items[rid] ? Promise.resolve() : tnPull(id)).then(function () { return tnDelNow(id, rid); }).then(function () { var n = tnCur(id).items[rid]; if (n && n.del) return tnoCut(id, ids, true).then(out); }).catch(function (e) { toast('ما اتمسحش. ' + e.message, 6000); });
   });
 }
 

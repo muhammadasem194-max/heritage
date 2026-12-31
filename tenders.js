@@ -25,9 +25,9 @@ function tnMay() { return !!PROF && PROF.status === 'active' && (isSuper() || te
 /** يظهر في القايمة؟ لمدير، أو موظف القسم، أو اللي ليه عطاء يشوفه. */
 var TN_TRY = false;
 function tnShow() {
+  if (TNX.boot && V.ready && PROF && PROF.status === 'active') { setTimeout(TNX.boot, 0); TNX.boot = null; } // شغل معاينة متساب على الموبايل من فتحة قبل كده، حتى لو صاحبه اتنقل من القسم
   var k = tnKept(); if (!tnMay()) return false;
   if (k && !TN_TRY && V.ready) { TN_TRY = true; setTimeout(tnBack, 0); } // الصفحة اتحملت من جديد، أو الدخول كان من المسار الخفيف
-  if (TNX.boot && V.ready) { setTimeout(TNX.boot, 0); TNX.boot = null; } // شغل معاينة متساب على الموبايل من فتحة قبل كده
   var s = tnS(); if (!s.l && !s.err && !s.run) setTimeout(function () { tnListGet().catch(function () { }); }, 0);
   return memberOf('eng_tender') || tnMgr() || !!s.l && (s.l.create || s.l.list.length > 0);
 }
@@ -45,7 +45,7 @@ function tnListGet() {
 function tnPull(id) {
   var s = tnS(), c = s.t[id] = s.t[id] || { items: {}, seq: 0, d: null, err: '', at: 0, run: null, pend: {}, last: {} };
   var step = function () {
-    return vRpc('tn_pull', { p_tender: id, p_since: c.seq }).then(function (r) { r.items.forEach(function (i) { c.items[i.id] = i; }); c.seq = r.seq; var more = r.more, n = r.items.length; delete r.items; delete r.seq; c.new = c.new || n > 0; if (more) return step(); return r; });
+    return tnTime(vRpc('tn_pull', { p_tender: id, p_since: c.seq }), 60000).then(function (r) { r.items.forEach(function (i) { c.items[i.id] = i; }); c.seq = r.seq; var more = r.more, n = r.items.length; delete r.items; delete r.seq; c.new = c.new || n > 0; if (more) return step(); return r; });
   };
   if (c.run) return c.run.catch(function () { }).then(function () { return tnPull(id); });
   return c.run = step().then(function (r) {
@@ -65,6 +65,8 @@ function tnRpc(fn, a) {
   if (navigator.onLine === false) return Promise.reject(tnE(TN_NET));
   return vRpc(fn, a).catch(function (e) { throw tnAuth(e) || e.status >= 400 && e.status < 500 ? e : tnE(TN_LOST, 'lost'); });
 }
+/** مهلة: لو الرد ما جاش بنعتبره ضاع. الطلب نفسه ممكن يكون وصل، فالمحاولة الجاية لازم تبقى آمنة للتكرار. */
+function tnTime(p, ms) { return new Promise(function (ok, no) { var t = setTimeout(function () { var e = tnE('السيرفر ما ردّش. جرّب تاني.', 'lost'); e.slow = true; no(e); }, ms); p.then(function (x) { clearTimeout(t); ok(x); }, function (e) { clearTimeout(t); no(e); }); }); }
 function tnTrue(r) { if (r !== true) throw tnE(TN_ODD, 'lost'); return r; }
 
 /** دفعة واحدة. كل عملية لازم ييجي لها رد واحد برقمها هي وبحالة معروفة. اللي ردها ما جاش بتفضل في pend بنفس رقمها. */
@@ -350,7 +352,7 @@ V.P.tender = function (id, tab) {
   if (!/^[0-9a-f-]{36}$/.test(id || '')) return vEmpty('الصفحة دي مش موجودة.');
   tnS(); var c = tnCur(id);
   if (!c || !c.run && Date.now() - c.at > 15000) { tnPull(id).then(function (ch) { if (ch) tnDraw(id); }, function () { tnDraw(id); }); c = tnCur(id); }
-  if (!c.d) return c.err ? tnFailed(c.err, 'TN.t={};vRR()') : '<div class="card"><div class="empty">بحمّل العطاء…</div></div>';
+  if (!c.d) return (TNX.bar ? TNX.bar(id) : '') + (c.err ? tnFailed(c.err, 'TN.t={};vRR()') : '<div class="card"><div class="empty">بحمّل العطاء…</div></div>');
   var t = c.d.tender, dec = c.d.conflicts.length + c.d.held.length, w = c.d.can.write, tabs = [['info', 'البيانات', 'file'], ['docs', 'المستندات', 'folder', tnAll(c, 'doc').length], dec ? ['fix', 'محتاج قرار', 'warn', dec] : null, ['log', 'السجل', 'history']], draw = { info: tnInfo, docs: tnDocs, fix: tnFixTab, log: tnLog };
   TNX.tabs.forEach(function (x, i) { tabs.splice(2 + i, 0, [x[0], x[1], x[2], x[3](c)]); draw[x[0]] = x[4]; });
   tab = tabs.some(function (x) { return x && x[0] === tab; }) ? tab : 'info';
