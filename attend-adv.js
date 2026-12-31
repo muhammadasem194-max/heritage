@@ -13,11 +13,19 @@ function vAdvRest(a) { var l = Math.round(vAdvLeft(a) * 100); return l ? Math.ma
 var ADV_HELP = 'السلفة بتتسدد على أقساط شهرية لحد 24 شهر.';
 /** خانات الطلب. */
 var ADV_F = [{ k: 'amount', l: 'المبلغ', t: 'money', req: true, pos: true }, { k: 'months', l: 'يتسدد على كام شهر', t: 'num', req: true, pos: true, def: function () { return 1; } }, { k: 'start', l: 'أول شهر خصم', t: 'month', req: true, def: function () { return vMonth(); } }, { k: 'date', l: 'تاريخ الطلب', t: 'date', req: true }, { k: 'reason', l: 'السبب', t: 'area', req: true }];
-function advCheck(r) { return r.months > 24 || r.months % 1 ? 'عدد الشهور رقم صحيح لحد 24.' : ''; }
+/** نفس فحص my_adv_save. old = السجل قبل التعديل: طلب مستني من شهر فات بيتعدّل من غير ما الشهر يتغيّر. بيرجّع [عربي، إنجليزي] أو null. */
+function advRule(r, old) {
+  var m = (typeof A !== 'undefined' && A.me && A.me.now ? A.me.now.date : today()).slice(0, 7);
+  if (r.months > 24 || r.months % 1) return ['عدد الشهور رقم صحيح لحد 24.', 'Months must be a whole number, up to 24.'];
+  if (r.amount < 1 || r.amount > 1e7 || Math.round(r.amount * 100) / 100 !== r.amount) return ['المبلغ من جنيه لحد 10 مليون، وبعد العلامة رقمين بالكتير.', 'The amount must be 1 to 10 million, with at most two decimals.'];
+  if (!(old && old.start === r.start) && (r.start < m || r.start > +m.slice(0, 4) + 1 + m.slice(4))) return ['أول شهر خصم لازم يبقى من الشهر ده لحد سنة.', 'The first deduction month must be from this month up to one year ahead.'];
+  return null;
+}
+function advCheck(r, old) { return (advRule(r, old) || [''])[0]; }
 
 // ================= السلف في مسار الحضور (light.html) =================
 /**
- * سلف صاحب الحساب بس: my_advances و my_adv_save و my_adv_del (phaseNN). السيرفر بيعرف مين من تسجيل الدخول، والشاشة ما بتبعتش أي اسم.
+ * سلف صاحب الحساب بس: my_advances و my_adv_save و my_adv_del (phase32c). السيرفر بيعرف مين من تسجيل الدخول، والشاشة ما بتبعتش أي اسم.
  * البيانات بتتطلب لما التبويب يتفتح بس، وما بتتحفظش على الموبايل. الاعتماد كله زي ما هو في التطبيق الكامل.
  */
 var ADV = { who: '', list: null, flow: {}, err: '', r: null, id: '', ver: null, key: '', sending: false, unsure: false, n: 0 }, ADV_WAIT = 25000;
@@ -91,7 +99,7 @@ function advOpen(id) {
   if (id && !a) return;
   ADV.r = a ? {} : { amount: '', months: 1, start: day.slice(0, 7), date: day, reason: '' };
   if (a) ADV_F.forEach(function (f) { ADV.r[f.k] = a[f.k]; });
-  ADV.id = a ? a.id : ''; ADV.ver = a ? a._v : null; ADV.key = a ? '' : advKey(); ADV.unsure = false; // نفس المفتاح مع كل محاولة لنفس الطلب
+  ADV.old = a || null; ADV.id = a ? a.id : ''; ADV.ver = a ? a._v : null; ADV.key = a ? '' : advKey(); ADV.unsure = false; // نفس المفتاح مع كل محاولة لنفس الطلب
   advDraw(); window.scrollTo(0, 0);
 }
 function advFormHtml() {
@@ -103,16 +111,17 @@ function advFormHtml() {
     '<div class="row" style="margin-top:12px"><button class="btn grow" id="adv_send" onclick="advSend()">' + (ADV.id ? advT('احفظ التعديل', 'Save changes') : advT('ابعت الطلب', 'Send request')) + '</button><button class="btn ghost" onclick="advClose()">' + advT('رجوع', 'Back') + '</button></div></div>';
 }
 function advRead() { var r = {}; ADV_F.forEach(function (f) { var v = ADV.r[f.k]; r[f.k] = f.t === 'money' || f.t === 'num' ? vNum(v) : String(v || '').trim(); }); return r; }
-function advCalc() { var r = advRead(), el = $('adv_calc'); if (el) el.innerHTML = r.amount > 0 && r.months > 0 && !advCheck(r) ? advT('القسط الشهري', 'Monthly instalment') + ': ' + advMoney(vAdvInst(r)) : ''; }
+function advCalc() { var r = advRead(), el = $('adv_calc'); if (el) el.innerHTML = r.amount > 0 && r.months > 0 && !advCheck(r, ADV.old) ? advT('القسط الشهري', 'Monthly instalment') + ': ' + advMoney(vAdvInst(r)) : ''; }
 /** نفس فحص الفورم في التطبيق الكامل (vSubmit)، والسيرفر بيفحص تاني. */
 function advBad(r) {
-  var bad = ''; ADV_F.forEach(function (f) {
+  var bad = '', x; ADV_F.forEach(function (f) {
     var v = r[f.k]; if (bad) return;
     if (v === '' || v === null) bad = advT('لازم تكمّل: ', 'Please fill in: ') + advLab(f);
     else if (f.pos && isNaN(v)) bad = advT('اكتب رقم صحيح في: ', 'Enter a valid number in: ') + advLab(f);
     else if (f.pos && !(v > 0)) bad = advLab(f) + advT(' لازم يبقى أكبر من صفر', ' must be more than zero');
   });
-  return bad || (advCheck(r) ? advT(advCheck(r), 'Months must be a whole number, up to 24.') : '');
+  if (!bad) x = advRule(r, ADV.old);
+  return bad || (x ? advT(x[0], x[1]) : '');
 }
 function advErr(t) { var e = $('adv_err'); if (!e) return alert(t); e.innerHTML = '<div class="alert err" role="alert">' + esc(t) + '</div>'; e.scrollIntoView({ block: 'nearest' }); }
 /** بيقول «اتبعت» بعد ما السيرفر يرجّع رقم الطلب بس. */
@@ -124,6 +133,8 @@ function advSend() {
     if (!x || !x.id) throw new Error('no id');
     me.sending = false; if (ADV !== me) return done(); done();
     ADV.r = null; ADV.n++; ADV.err = ''; ADV.list = [x].concat((ADV.list || []).filter(function (a) { return a.id !== x.id; })); advDraw(); window.scrollTo(0, 0);
+    if (x.kept) return toast(advT('الطلب كان متسجّل واتعدّل بعدها، فما غيّرناش حاجة. راجعه في القايمة.', 'The request was already recorded and edited since, so nothing changed. Check it in the list.'), 6000);
+    if (x.dup) return toast(advT('الطلب ده متسجّل من شوية، فما اتكررش.', 'This request was recorded a moment ago, so it was not repeated.'), 6000);
     toast(id ? advT('✔ التعديل اتحفظ', '✔ Changes saved') : advT('✔ الطلب اتبعت', '✔ Request sent'), 4000);
   }).catch(function (e) {
     me.sending = false; done(); if (ADV !== me) return;
@@ -151,7 +162,7 @@ function advDel(id) {
     alert(e.sure ? e.message : advT('ما وصلناش تأكيد إن الطلب اتلغى. هنحدّث القايمة.', 'The cancellation was not confirmed. The list will refresh.')); advLoad();
   });
 }
-/** النسخة التجريبية (?mock=1): نفس قواعد phaseNN في الذاكرة. في التطبيق الكامل sb.js بينزل بعد الملف ده، والشاشة دي مش بتتفتح هناك. */
+/** النسخة التجريبية (?mock=1): نفس قواعد phase32c في الذاكرة. في التطبيق الكامل sb.js بينزل بعد الملف ده، والشاشة دي مش بتتفتح هناك. */
 if (MOCK && window.SBMock) (function () {
   var rpc0 = SBMock.rpc, l = [], n = 0, no = function (m) { return Promise.reject(Object.assign(new Error(m), { status: 400 })); };
   SBMock.rpc = function (t, fn, a) {

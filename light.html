@@ -394,7 +394,10 @@ function toAdv() {
   if (S.view === 'adv') return;
   busy('جاري التحميل…');
   var from = S.view;
-  return need(ADVANCE).then(function () { done(); if (S.view !== from) return; after('renderAdv'); openAdv(); }, function () { noFiles(true); });
+  return need(ADVANCE).then(function () { done(); if (S.view !== from) return; after('renderAdv'); openAdv(); }, function (e) {
+    if (e.message === 'stale') return noFiles(true); // الملفات كلها اترمت: لازم تحميل من جديد
+    done(); toast(EN ? 'Advances did not load. Check your internet and try again.' : 'السلف ما نزلتش. اتأكد من النت ودوس تاني.', 4000);
+  });
 }
 /** السحب لتحت (refresh.js): نفس تحديث الحضور في التطبيق الكامل، بياناتي من الأول. */
 function pull() {

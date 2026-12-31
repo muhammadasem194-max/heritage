@@ -494,7 +494,7 @@ function vDetail(c, id) {
   if (!vSees(c, r)) return vDeny();
   var st = t.steps ? t.steps(r).filter(function (s) { return s.can; }) : [], ed = t.edit ? t.edit(r) : true, price = vR.price(r.project), why = t.wait ? t.wait(r) : '';
   return '<section class="card vdh"><div class="vdh-i">' + ic(t.ic) + '</div><div class="grow"><div class="vdh-c"><span class="code">' + esc(r.id) + '</span> ' + vB(r.status) + (t.badge ? t.badge(r) : '') + '</div><h2 class="nt">' + esc(t.name(r)) + '</h2><div class="muted">' + t.one + (r.project ? ' · <span class="nt">' + esc(vProjName(r.project)) + '</span>' : '') + '</div></div><div class="vacts no-print">' +
-    st.map(function (s, i) { return vBtn(s.l, 'vStep(\'' + c + '\',\'' + jsArgP(id) + '\',\'' + s.id + '\')', s.ic || 'check', s.bad ? 'ghost danger' : i ? 'secondary' : ''); }).join('') + (ed ? vBtn('تعديل', 'vForm(\'' + c + '\',\'' + jsArgP(id) + '\')', 'edit', 'ghost') : '') + (t.print !== false ? vBtn('طباعة', 'vPrint(\'' + c + '\',\'' + jsArgP(id) + '\')', 'print', 'ghost') : '') + (t.del && t.del(r) ? vBtn('حذف', 'vDel(\'' + c + '\',\'' + jsArgP(id) + '\')', 'trash', 'ghost danger') : '') + '</div></section>' +
+    st.map(function (s, i) { return vBtn(s.l, 'vStep(\'' + c + '\',\'' + jsArgP(id) + '\',\'' + s.id + '\'' + (t.stepRpc ? ',' + r._v : '') + ')', s.ic || 'check', s.bad ? 'ghost danger' : i ? 'secondary' : ''); }).join('') + (ed ? vBtn('تعديل', 'vForm(\'' + c + '\',\'' + jsArgP(id) + '\')', 'edit', 'ghost') : '') + (t.print !== false ? vBtn('طباعة', 'vPrint(\'' + c + '\',\'' + jsArgP(id) + '\')', 'print', 'ghost') : '') + (t.del && t.del(r) ? vBtn('حذف', 'vDel(\'' + c + '\',\'' + jsArgP(id) + '\')', 'trash', 'ghost danger') : '') + '</div></section>' +
     (why ? '<div class="alert warn">' + why + '</div>' : '') + (r.reply ? '<div class="alert ' + (r.status === 'مرفوض' ? 'err' : 'ok') + '">ملاحظة الاعتماد: <span class="nt">' + esc(r.reply) + '</span></div>' : '') +
     vSec('البيانات', vKV(t.fields.filter(function (f) { return f.t !== 'lines' && !f.noshow && (!f.price || price) && (!f.show || f.show(r)); }).map(function (f) { return [f.l, vShow(f, r)]; }).concat([r.by ? ['سجّله', vPerson(r.by) ? '<span class="nt">' + esc(vPName(r.by)) + '</span>' : esc(r.by)] : null]))) +
     t.fields.filter(function (f) { return f.t === 'lines'; }).map(function (f) { return vSec(f.l, vLinesShow(f, r, price)); }).join('') + (t.extra ? t.extra(r) : '') + vTrail(c, id);
@@ -532,7 +532,8 @@ function vDel(c, id) {
 }
 
 // ---------- خطوات الاعتماد ----------
-function vStep(c, id, sid) {
+/** ver: نسخة السجل المرسومة قدّام اللي بيوافق (الأنواع اللي ليها stepRpc)، مش اللي اتحمّلت بعدها في الخلفية. */
+function vStep(c, id, sid, ver) {
   var t = V.T[c], r = vGet(c, id), s = t.steps(r).filter(function (x) { return x.id === sid && x.can; })[0];
   if (!s) return toast('الخطوة دي مش متاحة دلوقتي.', 3000);
   if (s.self !== false && r.by === vMe() && !vR.sup()) return toast('اللي سجّل الطلب ما يعتمدوش بنفسه. الاعتماد عند: ' + (s.who || 'المسؤول'), 4500);
@@ -540,7 +541,7 @@ function vStep(c, id, sid) {
   var err = s.check && s.check(r); if (err) return toast(err, 5000);
   vAsk(s, t, r).then(function (note) {
     if (note === null) return;
-    vDo(vRpc('v36_step', { p_kind: c, p_id: id, p_step: s.id, p_note: note || '' }), function () {
+    vDo(t.stepRpc ? t.stepRpc(id, s.id, ver, note || '') : vRpc('v36_step', { p_kind: c, p_id: id, p_step: s.id, p_note: note || '' }), function () {
       if (PROF) loadProfile().then(function () { drawNav(); }).catch(function () { });
       toast('✔ ' + (s.did || s.l)); vRR();
     });
