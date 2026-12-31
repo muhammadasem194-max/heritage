@@ -27,6 +27,7 @@ var TN_TRY = false;
 function tnShow() {
   var k = tnKept(); if (!tnMay()) return false;
   if (k && !TN_TRY && V.ready) { TN_TRY = true; setTimeout(tnBack, 0); } // الصفحة اتحملت من جديد، أو الدخول كان من المسار الخفيف
+  if (TNX.boot && V.ready) { setTimeout(TNX.boot, 0); TNX.boot = null; } // شغل معاينة متساب على الموبايل من فتحة قبل كده
   var s = tnS(); if (!s.l && !s.err && !s.run) setTimeout(function () { tnListGet().catch(function () { }); }, 0);
   return memberOf('eng_tender') || tnMgr() || !!s.l && (s.l.create || s.l.list.length > 0);
 }
@@ -154,6 +155,7 @@ function tnForm(title, fields, v, save, help, keep) {
     var id = 'tn_' + f.k, x = v[f.k] == null ? '' : v[f.k], dirty = ' oninput="V.fm.dirty=true"', h;
     if (f.t === 'sel') h = '<select id="' + id + '" onchange="V.fm.dirty=true;' + (f.on || '') + '">' + f.opt.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(x) ? ' selected' : '') + (o[2] ? ' class="nt"' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
     else if (f.t === 'area') h = '<textarea id="' + id + '" maxlength="' + (f.max || 1500) + '"' + dirty + '>' + esc(x) + '</textarea>';
+    else if (f.t === 'raw') h = f.html + '<input type="hidden" id="' + id + '" value="' + esc(x) + '">';
     else if (f.t === 'file') h = '<input id="' + id + '" type="file" onchange="V.fm.dirty=true;tnPicked(this)">';
     else h = '<input id="' + id + '" type="' + (f.t === 'date' ? 'date' : 'text') + '"' + (f.t === 'num' ? ' inputmode="decimal" dir="ltr"' : '') + ' maxlength="' + (f.max || 200) + '" value="' + esc(x) + '"' + dirty + '>';
     return '<div class="' + (f.full || f.t === 'area' || f.t === 'file' ? 'vfull' : '') + '"><label for="' + id + '">' + f.l + (f.req ? ' <span class="vq">*</span>' : '') + '</label>' + h + (f.hint ? '<small class="muted" id="' + id + '_h">' + f.hint + '</small>' : '') + '</div>';
@@ -169,7 +171,7 @@ function tnSubmit() {
   F.fields.forEach(function (f) {
     var x = f.t === 'file' ? o[f.k] = $('tn_' + f.k).files[0] || null : o[f.k];
     if (f.t === 'num' && x !== '') { x = o[f.k] = vNum(x); if (isNaN(x) || x < 0) bad = bad || 'اكتب رقم صح في «' + f.l + '»'; }
-    if (f.req && (x === '' || x === null)) bad = bad || (f.t === 'file' ? 'اختار الملف الأول.' : 'اكتب «' + f.l + '»');
+    if (f.req && (x === '' || x === null)) bad = bad || (f.t === 'file' ? 'اختار الملف الأول.' : f.t === 'raw' ? f.l : 'اكتب «' + f.l + '»');
   });
   if (bad) return tnErr(bad);
   // الخانات بتتقفل وقت الحفظ: اللي يتكتب بعد الإرسال مش هيتحفظ
@@ -250,11 +252,11 @@ V.P.tenders = function (st) {
   if (st === 'approve') return tnApprovePage();
   var s = tnS(), l = s.l; st = TN_ST[st] ? st : 'all';
   if (!s.run && Date.now() - s.at > 15000) tnListGet().catch(tnQuiet);
-  if (!l) return s.err ? tnFailed(s.err, 'TN.err=\'\';TN.at=0;vRR()') : '<div class="card"><div class="empty">بحمّل العطاءات…</div></div>';
+  var top = TNX.top ? TNX.top() : ''; if (!l) return s.err ? top + tnFailed(s.err, 'TN.err=\'\';TN.at=0;vRR()') : '<div class="card"><div class="empty">بحمّل العطاءات…</div></div>';
   var n = function (k) { return l.list.filter(function (t) { return t.status === k; }).length; };
   V.after = tnListDraw;
   return vHero('الدراسات والعطاءات', TNX.sub, (l.create ? '<button class="btn small light" onclick="tnTenForm()">' + ic('plus') + '<span>عطاء جديد</span></button>' : '') + (tnOwner() ? '<button class="btn small light" onclick="vgo(\'tenders/approve\')">' + ic('shield') + '<span>اعتماد المديرين</span></button>' : '')) +
-    tnWait(l) + (l.list.length ? vTabs([['all', 'الكل', 'grid', l.list.length]].concat(Object.keys(TN_ST).map(function (k) { return [k, TN_ST[k][0], TN_ST[k][2], n(k)]; })), st, 'tenders') +
+    top + tnWait(l) + (l.list.length ? vTabs([['all', 'الكل', 'grid', l.list.length]].concat(Object.keys(TN_ST).map(function (k) { return [k, TN_ST[k][0], TN_ST[k][2], n(k)]; })), st, 'tenders') +
       '<div class="vbar"><input type="search" id="tn_q" data-q placeholder="ابحث باسم العطاء أو الجهة أو الرقم" aria-label="بحث" value="' + esc(s.q) + '" oninput="TN.q=this.value;tnListDraw()"></div><div id="tnl" data-st="' + st + '"></div>'
       : tnMgr() && !l.create ? '' : '<section class="card">' + vEmpty(l.create ? 'لسه مفيش عطاءات. دوس «عطاء جديد» علشان تبدأ.' : 'مفيش عطاءات مفتوحة لحسابك. مدير القسم هو اللي بيضيفك لفريق العطاء.') + '</section>');
 };
@@ -507,13 +509,13 @@ function tnDelNow(id, rid) {
 }
 
 // ================= محتاج قرار =================
-function tnVal(c, k, v) { if (k === 'boq') { var b = c.items[v]; return b ? (b.data.no || '') + ' — ' + boqShort(b.data.title) : v; } return v === true ? '✔' : v === false || v == null || v === '' ? '—' : String(v); }
+function tnVal(c, k, v) { var y = v != null && v !== '' && TNX.val && TNX.val(c, k, v); if (y) return y; if (k === 'boq') { var b = c.items[v]; return b ? (b.data.no || '') + ' — ' + boqShort(b.data.title) : v; } return v === true ? '✔' : v === false || v == null || v === '' ? '—' : String(v); }
 function tnFixTab(id, c, t) {
   var can = (c.d.can.write || c.d.can.manage) && t.status !== 'awarded' && t.status !== 'lost', h = '';
   c.d.conflicts.forEach(function (x) {
     var i = c.items[x.item] || { data: {}, kind: 'doc' }, a = i.data, b = x.mine, ks = Object.keys(Object.assign({}, a, b)).filter(function (k) { return k !== 'sort' && k !== 'n' && JSON.stringify(a[k]) !== JSON.stringify(b[k]); });
     var who = tnWho(c, x.by_user), side = function (tl, d, del, ch) { return '<div class="tnv"><b>' + tl + '</b>' + (del ? '<div class="vb bad">ممسوح</div>' : (ks.length ? vKV(ks.map(function (k) { return [TN_F[k] || k, '<span class="nt">' + esc(tnVal(c, k, d[k])) + '</span>']; })) : '<div class="muted">نفس البيانات، والترتيب بس اللي مختلف.</div>')) + (can ? tnBtn('c' + x.id, 'اختار دي', 'tnPick(\'' + id + '\',' + (+x.id) + ',\'' + ch + '\')', 'check', 'pri') : '') + '</div>'; };
-    h += vSec('<span>' + (TN_KIND[i.kind] || '') + '</span>: <span class="nt">' + esc(boqShort(a.title || a.name || i.code || '')) + '</span>', '<div class="muted">اتنين عدّلوا نفس السجل. اختاروا النسخة اللي تفضل، والتانية بتفضل في السجل.</div><div class="vtwo" style="margin-top:8px">' + side('النسخة الحالية', a, i.del, 'server') + side('<span>تعديل</span> <span class="nt">' + esc(who || '؟') + '</span>', b, x.mine_deleted, 'mine') + '</div>');
+    h += vSec('<span>' + (TN_KIND[i.kind] || '') + '</span>: <span class="nt">' + esc(boqShort(a.title || a.name || i.code || a.text || '')) + '</span>', '<div class="muted">اتنين عدّلوا نفس السجل. اختاروا النسخة اللي تفضل، والتانية بتفضل في السجل.</div><div class="vtwo" style="margin-top:8px">' + side('النسخة الحالية', a, i.del, 'server') + side('<span>تعديل</span> <span class="nt">' + esc(who || '؟') + '</span>', b, x.mine_deleted, 'mine') + '</div>');
   });
   if (c.d.held.length) h += vSec('شغل محجوز', '<div class="muted">وصل من حد اتشال من الفريق، أو بعد ما العطاء اتقفل. ما بيدخلش العطاء غير لما تقبله.</div>' + c.d.held.map(function (x) {
     var d = x.op && x.op.data || {}, i = c.items[x.item];
