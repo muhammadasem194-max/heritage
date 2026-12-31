@@ -149,10 +149,10 @@ function tnkRows(o) {
     return { id: ids[x.d.ref], ver: old ? old.ver : 0, parent: d.type === 'surface' ? ids[x.up] : null, data: d };
   });
 }
-/** نفس رقم العملية ونفس الصفوف في كل محاولة، فرد ضايع ما بيكررش حاجة. */
+/** نفس رقم العملية ونفس الصفوف في كل محاولة، فرد ضايع ما بيكررش حاجة. left: تغييرات من غير موافقة. ممكن العلامة تكون اتشالت لوحدها، فالرسالة بتقولها. */
 function tnkSave() {
   var o = TN.cod, id = o.t, b = $('tnk_go'), me = function () { return TN.cod === o && $('tnk_go') === b; }, got = null; if (b.disabled) return; $('tn_err').innerHTML = '';
-  var rows = o.send, z = null; if (!rows) try { tnkSay(); z = tnkSel(o); rows = tnkRows(o); if (!rows.length) throw new Error('مفيش حاجة متعلّم عليها تتسجل.'); } catch (e) { return tnErr(e.message); }
+  var rows = o.send, z = null; if (!rows) try { tnkSay(); z = tnkSel(o); rows = tnkRows(o); if (!rows.length) throw new Error('مفيش حاجة متعلّم عليها تتسجل.'); o.left = document.querySelectorAll('[data-ch]:not(:checked)').length; } catch (e) { return tnErr(e.message); }
   var lock = function (y) { document.querySelectorAll('#vm .vm-c input, #vm .vm-c select').forEach(function (x) { x.disabled = y; }); }; b.disabled = true; b.setAttribute('data-busy', ''); lock(true);
   // زميل ممكن يكون سجّل حاجة وقت المراجعة: لو قايمة التغييرات اختلفت بتتعرض تاني. بعد رد ضايع بنكمّل بنفس الطلب
   (o.send ? Promise.resolve() : tnPull(id).then(function () {
@@ -160,7 +160,7 @@ function tnkSave() {
   })).then(function () { return tnTime(tnRpc('tn_codes', { p_tender: id, p_op: o.op, p_rows: o.send, p_multi: o.multi }), 90000); }).then(function (r) {
     if (!r || r.status !== 'ok' || r.total !== o.send.length || r.added + r.changed + r.same !== r.total) throw tnE(TN_ODD, 'lost'); got = r; return tnPull(id).catch(tnQuiet);
   }).then(function () {
-    if (me()) vClose(); TN.cod = null; tnStale(); tnDraw(id); toast('✔ التكويد اتسجل: ' + got.total + ' من ' + o.send.length, 6000); if (got.moved) tnkFix(id);
+    if (me()) vClose(); TN.cod = null; tnStale(); tnDraw(id); toast('✔ التكويد اتسجل: ' + got.total + ' من ' + o.send.length + (o.left ? '. تغييرات أكواد أو أدوار ما اتسجلتش ومحتاجة موافقتك: ' + o.left + '. ارفع الملف تاني ووافق عليها.' : ''), o.left ? 12000 : 6000); if (got.moved) tnkFix(id);
   }).catch(function (e) {
     if (e.again) return; if (tnAuth(e)) return tnFail(e); if (!me()) return toast(o.send ? e.message : 'ولا حاجة اتسجلت. ' + e.message, 6000); b.disabled = false; b.removeAttribute('data-busy');
     if (!o.send) { lock(false); return tnErr('ولا حاجة اتسجلت. ' + e.message); } // وقف قبل الإرسال
