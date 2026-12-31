@@ -1,5 +1,5 @@
 /**
- * node tools/test-advance.js [جزء]     الأجزاء: light request lost states link mock same approve down (من غير اسم: كلهم مع بعض)
+ * node tools/test-advance.js [جزء]     الأجزاء: light request lost states link mock same approve back down (من غير اسم: كلهم مع بعض)
  * السلف في مسار الحضور على 390×844 في Chrome مخفي ببروفايل مؤقت. السيرفر هنا في الذاكرة بنفس قواعد phase32c (المتجربة على Postgres في heritage-server: tests/my-advances.test.js). كل البيانات وهمية.
  * SHOT=<فولدر> بيحفظ صور الشاشات. OLD=<commit> نسخة المقارنة. NEW=<commit> يشغّل نفس الاختبار على commit قديم بدل ملفات الفولدر (لازم يفشل قبل الإصلاح).
  */
@@ -102,6 +102,19 @@ var T = {
       C.length = 0; await H.page('asset/AST-0001'); eq('العهدة: نفس الزرار القديم', await L.ev('document.querySelector(".vacts button").getAttribute("onclick")'), "vStep('asset','AST-0001','back')"); await H.press('استرداد العهدة'); eq('العهدة: نفس النداء القديم', C, [['v36_step', { p_kind: 'asset', p_id: 'AST-0001', p_step: 'back', p_note: '' }]]);
     }), go(true, async function (L, C, H) { await H.page('adv/ADV-0001'); await H.press('موافقة'); eq('2: القاعدة من غير phase32c: الاعتماد بيرجع لـ v36_step', [C.map(function (x) { return [x[0], x[1]]; }), H.now().status], [[['v36_step', { p_kind: 'adv', p_id: 'ADV-0001', p_step: 'ok1', p_note: '' }]], 'موافقة أولى']);
     }), go('old', async function (L, C, H) { await H.page('adv/ADV-0001'); H.edit(); await H.press('موافقة'); eq('قبل التعديل: ' + OLD + ' وافق على 9,000,000 وهو شايف 1,200', [C[0][0], H.now().status, H.now().amount], ['v36_step', 'موافقة أولى', 9000000]); })]);
+  },
+  /** أول خصم الشهر اللي فات: مدير الموارد البشرية والمالك من التطبيق الكامل بس، وشهر واحد. الموظف من الشهر ده (وفي مسار الحضور: request). */
+  back: async function () {
+    var U = X.PROFILE.id, one = function (o, want, saved) { var C = []; return run(Object.assign({ tech: true, url: '?app=1', raw: true, srv: function (f, a) {
+      if (f === 'my_profile' && o.hr) return [Object.assign({}, X.PROFILE, { departments: [{ id: 'hr', role: 'admin' }], tech: { open: true, photos: 0, all: false }, labor_lead: [], safety_lead: [], pending_count: 0 }), 5];
+      if (f === 'v36_people') return [{ users: [{ id: U, n: 'موظف تجربة', on: true, deps: [], projs: [] }], workers: [] }, 5]; if (f === 'v36_save') { C.push(a.p_rec.start); return [Object.assign({ id: 'ADV-0001', status: W, _v: 1 }, a.p_rec), 5]; }
+    } }, o), async function (L) {
+      await L.until('window.V&&V.ready&&V.T&&V.T.adv&&' + FREE, 20000);
+      eq(o.who + ': اللي فات، وقبله، والشهر ده، وبعد سنة، وبعد 13 شهر', await L.ev('[-1,-2,0,12,13].map(function(n){return !V.T.adv.check({amount:1000,months:3,start:vMonthAdd(vMonth(),n)})})'), want);
+      eq(o.who + ': يناير بيرجع لديسمبر', await L.ev('(function(){var a=A.me;A.me={now:{date:"2027-01-05"}};var r=["2026-12","2026-11"].map(function(s){return !V.T.adv.check({amount:1000,months:3,start:s})});A.me=a;return r})()'), [want[0], false]);
+      await L.ev('vForm("adv","",{person:PROF.id});Object.assign(V.fm.r,{amount:1000,months:3,start:vMonthAdd(vMonth(),-1),reason:"س"});vSubmit();0'); if (saved) await L.until('!$("vm")||$("vm").classList.contains("hide")'); else await L.until('$("v_err").innerText'); eq(o.who + ': الفورم نفسها', C.length, saved);
+    }); };
+    await one({ who: 'المالك', sup: true }, [true, false, true, true, false], 1); await one({ who: 'مدير الموارد البشرية', hr: true }, [true, false, true, true, false], 1); await one({ who: 'موظف في التطبيق الكامل' }, [false, false, true, true, false], 0);
   },
   /** 8: ملف السلف ما نزلش: رسالة صغيرة والحضور مكانه، والدوسة التانية بتشتغل. */
   down: async function () {

@@ -13,15 +13,16 @@ function vAdvRest(a) { var l = Math.round(vAdvLeft(a) * 100); return l ? Math.ma
 var ADV_HELP = 'السلفة بتتسدد على أقساط شهرية لحد 24 شهر.';
 /** خانات الطلب. */
 var ADV_F = [{ k: 'amount', l: 'المبلغ', t: 'money', req: true, pos: true }, { k: 'months', l: 'يتسدد على كام شهر', t: 'num', req: true, pos: true, def: function () { return 1; } }, { k: 'start', l: 'أول شهر خصم', t: 'month', req: true, def: function () { return vMonth(); } }, { k: 'date', l: 'تاريخ الطلب', t: 'date', req: true }, { k: 'reason', l: 'السبب', t: 'area', req: true }];
-/** نفس فحص my_adv_save. old = السجل قبل التعديل: طلب مستني من شهر فات بيتعدّل من غير ما الشهر يتغيّر. بيرجّع [عربي، إنجليزي] أو null. */
-function advRule(r, old) {
-  var m = (typeof A !== 'undefined' && A.me && A.me.now ? A.me.now.date : today()).slice(0, 7);
+/** نفس فحص my_adv_save. old = السجل قبل التعديل: طلب مستني من شهر فات بيتعدّل من غير ما الشهر يتغيّر. بيرجّع [عربي، إنجليزي] أو null.
+ * back = مدير الموارد البشرية أو المالك من التطبيق الكامل: أول خصم ينفع يبقى الشهر اللي فات كمان (شهر واحد بس)، علشان كشفه بيتقفل بعد ما الشهر يخلص. */
+function advRule(r, old, back) {
+  var m = (typeof A !== 'undefined' && A.me && A.me.now ? A.me.now.date : today()).slice(0, 7), from = back ? new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 2, 1)).toISOString().slice(0, 7) : m;
   if (r.months > 24 || r.months % 1) return ['عدد الشهور رقم صحيح لحد 24.', 'Months must be a whole number, up to 24.'];
   if (r.amount < 1 || r.amount > 1e7 || Math.round(r.amount * 100) / 100 !== r.amount) return ['المبلغ من جنيه لحد 10 مليون، وبعد العلامة رقمين بالكتير.', 'The amount must be 1 to 10 million, with at most two decimals.'];
-  if (!(old && old.start === r.start) && (r.start < m || r.start > +m.slice(0, 4) + 1 + m.slice(4))) return ['أول شهر خصم لازم يبقى من الشهر ده لحد سنة.', 'The first deduction month must be from this month up to one year ahead.'];
+  if (!(old && old.start === r.start) && (r.start < from || r.start > +m.slice(0, 4) + 1 + m.slice(4))) return [back ? 'أول شهر خصم من الشهر اللي فات لحد سنة من الشهر ده.' : 'أول شهر خصم لازم يبقى من الشهر ده لحد سنة.', 'The first deduction month must be from this month up to one year ahead.'];
   return null;
 }
-function advCheck(r, old) { return (advRule(r, old) || [''])[0]; }
+function advCheck(r, old, back) { return (advRule(r, old, back) || [''])[0]; }
 
 // ================= السلف في مسار الحضور (light.html) =================
 /**
