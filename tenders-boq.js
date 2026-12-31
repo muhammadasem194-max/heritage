@@ -2,10 +2,10 @@
  * الدراسات والعطاءات: المقايسة (باليد ومن Excel) والسيناريو. بتتركّب على tenders.js من TNX، والقراية نفسها في tenders-xl.js.
  * القاعدة: مفيش سعر بيتسجل أو بيتبعت أو بيتحفظ في المتصفح، ومفيش بند بيتبدّل أو بيقع من غير ما المستخدم يشوفه. الرفع ما بيمسحش أي بند.
  */
-TNX.sub = 'دراسة المشروعات قبل الترسية: مستندات الطرح، والمقايسة، وخطوات المعاينة';
-TNX.card = 'مستندات الطرح والمقايسة وخطوات المعاينة.';
-TNX.tabs.push(['boq', 'المقايسة', 'layers', function (c) { return tnItems(c).length; }, tnBoq], ['steps', 'السيناريو', 'projects', function (c) { return tnAll(c, 'step').length; }, tnSteps]);
-TNX.chk.push([function (c) { return tnItems(c).length > 0; }, 'بنود المقايسة متسجلة', 'بنود المقايسة لسه ما اتسجلتش', 'boq'], [function (c) { return tnAll(c, 'step').length > 0; }, 'خطوات المعاينة متسجلة', 'خطوات المعاينة لسه ما اتسجلتش', 'steps']);
+TNX.sub = 'دراسة المشروعات قبل الترسية: مستندات الطرح، والمقايسة';
+TNX.card = 'مستندات الطرح والمقايسة.';
+TNX.tabs.push(['boq', 'المقايسة', 'layers', function (c) { return tnItems(c).length; }, tnBoq]); // تبويب السيناريو (tnSteps) مستخبي لحد ما نزلة التكويد والسيناريو تخلص
+TNX.chk.push([function (c) { return tnItems(c).length > 0; }, 'بنود المقايسة متسجلة', 'بنود المقايسة لسه ما اتسجلتش', 'boq']);
 
 // ================= المقايسة =================
 function tnBoqs(c) { return tnAll(c, 'boq'); }
