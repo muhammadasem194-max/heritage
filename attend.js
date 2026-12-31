@@ -710,7 +710,49 @@ function attSettingsTab() {
     '<div class="grow"><label>أقصى عارضة في السنة</label><input id="at_casual" type="number" inputmode="numeric" value="' + st.casualMax + '"></div></div>' +
     '<div class="muted">الاعتيادي والعارضة بيتخصموا من نفس الرصيد. المرضي وبدون أجر ما بيتخصموش. تقدر تدّي موظف رصيد مختلف من «إدارة ملفات الموظفين والعمالة».</div>' + attYearNote(st, +A.me.now.date.slice(0, 4)) +
     (hrP('set', 2) ? '<button class="btn block" style="margin-top:12px" onclick="attSaveSettings()">حفظ الإعدادات</button>' : '') + '</div>';
-  $('attBody').innerHTML = h;
+  $('attBody').innerHTML = h + '<div id="rmBox"></div>'; rmLoad();
+}
+// ---------- تذكير البصمة (phaseNN_punch_remind.sql) ----------
+// الإعداد في قاعدة البيانات، والشاشة دي بتغيّره بس. المواعيد بتتكتب بالساعة على مواعيد الشركة، وبتتحفظ فرق بالدقايق، فاللي شيفته أو موقعه مختلف بيمشي على نفس الفرق.
+var RM = null;
+function rmRpc(fn, p) {
+  if (!MOCK) return SB.rpc(fn, p && { p: p });
+  var d = Object.assign({ can: true, in_on: false, out_on: false, in_after: 15, out_before: 5, who: 'pick', picked: [], sent: 0, last: null, people: ['أحمد تجربة', 'سارة تجربة', 'محمود تجربة'].map(function (n, i) { return { id: 'm' + i, name: n, push: i !== 2 }; }) }, JSON.parse(localStorage.getItem('hc_rm_mock') || '{}'), p || {});
+  localStorage.setItem('hc_rm_mock', JSON.stringify({ in_on: d.in_on, out_on: d.out_on, in_after: d.in_after, out_before: d.out_before, who: d.who, picked: d.picked }));
+  return Promise.resolve(d);
+}
+function rmLoad() {
+  RM = null;
+  rmRpc('punch_remind_get').then(function (r) { RM = r; rmDraw(); }).catch(function (e) { // القاعدة لسه من غير phaseNN، أو النت: باقي الإعدادات شغالة عادي
+    if ($('rmBox')) $('rmBox').innerHTML = '<div class="card"><h3>تذكير البصمة</h3><div class="muted">إعدادات التذكير مش متاحة دلوقتي. حدّث الصفحة وجرّب تاني.</div></div>';
+  });
+}
+function rmDraw() {
+  var b = $('rmBox'), st = A.admin.settings; if (!b || !RM) return;
+  var dis = RM.can ? '' : ' disabled', on = RM.people.filter(function (p) { return p.push; }).length;
+  var line = function (id, t, v, time) { return '<div class="row" style="margin-top:8px"><label class="grow" style="font-size:15px;color:inherit;margin:0"><input type="checkbox" id="' + id + '_on" style="width:auto"' + (v ? ' checked' : '') + dis + '> <span>' + t + '</span></label><input type="time" id="' + id + '" aria-label="' + t + '" style="width:130px" value="' + time + '"' + dis + '></div>'; };
+  var who = function (v, t) { return '<label style="font-size:15px;color:inherit"><input type="radio" name="rm_who" value="' + v + '" style="width:auto"' + (RM.who === v ? ' checked' : '') + dis + ' onchange="$(\'rmPick\').classList.toggle(\'hide\',this.value!==\'pick\')"> <span>' + t + '</span></label>'; };
+  b.innerHTML = '<div class="card"><h3>تذكير البصمة</h3><div class="muted">إشعار على موبايل الموظف نفسه بس. الحضور: للي عليه شغل وما سجّلش حضور. الانصراف: للي سجّل حضور ولسه ما سجّلش انصراف.</div>' +
+    line('rm_in', 'تذكير الحضور', RM.in_on, attHHMM(attMins(st.start) + RM.in_after)) + line('rm_out', 'تذكير الانصراف', RM.out_on, attHHMM(attMins(st.end) - RM.out_before)) +
+    '<div class="muted" style="margin-top:6px">الساعة هنا على مواعيد الشركة. اللي شيفته أو موقعه له مواعيد تانية بيوصله بنفس الفرق عن مواعيده.</div>' +
+    '<h3>يوصل لمين؟</h3>' + who('pick', 'ناس محددة (للتجربة)') + who('all', 'كل الموظفين') +
+    '<div id="rmPick" class="' + (RM.who === 'pick' ? '' : 'hide') + '">' + RM.people.map(function (p) {
+      var s = RM.picked.indexOf(p.id) >= 0;
+      return '<label class="chip tog' + (s ? ' sel' : '') + '"><input type="checkbox" class="rm_p hide" value="' + esc(p.id) + '"' + (s ? ' checked' : '') + dis + ' onchange="this.parentNode.classList.toggle(\'sel\',this.checked)"><span class="nt">' + esc(p.name) + '</span>' + (p.push ? '' : ' <span>(من غير إشعارات)</span>') + '</label>';
+    }).join('') + '</div>' +
+    '<div class="muted" style="margin-top:8px"><span>مشغّلين الإشعارات على موبايلهم:</span> <b>' + on + ' / ' + RM.people.length + '</b>. <span>الباقي مش هيوصله تذكير لحد ما يشغّلها من شاشة الحضور.</span></div>' +
+    (RM.last ? '<div class="muted"><span>آخر تشغيل:</span> <span dir="ltr">' + esc(RM.last.at) + '</span> · <span>اتبعت النهارده:</span> ' + RM.sent + '</div>' : '') +
+    (RM.last && (RM.last.error || RM.last.note) ? '<div class="alert warn"><span>آخر تشغيل ما بعتش:</span> <span class="nt">' + esc(RM.last.error || RM.last.note) + '</span></div>' : '') +
+    (RM.can ? '<button class="btn block" style="margin-top:12px" onclick="rmSave()">حفظ التذكير</button>' : '') + '</div>';
+}
+function rmSave() {
+  var st = A.admin.settings, a = attMins($('rm_in').value) - attMins(st.start), z = attMins(st.end) - attMins($('rm_out').value), who = document.querySelector('[name=rm_who]:checked').value;
+  var o = { in_on: $('rm_in_on').checked, out_on: $('rm_out_on').checked, in_after: a, out_before: z, who: who, picked: [].map.call(document.querySelectorAll('.rm_p:checked'), function (c) { return c.value; }) };
+  if (!$('rm_in').value || !(a >= 0 && a <= 180)) return alert('ميعاد تذكير الحضور لازم يكون من بداية الشغل لحد 3 ساعات بعدها.');
+  if (!$('rm_out').value || !(z >= 0 && z <= 120)) return alert('ميعاد تذكير الانصراف لازم يكون في آخر ساعتين قبل نهاية الشغل.');
+  if ((o.in_on || o.out_on) && who === 'pick' && !o.picked.length) return alert('اختار موظف واحد على الأقل، أو اختار «كل الموظفين».');
+  busy('بحفظ…');
+  rmRpc('punch_remind_set', o).then(function (r) { RM = r; done(); rmDraw(); toast('✔ اتحفظ التذكير'); }).catch(fail);
 }
 /** التغييرات اللي فيها مواعيد أو سماح أو أيام إجازة، من غير اللي في الرصيد بس. */
 function attHistHours(st) {

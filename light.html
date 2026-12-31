@@ -371,7 +371,7 @@ var HOOKED = {};
 /** بعد أي رسم للشاشة التبويبين بيتحطوا فوق. */
 function after(name) {
   var f = window[name]; if (!f || HOOKED[name]) return;
-  HOOKED[name] = 1; window[name] = function () { var r = f.apply(this, arguments); tabs(); return r; };
+  HOOKED[name] = 1; window[name] = function () { var r = f.apply(this, arguments); tabs(); pushRow(); return r; };
 }
 function hook() { window.ptrRefresh = pull; after('renderAtt'); }
 function toAtt() { if (S.view === 'att') return; S.view = 'att'; attPosEarly(); render(); }
@@ -402,7 +402,44 @@ var PUSHED = false;
 function pushSync() {
   if (PUSHED || DEMO || !('Notification' in window) || Notification.permission !== 'granted') return;
   PUSHED = true;
-  var s = document.createElement('script'); s.src = 'push.js?v=' + V; s.onload = function () { if (window.PUSH) PUSH.sync(); }; document.body.appendChild(s);
+  pushFile().then(function () { PUSH.sync(); return PUSH.state(); }).then(function (s) { if (s === 'off') { PUSH_OFF = true; pushRow(); } }, function () { }); // سمح قبل كده بس مفيش اشتراك (زي بعد تسجيل خروج)
+}
+function pushFile() {
+  if (window.PUSH) return Promise.resolve();
+  return new Promise(function (ok, no) {
+    var s = document.createElement('script'), bad = function () { no(new Error(EN ? 'Connection problem. Try again.' : 'مشكلة في الاتصال. جرّب تاني.')); };
+    s.src = 'push.js?v=' + V; s.onload = function () { if (window.PUSH) ok(); else bad(); }; s.onerror = bad; document.body.appendChild(s);
+  });
+}
+/**
+ * سطر «شغّل الإشعارات» تحت كارت البصمة، للي لسه ما شغّلهاش. من غير أي طلب ولا ملف لحد ما يدوس، والزرار بتاع البصمة ما بيتحركش.
+ * «مش دلوقتي» بتخفيه 14 يوم. الآيفون من المتصفح: لازم التطبيق يتثبّت على الشاشة الأول.
+ */
+var PUSH_OFF = false, PUSH_NO = 14 * 86400000;
+function pushRow() {
+  var card = document.querySelector('#attBody > .card'), no = 0, ios = /iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.standalone !== true && !('Notification' in window);
+  if (DEMO || S.view !== 'att' || !card || document.getElementById('pushRow') || !A.me || !A.me.employee || A.me.exempt) return;
+  if (!ios && !('Notification' in window && 'PushManager' in window && (Notification.permission === 'default' || PUSH_OFF))) return;
+  try { no = +localStorage.getItem('hc_push_no') || 0; } catch (e) { }
+  if (Date.now() - no < PUSH_NO) return;
+  var d = document.createElement('div'); d.id = 'pushRow'; d.className = 'card row nt';
+  d.innerHTML = '<span class="grow" role="status">🔔 ' + (ios ? (EN ? 'To get attendance alerts on iPhone, install the app first: in Safari tap Share, then “Add to Home Screen”, and open it from the new icon.' : 'علشان توصلك تنبيهات الحضور على الآيفون، ثبّت التطبيق الأول: من Safari دوس زرار المشاركة، وبعدها «إضافة إلى الشاشة الرئيسية»، وافتحه من الأيقونة الجديدة.')
+    : EN ? 'Turn on notifications to get attendance and leave alerts.' : 'شغّل الإشعارات علشان توصلك تنبيهات الحضور والإجازات.') + '</span>' +
+    (ios ? '' : '<button class="btn small" onclick="pushOn(this)">' + (EN ? 'Turn on' : 'شغّل الإشعارات') + '</button>') + '<button class="btn ghost small" onclick="pushLater()">' + (EN ? 'Not now' : 'مش دلوقتي') + '</button>';
+  card.parentNode.insertBefore(d, card.nextSibling);
+}
+function pushLater() { try { localStorage.setItem('hc_push_no', Date.now()); } catch (e) { } var d = document.getElementById('pushRow'); if (d) d.remove(); }
+/** من غير شاشة انتظار، علشان البصمة تفضل متاحة. طلب الإذن أول حاجة بعد الدوسة، وإلا الآيفون بيرفض. */
+function pushOn(b) {
+  var p = Notification.requestPermission(), say = function (t) { var x = document.querySelector('#pushRow span'); if (x) x.textContent = t; };
+  b.disabled = true;
+  p.then(function (r) {
+    if (r !== 'granted') throw new Error(EN ? 'Notifications are blocked. Allow them for the app in your phone settings.' : 'ما سمحتش بالإشعارات. افتح إعدادات التليفون ← الإشعارات، واسمح للتطبيق.');
+    return pushFile();
+  }).then(function () { return PUSH.enable(); }).then(function () {
+    PUSH_OFF = false; say(EN ? '✔ Notifications are on.' : '✔ الإشعارات اشتغلت.');
+    [].forEach.call(document.querySelectorAll('#pushRow button'), function (x) { x.remove(); });
+  }).catch(function (e) { b.disabled = false; say(String(e && e.message || e).replace(/^AUTH:\s*/, '')); });
 }
 // رجوع من التطبيق الكامل بزرار الرجوع: المتصفح بيوري الشاشة زي ما كانت، وممكن الحضور اتسجّل هناك. بنبدأ من شاشة الاختيار
 window.addEventListener('pageshow', function (e) { if (e.persisted) { wait('…'); location.reload(); } });
@@ -419,17 +456,17 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
   var q = location.search, off = /[?&]app=/.test(q);
   if (!off && (/[?&]go=/.test(q) || location.hash)) {
     var g = /[?&]go=([^&]*)/.exec(q); g = g ? decodeURIComponent(g[1]) : '';
-    if (tech() !== 0 || mail() || recGo(g)) return openFull(g);
+    if (g !== 'att' && tech() !== 0 || mail() || recGo(g)) return openFull(g);
     q = '?lt=' + (g === 'leaves' || g === 'att' ? g : 'no');
   }
   var lt = (/[?&]lt=(\w+)/.exec(q) || [])[1]; // راجع من التطبيق الكامل: مش مفتوح للحساب ده
   if (lt) q = q.replace(/([?&])lt=\w+&?/, '$1').replace(/[?&]$/, '');
   if (lt || /light\.html$/.test(location.pathname)) history.replaceState(null, '', './' + q); // اللينك يفضل زي ما هو
   render();
-  if (lt && lt !== 'home') local(lt);
+  if (lt && lt !== 'home' && (lt !== 'att' || signedIn())) local(lt);
   if (off && tech() !== 0) alert(EN ? 'Technical Management needs an internet connection. Attendance opens from here.' : 'الإدارة الفنية محتاجة نت علشان تفتح. جرّب تاني لما النت يرجع.');
   // موظف مالوش «الإدارة الفنية»: بيفتح على الحضور على طول (زرار الرجوع بيوديه لشاشة الاختيار). اللي بيسجّل عمالة أو مخالفات سيفتي بيفتح على شاشة الاختيار
-  try { if (signedIn() && (sessionStorage.getItem('hc_tap') || !DEMO && !lt && tech() === 0 && !rec())) openAttend(); } catch (e) { }
+  try { if (signedIn() && lt !== 'att' && (sessionStorage.getItem('hc_tap') || !DEMO && !lt && tech() === 0 && !rec())) openAttend(); } catch (e) { }
   // بعد ما الشاشة تظهر: ملفات الحضور بتنزل في الخلفية (بتفتح من الكاش بعد أول مرة)، وبعدها الـ service worker
   window.addEventListener('load', function () {
     var left = FILES.length, next = function () { if (!--left) worker(); };
@@ -462,7 +499,10 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
     if (n && +n > +V && (idle() || !FILES.every(function (f) { return LOADED[f]; })) && renew(n)) return;
     // الـ worker اللي استلم فعلًا (مش القديم) يجهّز التطبيق الكامل في الخلفية لو كان متخزّن من نسخة قديمة. بعد شوية، علشان الحضور ياخد النت الأول
     if (n) { var w = e.source; setTimeout(function () { if (w) w.postMessage({ fill: 'old' }); }, 3000); }
-    if (v && signedIn() && document.getElementById('overlay').style.display !== 'flex') openFull(v);
+    if (!v || !signedIn() || document.getElementById('overlay').style.display === 'flex') return;
+    if (v !== 'att') return openFull(v);
+    if (S.view === 'leaves') toAtt(); // طلب إجازة لسه بيتكتب: من غير تحميل من الأول
+    else if (S.view !== 'att' || !attHands()) openAttend(); // تذكير البصمة: نفس الشاشة دي ببيانات جديدة. لو بيبصم دلوقتي ما بنلمسش حاجة
   });
   if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ ask: 1 }); // ممكن يكون اتبدّل والصفحة بتفتح
 })();

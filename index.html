@@ -2077,7 +2077,7 @@ function start() {
   } else loadProjects();
 }
 document.addEventListener('click', function (e) { if (e.target && e.target.type === 'file') window._pickedAt = Date.now(); }, true);
-var NOTIF_VIEWS = ['leaves', 'accounts', 'projects', 'teams', 'notif', 'labor', 'posts', 'safety'];
+var NOTIF_VIEWS = ['att', 'leaves', 'accounts', 'projects', 'teams', 'notif', 'labor', 'posts', 'safety'];
 /** صفحات V36 في الإشعار بتيجي x:مسار (زي x:sat/2027-01). */
 function notifView(v) { return NOTIF_VIEWS.indexOf(v) >= 0 || /^x:[A-Za-z0-9\/_-]+$/.test(v || ''); }
 // رجوع بزرار المتصفح لصفحة كانت مفتوحة: لو الحساب اتغيّر أو قفل من ساعتها، الصفحة بتبدأ من الأول
@@ -2100,6 +2100,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   if (document.readyState === 'complete') swReady(); else window.addEventListener('load', swReady);
   navigator.serviceWorker.addEventListener('message', function (e) { // داس على إشعار والتطبيق مفتوح
     var v = e.data && e.data.go;
+    if (v === 'att' && S.view === 'att' && attHands()) return; // بيبصم دلوقتي: ما نرسمش فوقه
     if (v && notifView(v) && signedIn() && $('overlay').style.display !== 'flex') { A.me = null; go(v); }
   });
 }
