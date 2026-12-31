@@ -6,7 +6,7 @@
  *   prev: العملية اللي المستخدم كان شايفها وعدّل عليها، after: عملية على نفس السجل من نافذة تانية ما كانش شايفها، فبنستناها والسيرفر بيطلّع نسختين،
  *   tried: اتبعتت ومش عارفين ردها، done: السجل وصل والصورة لسه، fin: كله وصل ومستنيين السحب، stop: السيرفر رفضها ومحتاجة المستخدم، err، next، slow}
  */
-var TNO = { l: [], mem: {}, ph: {}, n: 0, run: false, timer: 0, wait: 0, auth: false, err: '', src: {}, told: false };
+var TNO = { l: [], mem: {}, ph: {}, n: 0, run: false, timer: 0, wait: 0, till: 0, auth: false, err: '', src: {}, told: false };
 var TN_MS = { rpc: 45000, up: 180000 }; // المتصفح نفسه ممكن يستنى رد ما بيجيش كذا دقيقة
 var TNODB = (function () {
   var opened = null;
@@ -96,11 +96,12 @@ function tnoSave(t, kind, st, parent, data, ph) {
 function tnoDrop(r) { TNO.l = TNO.l.filter(function (x) { return x !== r; }); delete TNO.mem[r.op]; if (r.ph) delete TNO.ph[r.id]; return TNODB.del(r).catch(tnQuiet); }
 
 // ---------- الرفع ----------
-/** اللي ينفع يتبعت دلوقتي: اللي جوه مكان أو على صورة لسه ما وصلوش بيستنى، والتعديل بيستنى اللي قبله. */
-function tnoNext() {
-  var l = tnoMine(), now = Date.now(), un = {}; l.forEach(function (r) { if (!r.done && !r.fin) un[r.id] = 1; });
-  return l.filter(function (r) { return !r.stop && r.next <= now && (r.done || r.fin || !un[r.parent] && !un[(r.data || {}).gen] && !l.some(function (x) { return x !== r && !x.done && !x.fin && (x.op === r.prev || x.op === r.after && !x.stop); })); })[0];
+/** اللي ينفع يتبعت: اللي جوه مكان أو على صورة لسه ما وصلوش بيستنى، والتعديل بيستنى اللي قبله. ميعاد المحاولة (next) بيتشاف بره. */
+function tnoCan() {
+  var l = tnoMine(), un = {}; l.forEach(function (r) { if (!r.done && !r.fin) un[r.id] = 1; });
+  return l.filter(function (r) { return !r.stop && (r.done || r.fin || !un[r.parent] && !un[(r.data || {}).gen] && !l.some(function (x) { return x !== r && !x.done && !x.fin && (x.op === r.prev || x.op === r.after && !x.stop); })); });
 }
+function tnoNext() { var now = Date.now(); return tnoCan().filter(function (r) { return r.next <= now; })[0]; }
 function tnoLater(ms) { clearTimeout(TNO.timer); TNO.timer = setTimeout(tnoRun, ms); }
 /** بعد الدخول، ورجوع النت، والرجوع للتطبيق، وزرار «ارفع دلوقتي». */
 function tnoKick(all) {
@@ -121,15 +122,15 @@ function tnoRun() {
     var r = !stop && vMe() === me && tnoNext(); if (!r) return;
     return tnoOne(r, me).then(function () { TNO.wait = 0; TNO.err = ''; tnoDraw(r.t); }, function (e) {
       if (tnAuth(e)) { stop = TNO.auth = true; return; }
-      if (tnoNet(e)) { stop = true; TNO.err = e.message; TNO.wait = Math.min(60000, (TNO.wait || 2000) * 2); return tnoMark(r, { next: Date.now() + TNO.wait + 1000, slow: (r.slow || 0) + (e.slow ? 1 : 0) }); } // المرة الجاية غيرها ياخد دوره: حاجة واحدة ما توقّفش الباقي
+      if (tnoNet(e)) { stop = true; TNO.err = e.message; TNO.wait = Math.min(60000, (TNO.wait || 2000) * 2); TNO.till = Date.now() + TNO.wait; return tnoMark(r, { next: TNO.till + 1000, slow: (r.slow || 0) + (e.slow ? 1 : 0) }); } // المرة الجاية غيرها ياخد دوره: حاجة واحدة ما توقّفش الباقي
       var n = r.tries + 1; return tnoMark(r, { tried: 0, tries: n, stop: n >= 4 || !r.done || /الرفع مقفول/.test(e.message) ? 1 : 0, next: Date.now() + 4000 * n, err: r.done && r.st === 'held' && /مش مفتوح لحسابك|فولدرات العطاء/.test(e.message) ? 'فولدر العطاء لسه ما اتجهزش. خلّي المدير يدوس «تجهيز الفولدر» في بيانات العطاء، وبعدها جرّب تاني.' : String(e.message).slice(0, 250) }).then(function () { return r.done ? 0 : tnoPass(r); }).then(function () { tnoDraw(r.t); });
     }).then(loop);
   };
   TNO.run = true; // نافذتين مفتوحين: واحدة بس اللي ترفع
   Promise.resolve(navigator.locks ? navigator.locks.request('tn_out', { ifAvailable: true }, function (k) { if (!k) { busy = true; return; } return tnoLoad().then(loop); }) : loop()).catch(function (e) { TNO.err = e.message; }).then(function () {
     TNO.run = false; tnoDraw(); if (vMe() !== me || TNO.auth) return;
-    var l = tnoMine().filter(function (r) { return !r.stop; }); if (!l.length) return;
-    tnoLater(busy ? 5000 : TNO.wait || Math.max(300, Math.min.apply(null, l.map(function (r) { return r.next || 0; })) - Date.now()));
+    if (!tnoMine().some(function (r) { return !r.stop; })) return; var l = tnoCan();
+    tnoLater(busy || !l.length ? 5000 : Math.max(300, Math.max(TNO.wait ? TNO.till : 0, Math.min.apply(null, l.map(function (r) { return r.next || 0; }))) - Date.now())); // أقرب ميعاد في الطابور، ومش قبل ما فترة النت الواقع تخلص
   });
 }
 /** السيرفر رفضها وما حفظش منها حاجة، والمستخدم عدّل عليها بعدها: التعديل الأخير بياخد مكانها. */
