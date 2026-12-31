@@ -342,10 +342,9 @@ function tnScnPaste(id) {
   vModal('رد الدحيح', '<label for="tn_scn">الصق الرد كله هنا</label><textarea id="tn_scn" class="nt" dir="auto" style="min-height:200px" oninput="V.fm.dirty=true"></textarea><div id="tn_err" role="alert"></div>', '<button class="btn" onclick="tnScnCheck(\'' + id + '\')">' + ic('check') + '<span>راجع الخطوات</span></button>');
   V.fm = { dirty: false };
 }
-/** لينك أو علامة HTML. «2.50/3» مقاس، مش لينك. */
-function tnScnLink(s) {
-  return /[<>]|:\/\/|mailto:|\bwww\.|\b[a-z0-9-]+\.(com|net|org|io|app|me|co|eg|gl|ly|sa|ae|xyz|info)\b/i.test(s) || (s.match(/[a-z0-9-]+(\.[a-z0-9-]+)+\/\S/ig) || []).some(function (x) { return /[a-z]/i.test(x.split('/')[0]) || x.split('.').length > 3; });
-}
+/** لينك أو علامة HTML. قبل الـ / لازم آخر جزء بعد النقطة يبقى حرفين أو أكتر، علشان 3.5m/2 وDIN.4102/2 وD01.A/2 كتابة عادية.
+ *  أربع أرقام وبعد الـ / حرف لاتيني = عنوان جهاز. 1.2.3.4/5 بيعدّي لأنه رقم بند عادي. */
+function tnScnLink(s) { return /[<>]|:\/\/|mailto:|\bwww\.|\b[a-z0-9-]+\.(com|net|org|io|app|me|co|eg|gl|ly|sa|ae|xyz|info)\b|[a-z0-9-]\.[a-z]{2,}\/\S|\b\d{1,3}(\.\d{1,3}){3}\/[a-z]/i.test(s); }
 /** بيقرا الرد. أي حاجة ناقصة أو غلط بتوقّف الرد كله، فمفيش خطوة بتقع أو تتقص من غير ما حد يعرف. */
 function tnScnRead(id, c, txt) {
   var a = txt.indexOf('{'), z = txt.lastIndexOf('}'), r = null, its = tnItems(c), pls = tnScnPl(c); try { r = JSON.parse(txt.slice(a, z + 1)); } catch (e) { }
