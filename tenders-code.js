@@ -160,7 +160,7 @@ function tnkSave() {
   })).then(function () { return tnTime(tnRpc('tn_codes', { p_tender: id, p_op: o.op, p_rows: o.send, p_multi: o.multi }), 90000); }).then(function (r) {
     if (!r || r.status !== 'ok' || r.total !== o.send.length || r.added + r.changed + r.same !== r.total) throw tnE(TN_ODD, 'lost'); got = r; return tnPull(id).catch(tnQuiet);
   }).then(function () {
-    if (me()) vClose(); TN.cod = null; tnStale(); tnDraw(id); toast('✔ التكويد اتسجل: ' + got.total + ' من ' + o.send.length + (o.left ? '. تغييرات أكواد أو أدوار ما اتسجلتش ومحتاجة موافقتك: ' + o.left + '. ارفع الملف تاني ووافق عليها.' : ''), o.left ? 12000 : 6000); if (got.moved) tnkFix(id);
+    if (me()) vClose(); TN.cod = null; tnStale(); tnDraw(id); toast('✔ التكويد اتسجل: ' + got.total + ' من أصل ' + o.send.length + (o.left ? '. تغييرات أكواد أو أدوار ما اتسجلتش ومحتاجة موافقتك: ' + o.left + '. ارفع الملف تاني ووافق عليها.' : ''), o.left ? 12000 : 6000); if (got.moved) tnkFix(id);
   }).catch(function (e) {
     if (e.again) return; if (tnAuth(e)) return tnFail(e); if (!me()) return toast(o.send ? e.message : 'ولا حاجة اتسجلت. ' + e.message, 6000); b.disabled = false; b.removeAttribute('data-busy');
     if (!o.send) { lock(false); return tnErr('ولا حاجة اتسجلت. ' + e.message); } // وقف قبل الإرسال

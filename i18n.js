@@ -1570,6 +1570,7 @@
     'سلم': 'Stairs',
     'بتأكد…': 'Checking…',
     'تغييرات أكواد أو أدوار ما اتسجلتش ومحتاجة موافقتك:': 'Code or level changes not saved, waiting for your approval:',
+    '✔ التكويد اتسجل:': '✔ Coding saved:', 'من أصل': 'of',
     'ارفع الملف تاني ووافق عليها.': 'Upload the file again and approve them.',
     'فيه ترسية أو رجوع شغال دلوقتي على العطاء ده. استنى دقيقة وجرّب تاني.': 'An award or undo is already running on this tender. Wait a minute and try again.',
     'الدرايف ما ردّش صح. استنى شوية وجرّب تاني.': 'Drive did not respond properly. Wait a little and try again.',
