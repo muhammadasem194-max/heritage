@@ -305,30 +305,31 @@ TNX.open.imp = function (id, k) {
 };
 
 // ================= السيناريو =================
-// شرط المالك (30/12): المقايسات الحقيقية ما يقراهاش أي نموذج. لحد ما يقرر غير كده، الطلب من غير بنود، ومن غير لينك ملف المقايسة ولا الفولدر اللي هو جواه.
+// شرط المالك (30/12): المقايسات الحقيقية ما يقراهاش أي نموذج. لحد ما يقرر غير كده، الطلب فيه اسم العطاء وأكواد الأماكن وشكل الرد بس.
+// ولا مستند ولا لينك ولا ملاحظة ولا اسم خطوة: ملف مقايسة ممكن يتسجل بنوع تاني، والكلام الحر ممكن يبقى فيه سعر، فالمنع بالنوع ما بيكفيش.
 var TN_SCN_BOQ = false;
-// الدحيح بوت بره التطبيق: بياخد طلب فيه لينكات المستندات على الدرايف، وبيرجّع نص JSON. مفيش خطوة بتتسجل غير بعد ما حد من الفريق يراجعها.
+// الدحيح بوت بره التطبيق: بياخد الطلب، وبيرجّع نص JSON. مفيش خطوة بتتسجل غير بعد ما حد من الفريق يراجعها.
 function tnScnDocs(c) { return tnAll(c, 'doc').filter(function (d) { return d.file; }); }
 /** رقم البند في الطلب: أول 8 حروف من رقم سجله، لأن رقم المقايسة ممكن يتكرر في بابين. */
 function tnScnKey(i) { return i.id.slice(0, 8); }
 function tnScnAsk(id, c) {
   var t = c.d.tender, l = tnBoqs(c), p = tnPaths(l), one = function (s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }, old = tnAll(c, 'step').filter(function (x) { return x.data.done; });
   return ['يا دحيح، محتاج سيناريو معاينة الموقع للعطاء ده.', '', 'العطاء: ' + one(t.no) + ' — ' + one(t.name), t.client ? 'الجهة: ' + one(t.client) : '', t.due ? 'ميعاد التقديم: ' + t.due : '', '',
-    'المستندات على الدرايف (اقراها كلها الأول، قراية بس):', TN_SCN_BOQ && t.docs_id ? 'الفولدر: https://drive.google.com/drive/folders/' + t.docs_id : ''].concat(tnScnDocs(c).filter(function (d) { return TN_SCN_BOQ || d.data.type !== 'مقايسة'; }).map(function (d) { return '- ' + d.data.type + ': ' + one(tnName(d.data)) + ' — https://drive.google.com/file/d/' + d.file + '/view' + (d.data.note ? ' — ' + one(d.data.note) : ''); }),
-    '', TN_SCN_BOQ ? 'بنود المقايسة (الكود، وبعده البند):' : '', !TN_SCN_BOQ ? 'بنود المقايسة سرية ومش في الطلب. خلي boq في كل خطوة "-"، وما تفتحش أي ملف مقايسة.' : tnItems(c).length ? l.map(function (b, i) { return b.data.section ? '' : '[' + tnScnKey(b) + '] ' + one(b.data.no) + ' — ' + one(b.data.title) + (b.data.unit ? ' (' + one(b.data.unit) + ')' : '') + (p[i].name ? ' — باب: ' + one(p[i].name) : ''); }) : 'المقايسة لسه ما اتسجلتش، فخلي boq في كل خطوة "-".',
-    tnScnPl(c).length ? ['', 'أكواد الأماكن من اللوحات:'].concat(tnScnPl(c).map(function (p) { return '[' + p.code + '] ' + tniKind(p) + (p.data.name ? ' — ' + one(p.data.name) : ''); })) : ['', 'الأماكن لسه ما اتكوّدتش، فخلي place في كل خطوة "".'],
-    old.length ? ['', 'خطوات خلصت في الموقع، ما تكررهاش:'].concat(old.map(function (x) { return '- ' + one(x.data.title); })) : [],
-    '', 'المطلوب: خطوات بترتيب المشي في الموقع، يتتبعها مهندس المعاينة واحدة واحدة.', '- title: يعمل إيه وفين، في سطر واحد (200 حرف بالكتير).', '- note: يقيس ويصوّر ويسأل عن إيه، والمستند ورقم الصفحة اللي الخطوة جاية منه (1500 حرف بالكتير).', '- place: كود المكان من القايمة فوق، أو "" لو الخطوة مش في مكان بعينه.', '- shot: المطلوب تصويره في المكان ده بالظبط (1500 حرف بالكتير).', '- boq: كود البند من القايمة فوق، أو "-" لو الخطوة مالهاش بند.', '- 100 خطوة بالكتير، ومن غير أي أسعار. لو ملف ما اتفتحش قول لي اسمه وما تخمنش اللي فيه.',
+    TN_SCN_BOQ ? 'المستندات على الدرايف (اقراها كلها الأول، قراية بس):' : 'المستندات والمقايسة مش في الطلب ده. ما تدوّرش على ملفات العطاء وما تفتحهاش، وأي معلومة ناقصة اكتبها سؤال في note.', TN_SCN_BOQ && t.docs_id ? 'الفولدر: https://drive.google.com/drive/folders/' + t.docs_id : ''].concat((TN_SCN_BOQ ? tnScnDocs(c) : []).map(function (d) { return '- ' + d.data.type + ': ' + one(tnName(d.data)) + ' — https://drive.google.com/file/d/' + d.file + '/view' + (d.data.note ? ' — ' + one(d.data.note) : ''); }),
+    '', TN_SCN_BOQ ? 'بنود المقايسة (الكود، وبعده البند):' : '', !TN_SCN_BOQ ? 'خلي boq في كل خطوة "-".' : tnItems(c).length ? l.map(function (b, i) { return b.data.section ? '' : '[' + tnScnKey(b) + '] ' + one(b.data.no) + ' — ' + one(b.data.title) + (b.data.unit ? ' (' + one(b.data.unit) + ')' : '') + (p[i].name ? ' — باب: ' + one(p[i].name) : ''); }) : 'المقايسة لسه ما اتسجلتش، فخلي boq في كل خطوة "-".',
+    tnScnPl(c).length ? ['', 'أكواد الأماكن من اللوحات:'].concat(tnScnPl(c).map(function (p) { return '[' + p.code + '] ' + tniKind(p) + (TN_SCN_BOQ && p.data.name ? ' — ' + one(p.data.name) : ''); })) : ['', 'الأماكن لسه ما اتكوّدتش، فخلي place في كل خطوة "".'],
+    TN_SCN_BOQ && old.length ? ['', 'خطوات خلصت في الموقع، ما تكررهاش:'].concat(old.map(function (x) { return '- ' + one(x.data.title); })) : [],
+    '', 'المطلوب: خطوات بترتيب المشي في الموقع، يتتبعها مهندس المعاينة واحدة واحدة.', '- title: يعمل إيه وفين، في سطر واحد (200 حرف بالكتير).', '- note: يقيس ويصوّر ويسأل عن إيه' + (TN_SCN_BOQ ? '، والمستند ورقم الصفحة اللي الخطوة جاية منه' : '') + ' (1500 حرف بالكتير).', '- place: كود المكان من القايمة فوق، أو "" لو الخطوة مش في مكان بعينه.', '- shot: المطلوب تصويره في المكان ده بالظبط (1500 حرف بالكتير).', TN_SCN_BOQ ? '- boq: كود البند من القايمة فوق، أو "-" لو الخطوة مالهاش بند.' : '', '- 100 خطوة بالكتير، ومن غير أي أسعار ولا لينكات ولا علامات < >.' + (TN_SCN_BOQ ? ' لو ملف ما اتفتحش قول لي اسمه وما تخمنش اللي فيه.' : ''),
     '', 'ردّ بالنص ده بس علشان يتحط في التطبيق:', '{"tender":"' + id + '","steps":[{"title":"...","place":"...","boq":"...","shot":"...","note":"..."}]}').reduce(function (a, x) { return a.concat(x); }, []).filter(function (x, i, a) { return x || a[i - 1]; }).join('\n');
 }
 /** الأماكن اللي ليها كود لوحة ووصلت السيرفر. */
 function tnScnPl(c) { return tnAll(c, 'place').filter(function (p) { return p.data.ref && p.code; }).sort(function (a, b) { return a.code.localeCompare(b.code, 'en', { numeric: true }); }); }
 function tnScnBox(id, c) {
   var docs = tnScnDocs(c), wait = tnAll(c, 'doc').length - docs.length, li = function (n, h) { return '<div class="vpr"><b class="tnn vn">' + n + '</b><span class="grow">' + h + '</span>'; };
-  if (!docs.length) return '<div class="empty">ارفع مستندات الطرح الأول. الدحيح بيقراها من الدرايف ويكتب منها خطوات المعاينة.</div><div class="vacts" style="justify-content:center">' + vBtn('افتح المستندات', 'vClose();vgo(\'tender/' + id + '/docs\')', 'file', 'pri') + '</div>';
-  return '<div class="muted" style="margin-bottom:8px">الدحيح بيقرا مستندات الطرح من الدرايف ويحدد خطوات المعاينة، والمهندس يتتبعها في الموقع.</div>' +
-    (wait ? '<div class="alert warn">فيه مستندات من غير ملف، والدحيح مش هيشوفها.</div>' : '') + (!TN_SCN_BOQ ? '<div class="alert">بنود المقايسة وملفها مش بيروحوا للدحيح. اربط الخطوات بالبنود من «تعديل» بعد ما تتسجل.</div>' : tnItems(c).length ? '' : '<div class="alert warn">المقايسة لسه فاضية، فالخطوات مش هتتربط ببنود. الأحسن تسجّلها الأول.</div>') +
-    li(1, '<b>انسخ الطلب وابعته للدحيح</b><small>فيه لينكات المستندات وأكواد الأماكن.</small>') + vBtn('انسخ الطلب', 'tnScnCopy(\'' + id + '\')', 'file', 'pri') + '</div>' +
+  if (!docs.length) return '<div class="empty">' + (TN_SCN_BOQ ? 'ارفع مستندات الطرح الأول. الدحيح بيقراها من الدرايف ويكتب منها خطوات المعاينة.' : 'ارفع مستندات الطرح الأول، وبعدها اطلب السيناريو من الدحيح.') + '</div><div class="vacts" style="justify-content:center">' + vBtn('افتح المستندات', 'vClose();vgo(\'tender/' + id + '/docs\')', 'file', 'pri') + '</div>';
+  return '<div class="muted" style="margin-bottom:8px">' + (TN_SCN_BOQ ? 'الدحيح بيقرا مستندات الطرح من الدرايف ويحدد خطوات المعاينة، والمهندس يتتبعها في الموقع.' : 'الدحيح بيحدد خطوات المعاينة على أكواد الأماكن، والمهندس يتتبعها في الموقع.') + '</div>' +
+    (TN_SCN_BOQ && wait ? '<div class="alert warn">فيه مستندات من غير ملف، والدحيح مش هيشوفها.</div>' : '') + (!TN_SCN_BOQ ? '<div class="alert">المستندات والمقايسة مش بيروحوا للدحيح لحد ما المالك يحدد يشوف إيه منهم. اربط الخطوات بالبنود من «تعديل» بعد ما تتسجل.</div>' + (tnScnPl(c).length ? '' : '<div class="alert warn">الأماكن لسه ما اتكوّدتش، فالخطوات هتبقى عامة. الأحسن ترفع التكويد من «المعاينة» الأول.</div>') : tnItems(c).length ? '' : '<div class="alert warn">المقايسة لسه فاضية، فالخطوات مش هتتربط ببنود. الأحسن تسجّلها الأول.</div>') +
+    li(1, '<b>انسخ الطلب وابعته للدحيح</b><small>' + (TN_SCN_BOQ ? 'فيه لينكات المستندات وأكواد الأماكن.' : 'فيه اسم العطاء وأكواد الأماكن بس.') + '</small>') + vBtn('انسخ الطلب', 'tnScnCopy(\'' + id + '\')', 'file', 'pri') + '</div>' +
     li(2, '<b>حط رد الدحيح هنا</b><small>هتراجع الخطوات قبل ما تتسجل.</small>') + vBtn('حط الرد', 'tnScnPaste(\'' + id + '\')', 'download', 'secondary') + '</div>';
 }
 function tnScnOpen(id) { vModal('سيناريو جديد من الدحيح', tnScnBox(id, tnCur(id)), ''); }
@@ -351,6 +352,7 @@ function tnScnRead(id, c, txt) {
     var no = function (m) { throw new Error('خطوة رقم ' + (i + 1) + ': ' + m); }, str = function (v) { return v == null ? '' : typeof v === 'string' ? v.trim() : no('مكتوبة بشكل غلط.'); }; if (!s || typeof s !== 'object') no('مكتوبة بشكل غلط.');
     var t = str(s.title), n = str(s.note), sh = str(s.shot), pc = str(s.place).replace(/^\[|\]$/g, ''), b = str(s.boq).replace(/^\[|\]$/g, ''), d = { title: t, note: n, done: false };
     if (!t) no('عنوانها فاضي.'); if (t.length > 200 || n.length > 1500 || sh.length > 1500) no('كلامها أطول من المسموح.');
+    if (/[<>]|:\/\/|\bwww\.|\b[a-z0-9-]+\.(com|net|org|io|app|me|co|eg|gl|ly)\b/i.test([t, n, sh].join(' '))) no('فيها لينك أو علامة < أو >. اطلب من الدحيح يشيلها.');
     if (b === '-') d.noboq = true; else { var m = its.filter(function (x) { return tnScnKey(x) === b; }); if (m.length !== 1) no('بندها مش موجود في المقايسة.'); d.boq = m[0].id; }
     if (pc) { var q = pls.filter(function (x) { return x.code === pc; }); if (q.length !== 1) no('كود مكانها مش موجود في التكويد:' + ' ' + pc); d.place = q[0].id; } if (sh) d.shot = sh;
     return d;
@@ -360,7 +362,7 @@ function tnScnCheck(id) {
   var c = tnCur(id), l; try { l = tnScnRead(id, c, $('tn_scn').value); } catch (e) { return tnErr(e.message); }
   var old = tnAll(c, 'step'), go = old.filter(function (x) { return !x.data.done; });
   TN.scn = { id: id, l: l.map(function (d) { return { id: tnId(), data: d }; }), drop: go.map(function (x) { return [x.id, x.ver]; }), ops: null };
-  vModal('راجع خطوات الدحيح', (go.length ? '<div class="alert warn"><span>خطوات لسه ما خلصتش هتتشال ويحل محلها السيناريو ده:</span> <b class="vn">' + go.length + '</b></div>' : '') + (old.length > go.length ? '<div class="alert">الخطوات اللي خلصت هتفضل زي ما هي.</div>' : '') +
+  vModal('راجع خطوات الدحيح', (go.length ? '<div class="alert warn"><span>خطوات لسه ما خلصتش هتتشال ويحل محلها السيناريو ده:</span> <b class="vn">' + go.length + '</b></div>' : '') + (old.length > go.length ? '<div class="alert">الخطوات اللي خلصت هتفضل زي ما هي.</div>' : '') + '<div class="alert warn">اقرا كل خطوة قبل ما تعتمد. التطبيق ما بيعرفش لو فيها سعر أو طلب غريب.</div>' +
     l.map(function (d, i) { var b = d.boq && c.items[d.boq]; return '<div class="vpr"><b class="tnn vn">' + (i + 1) + '</b><span class="grow"><b class="nt">' + esc(d.title) + '</b><small>' + (b ? '<span>بند</span> <span class="nt">' + esc((b.data.no || '') + ' — ' + boqShort(b.data.title)) + '</span>' : 'مالوش بند') + '</small>' + (d.place ? '<small>' + tniCode(c.items[d.place]) + '</small>' : '') + (d.shot ? '<small><span>صوّر:</span> <span class="nt">' + esc(d.shot) + '</span></small>' : '') + (d.note ? '<small class="nt" style="white-space:pre-wrap">' + esc(d.note) + '</small>' : '') + '</span></div>'; }).join(''),
     '<button class="btn" id="tn_scn_go" onclick="tnScnSave()">' + ic('check') + '<span>اعتمد السيناريو</span></button>');
   V.fm = { dirty: true };
