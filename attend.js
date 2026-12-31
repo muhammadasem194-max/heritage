@@ -712,7 +712,7 @@ function attSettingsTab() {
     (hrP('set', 2) ? '<button class="btn block" style="margin-top:12px" onclick="attSaveSettings()">حفظ الإعدادات</button>' : '') + '</div>';
   $('attBody').innerHTML = h + '<div id="rmBox"></div>'; rmLoad();
 }
-// ---------- تذكير البصمة (phaseNN_punch_remind.sql) ----------
+// ---------- تذكير البصمة (phase32e_punch_remind.sql) ----------
 // الإعداد في قاعدة البيانات، والشاشة دي بتغيّره بس. المواعيد بتتكتب بالساعة على مواعيد الشركة، وبتتحفظ فرق بالدقايق، فاللي شيفته أو موقعه مختلف بيمشي على نفس الفرق.
 var RM = null;
 function rmRpc(fn, p) {
@@ -723,7 +723,7 @@ function rmRpc(fn, p) {
 }
 function rmLoad() {
   RM = null;
-  rmRpc('punch_remind_get').then(function (r) { RM = r; rmDraw(); }).catch(function (e) { // القاعدة لسه من غير phaseNN، أو النت: باقي الإعدادات شغالة عادي
+  rmRpc('punch_remind_get').then(function (r) { RM = r; rmDraw(); }).catch(function (e) { // القاعدة لسه من غير phase32e، أو النت: باقي الإعدادات شغالة عادي
     if ($('rmBox')) $('rmBox').innerHTML = '<div class="card"><h3>تذكير البصمة</h3><div class="muted">إعدادات التذكير مش متاحة دلوقتي. حدّث الصفحة وجرّب تاني.</div></div>';
   });
 }

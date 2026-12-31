@@ -413,19 +413,21 @@ function pushFile() {
 }
 /**
  * سطر «شغّل الإشعارات» تحت كارت البصمة، للي لسه ما شغّلهاش. من غير أي طلب ولا ملف لحد ما يدوس، والزرار بتاع البصمة ما بيتحركش.
- * «مش دلوقتي» بتخفيه 14 يوم. الآيفون من المتصفح: لازم التطبيق يتثبّت على الشاشة الأول.
+ * «مش دلوقتي» بتخفيه 14 يوم. الآيفون والآيباد من المتصفح: لازم التطبيق يتثبّت على الشاشة الأول. واللي رفض قبل كده: المتصفح مش هيسأله تاني، فبنقوله يفتحها منين.
  */
 var PUSH_OFF = false, PUSH_NO = 14 * 86400000;
 function pushRow() {
-  var card = document.querySelector('#attBody > .card'), no = 0, ios = /iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.standalone !== true && !('Notification' in window);
+  var card = document.querySelector('#attBody > .card'), no = 0, ua = navigator.userAgent, web = 'Notification' in window && 'PushManager' in window,
+    ios = (/iPhone|iPad|iPod/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1) && navigator.standalone !== true && !web, blocked = web && Notification.permission === 'denied'; // الآيباد بيعرّف نفسه ماك (زي push.js)
   if (DEMO || S.view !== 'att' || !card || document.getElementById('pushRow') || !A.me || !A.me.employee || A.me.exempt) return;
-  if (!ios && !('Notification' in window && 'PushManager' in window && (Notification.permission === 'default' || PUSH_OFF))) return;
+  if (!ios && !(web && (blocked || Notification.permission === 'default' || PUSH_OFF))) return;
   try { no = +localStorage.getItem('hc_push_no') || 0; } catch (e) { }
   if (Date.now() - no < PUSH_NO) return;
   var d = document.createElement('div'); d.id = 'pushRow'; d.className = 'card row nt';
-  d.innerHTML = '<span class="grow" role="status">🔔 ' + (ios ? (EN ? 'To get attendance alerts on iPhone, install the app first: in Safari tap Share, then “Add to Home Screen”, and open it from the new icon.' : 'علشان توصلك تنبيهات الحضور على الآيفون، ثبّت التطبيق الأول: من Safari دوس زرار المشاركة، وبعدها «إضافة إلى الشاشة الرئيسية»، وافتحه من الأيقونة الجديدة.')
+  d.innerHTML = '<span class="grow" role="status">🔔 ' + (ios ? (EN ? 'To get attendance alerts on iPhone or iPad, install the app first: in Safari tap Share, then “Add to Home Screen”, and open it from the new icon.' : 'علشان توصلك تنبيهات الحضور على الآيفون أو الآيباد، ثبّت التطبيق الأول: من Safari دوس زرار المشاركة، وبعدها «إضافة إلى الشاشة الرئيسية»، وافتحه من الأيقونة الجديدة.')
+    : blocked ? (EN ? 'Notifications are blocked. To get attendance alerts, open your phone settings, then Notifications, and allow them for the app.' : 'الإشعارات مقفولة. علشان توصلك تنبيهات الحضور، افتح إعدادات التليفون ← الإشعارات، واسمح للتطبيق.')
     : EN ? 'Turn on notifications to get attendance and leave alerts.' : 'شغّل الإشعارات علشان توصلك تنبيهات الحضور والإجازات.') + '</span>' +
-    (ios ? '' : '<button class="btn small" onclick="pushOn(this)">' + (EN ? 'Turn on' : 'شغّل الإشعارات') + '</button>') + '<button class="btn ghost small" onclick="pushLater()">' + (EN ? 'Not now' : 'مش دلوقتي') + '</button>';
+    (ios || blocked ? '' : '<button class="btn small" onclick="pushOn(this)">' + (EN ? 'Turn on' : 'شغّل الإشعارات') + '</button>') + '<button class="btn ghost small" onclick="pushLater()">' + (EN ? 'Not now' : 'مش دلوقتي') + '</button>';
   card.parentNode.insertBefore(d, card.nextSibling);
 }
 function pushLater() { try { localStorage.setItem('hc_push_no', Date.now()); } catch (e) { } var d = document.getElementById('pushRow'); if (d) d.remove(); }

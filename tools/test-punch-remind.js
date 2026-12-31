@@ -43,8 +43,12 @@ var JOBS = {
     } finally { await L.close(); }
   },
   'مين بيظهرله': async function () {
-    for (var c of [['granted', 1, false], ['granted', 0, true], ['denied', 0, false]]) { var L = await open(NOW, tech(1) + notif(c[0], c[1])); try { await att(L); await wait(300); eq(c.join(), await L.ev(ROW), c[2]); } finally { await L.close(); } }
+    for (var c of [['granted', 1, false], ['granted', 0, true], ['denied', 0, true]]) { var L = await open(NOW, tech(1) + notif(c[0], c[1])); try { await att(L); await wait(300); eq(c.join(), await L.ev(ROW), c[2]);
+      if (c[0] === 'denied') { eq('رفض قبل كده: يفتحها منين، ومن غير زرار تشغيل', await L.ev('[/إعدادات التليفون ← الإشعارات/.test(document.getElementById("pushRow").textContent),document.querySelectorAll("#pushRow button").length,ASKED_N.length]'), [true, 1, 0]); await shot(L, '5-denied'); await L.ev('pushLater();attRR();0'); eq('الرافض: مش دلوقتي', await L.ev(ROW), false); }
+    } finally { await L.close(); } }
     var I = await open(NOW, tech(1) + 'delete window.Notification;Object.defineProperty(navigator,"userAgent",{get:function(){return "iPhone Safari"}});'); try { await att(I); eq('آيفون من المتصفح', await I.ev('[/إضافة إلى الشاشة الرئيسية/.test(document.getElementById("pushRow").textContent),document.querySelectorAll("#pushRow button").length]'), [true, 1]); await shot(I, '2-iphone'); } finally { await I.close(); }
+    // الآيباد بيقول إنه ماك، والفرق اللمس. الماك الحقيقي مالوش سطر
+    for (var t of [5, 0]) { var P = await open(NOW, tech(1) + 'delete window.Notification;Object.defineProperty(navigator,"userAgent",{get:function(){return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari"}});Object.defineProperty(navigator,"maxTouchPoints",{get:function(){return ' + t + '}});'); try { await att(P); eq('آيباد ' + t, await P.ev('(function(){var r=document.getElementById("pushRow");return r?[/إضافة إلى الشاشة الرئيسية/.test(r.textContent),r.querySelectorAll("button").length]:null})()'), t ? [true, 1] : null); } finally { await P.close(); } }
   },
   'الضغطة على الإشعار': async function () {
     // الـ worker نفسه
