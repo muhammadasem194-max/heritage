@@ -3,7 +3,7 @@
  * السلف في مسار الحضور على 390×844 في Chrome مخفي ببروفايل مؤقت. السيرفر هنا في الذاكرة بنفس قواعد phase32c (المتجربة على Postgres في heritage-server: tests/my-advances.test.js). كل البيانات وهمية.
  * SHOT=<فولدر> بيحفظ صور الشاشات. OLD=<commit> نسخة المقارنة. NEW=<commit> يشغّل نفس الاختبار على commit قديم بدل ملفات الفولدر (لازم يفشل قبل الإصلاح).
  */
-var assert = require('assert'), cp = require('child_process'), path = require('path'), X = require('./chrome-lab.js'), wait = X.wait, OLD = process.env.OLD || '3ab55bc', SHOT = process.env.SHOT, n = 0;
+var assert = require('assert'), cp = require('child_process'), path = require('path'), X = require('./chrome-lab.js'), wait = X.wait, OLD = process.env.OLD || 'd758f83', SHOT = process.env.SHOT, n = 0;
 var EM = X.PROFILE.email, W = 'قيد المراجعة', FREE = '$("overlay").style.display!=="flex"', ATT = 'window.A&&A.me&&document.querySelector("#attBody input[type=file]")&&' + FREE, TAB = 'document.querySelector("#ltTabs button:nth-child(3)")', LIST = '$("advBody")&&ADV.list&&!ADV.r&&' + FREE;
 var ok = function (t, v) { assert.ok(v, t); n++; }, eq = function (t, a, b) { assert.deepStrictEqual(a, b, t); n++; };
 var MOVED = 'الطلب اتعدّل بعد ما فتحته. راجع البيانات الجديدة وبعدها اختار تاني.';
@@ -36,7 +36,7 @@ var shot = async function (L, f) { if (!SHOT) return; await wait(250); await L.s
 var T = {
   /** فتح الحضور: ولا ملف ولا طلب زيادة عن النسخة اللي قبلها، والسلف بتتطلب مع التبويب بس. */
   light: async function () {
-    var seen = async function (set) { var r; await run({ set: set, D: DEMO.slice() }, async function (L) { await wait(1500); r = { js: await L.ev('performance.getEntriesByType("resource").map(function(e){return e.name}).filter(function(u){return /\\.js/.test(u)}).map(function(u){return u.split("/").pop()}).sort()'), api: L.api.slice().sort(), html: await L.ev('$("attBody").innerHTML') }; if (set !== NEW) return ok('قبل التعديل: مفيش تبويب سلف', !(await L.ev('!!' + TAB)));
+    var seen = async function (set) { var r; await run({ set: set, D: DEMO.slice() }, async function (L) { await wait(1500); r = { js: await L.ev('performance.getEntriesByType("resource").map(function(e){return e.name}).filter(function(u){return /\\.js/.test(u)}).map(function(u){return u.split("/").pop().replace(/\\?v=\\d+/,"")}).sort()'), api: L.api.slice().sort(), html: await L.ev('$("attBody").innerHTML') }; if (set !== NEW) return ok('قبل التعديل: مفيش تبويب سلف', !(await L.ev('!!' + TAB)));
       eq('مفيش طلب سلف قبل التبويب', L.calls, []); ok('ملف السلف ما نزلش', !(await L.ev('!!window.ADV'))); await open(L); eq('طلب واحد مع التبويب', L.calls.map(function (c) { return c[0]; }), ['my_advances']); ok('ولا مبلغ بيتحفظ على الموبايل', !(await L.ev('JSON.stringify(localStorage)+JSON.stringify(sessionStorage)')).match(/6000|ADV-/));
       await L.ev('$("ltTabs").children[0].click();0'); await L.until(ATT); await L.ev('$("ltTabs").children[1].click();0'); await L.until('$("lvBody")&&$("lvBody").innerHTML&&' + FREE); await open(L); eq('السلف من الإجازات كمان', await L.ev('S.view'), 'adv'); }); return r; }, NEW = X.files(process.env.NEW);
     var r = await Promise.all([seen(X.files(OLD)), seen(NEW)]); ok('قايمة الملفات مش فاضية', r[0].js.length > 5);

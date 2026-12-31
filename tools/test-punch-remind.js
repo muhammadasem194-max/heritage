@@ -1,9 +1,9 @@
 /**
  * node tools/test-punch-remind.js
  * تذكير البصمة في التطبيق: سطر «شغّل الإشعارات» في الحضور، والضغطة على الإشعار، وشاشة الإعداد. Chrome مخفي وبيانات وهمية، ومفيش أي اتصال حقيقي. SHOT=فولدر لصور الشاشة.
- * الأساس للمقارنة (نفس الطلبات والملفات ومكان الزرار): BASE، أو 3ab55bc.
+ * الأساس للمقارنة (نفس الطلبات والملفات ومكان الزرار): BASE، أو cf67769 (كل اللي نازل معاه من غير التذكير).
  */
-var assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm'), X = require('./chrome-lab.js'), wait = X.wait, SHOT = process.env.SHOT, BASE = process.env.BASE || '3ab55bc', n = 0;
+var assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm'), X = require('./chrome-lab.js'), wait = X.wait, SHOT = process.env.SHOT, BASE = process.env.BASE || 'cf67769', n = 0;
 function eq(t, a, b) { assert.deepStrictEqual(a, b, t); n++; }
 var IDLE = 'document.getElementById("overlay").style.display!=="flex"', ROW = '!!document.getElementById("pushRow")', NOW = files(), OLD = files(BASE), CLEAN = process.env.V ? console.log : function () { };
 function files(rev) { return X.files(rev); }
@@ -24,7 +24,7 @@ async function shot(L, s) { if (SHOT) await L.shot(path.join(SHOT, s + '.png'));
 
 var JOBS = {
   'نفس الطلبات ومكان الزرار': async function () {
-    var out = []; for (var set of [OLD, NOW]) { var L = await open(set, tech(1) + notif('default')); try { await att(L); out.push([L.hits.slice().sort(), acts(L), L.api.slice().sort(), await L.ev(BTN)]); eq('السطر', await L.ev(ROW), set === NOW); eq('أخطاء', L.errs, []); if (set === NOW) await shot(L, '1-row'); } finally { await L.close(); } }
+    var out = []; for (var set of [OLD, NOW]) { var L = await open(set, tech(1) + notif('default')); try { await att(L); out.push([L.hits.map(function(h){return h.replace(/\?v=\d+/,'')}).sort(), acts(L), L.api.slice().sort(), await L.ev(BTN)]); eq('السطر', await L.ev(ROW), set === NOW); eq('أخطاء', L.errs, []); if (set === NOW) await shot(L, '1-row'); } finally { await L.close(); } }
     eq('نفس الملفات والطلبات ومكان الزرار', out[1], out[0]); eq('من غير push.js', out[1][0].some(function (h) { return /push\.js/.test(h); }) && !out[0][0].some(function (h) { return /push\.js/.test(h); }), false);
   },
   'تشغيل من السطر': async function () {
