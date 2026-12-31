@@ -28,18 +28,21 @@ function tnShow() {
   if (TNX.boot && V.ready && PROF && PROF.status === 'active') { setTimeout(TNX.boot, 0); TNX.boot = null; } // شغل معاينة متساب على الموبايل من فتحة قبل كده، حتى لو صاحبه اتنقل من القسم
   var k = tnKept(); if (!tnMay()) return false;
   if (k && !TN_TRY && V.ready) { TN_TRY = true; setTimeout(tnBack, 0); } // الصفحة اتحملت من جديد، أو الدخول كان من المسار الخفيف
-  var s = tnS(); if (!s.l && !s.err && !s.run) setTimeout(function () { tnListGet().catch(function () { }); }, 0);
+  var s = tnS(); if (!s.l && !s.run && (!s.err || Date.now() - s.at > 15000)) setTimeout(function () { tnListGet().catch(function () { }); }, 0);
   return memberOf('eng_tender') || tnMgr() || !!s.l && (s.l.create || s.l.list.length > 0);
 }
 /** مدير في واحدة من الإدارتين، معتمد أو لسه. ظهور القسم ليه ما بيدّيش صلاحية. */
 function tnMgr() { return !!PROF && PROF.departments.some(function (d) { return d.role === 'admin' && (d.id === 'engineering' || d.id === 'eng_tender'); }); }
 var TN_LIST_MS = 25000; // طلب علّق ومارجعش كان بيفضل ماسك القايمة، وكل إعادة بتستناه
+/** المهلة بتفك الانتظار بس. الرد اللي يوصل بعدها بيتاخد برضه، لو لسه نفس الحساب وما وصلش رد لطلب أحدث منه: نت بطيء ما يخفيش القسم. */
 function tnListGet() {
-  var s = tnS(); if (s.run) return s.run;
-  return s.run = tnTime(vRpc('tn_list'), TN_LIST_MS).then(function (l) {
-    if (!l || !Array.isArray(l.list)) l = { create: false, list: [], odd: true }; /* رد غير متوقع ما يوقّعش القايمة الجانبية */ var had = JSON.stringify(s.l), nav = !s.l; s.l = l; s.err = ''; s.at = Date.now(); s.run = null;
-    if (s === TN) { if (nav) drawNav(); if (had !== JSON.stringify(l)) tnDraw(); } return l;
-  }, function (e) { s.run = null; s.err = e.message; s.at = Date.now(); if (s === TN) tnDraw(); throw e; });
+  var s = tnS(), n, p; if (s.run) return s.run; n = s.ln = (s.ln || 0) + 1;
+  return s.run = p = tnTime(vRpc('tn_list').then(function (l) {
+    if (!l || !Array.isArray(l.list)) l = { create: false, list: [], odd: true }; /* رد غير متوقع ما يوقّعش القايمة الجانبية */
+    if (s !== TN || s.me !== vMe() || n < (s.lg || 0)) return l;
+    var had = JSON.stringify(s.l), nav = !s.l; s.lg = n; s.l = l; s.err = ''; if (s.run === p) { s.run = null; s.at = Date.now(); } else if (s.at && !s.run) s.at = Date.now();
+    if (nav) drawNav(); if (had !== JSON.stringify(l)) tnDraw(); return l;
+  }), TN_LIST_MS).then(function (l) { if (s.run === p) s.run = null; return l; }, function (e) { if (s.run === p) s.run = null; s.err = e.message; s.at = Date.now(); if (s === TN) tnDraw(); throw e; });
 }
 
 /** بيسحب اللي اتغيّر بس بعد آخر رقم عنده. */
