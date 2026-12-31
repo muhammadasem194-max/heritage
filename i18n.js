@@ -1417,7 +1417,7 @@
     'صور:': 'Photos:',
     'أماكن متسجلة من غير كود لوحة': 'Recorded places without a drawing code',
     'لو المكان موجود في اللوحات اختار كوده. لو سبته مش هيتربط، وكوده بيتبع كود الفراغ اللي هو جواه.': 'If the place is on the drawings, choose its code. Otherwise it is not linked, and its code follows the space it is in.',
-    'سيبه زي ما هو': 'Leave as it is',
+    'من غير كود لوحة': 'No drawing code',
     'كود اللوحة': 'Drawing code',
     'أماكن متسجلة ومش موجودة في الملف ده، وهتفضل زي ما هي:': 'Recorded places that are not in this file; they stay as they are:',
     'صفوف واقفة ومش هتتسجل:': 'Held rows that will not be saved:',

@@ -342,6 +342,10 @@ function tnScnPaste(id) {
   vModal('رد الدحيح', '<label for="tn_scn">الصق الرد كله هنا</label><textarea id="tn_scn" class="nt" dir="auto" style="min-height:200px" oninput="V.fm.dirty=true"></textarea><div id="tn_err" role="alert"></div>', '<button class="btn" onclick="tnScnCheck(\'' + id + '\')">' + ic('check') + '<span>راجع الخطوات</span></button>');
   V.fm = { dirty: false };
 }
+/** لينك أو علامة HTML. «2.50/3» مقاس، مش لينك. */
+function tnScnLink(s) {
+  return /[<>]|:\/\/|mailto:|\bwww\.|\b[a-z0-9-]+\.(com|net|org|io|app|me|co|eg|gl|ly|sa|ae|xyz|info)\b/i.test(s) || (s.match(/[a-z0-9-]+(\.[a-z0-9-]+)+\/\S/ig) || []).some(function (x) { return /[a-z]/i.test(x.split('/')[0]) || x.split('.').length > 3; });
+}
 /** بيقرا الرد. أي حاجة ناقصة أو غلط بتوقّف الرد كله، فمفيش خطوة بتقع أو تتقص من غير ما حد يعرف. */
 function tnScnRead(id, c, txt) {
   var a = txt.indexOf('{'), z = txt.lastIndexOf('}'), r = null, its = tnItems(c), pls = tnScnPl(c); try { r = JSON.parse(txt.slice(a, z + 1)); } catch (e) { }
@@ -352,7 +356,7 @@ function tnScnRead(id, c, txt) {
     var no = function (m) { throw new Error('خطوة رقم ' + (i + 1) + ': ' + m); }, str = function (v) { return v == null ? '' : typeof v === 'string' ? v.trim() : no('مكتوبة بشكل غلط.'); }; if (!s || typeof s !== 'object') no('مكتوبة بشكل غلط.');
     var t = str(s.title), n = str(s.note), sh = str(s.shot), pc = str(s.place).replace(/^\[|\]$/g, ''), b = str(s.boq).replace(/^\[|\]$/g, ''), d = { title: t, note: n, done: false };
     if (!t) no('عنوانها فاضي.'); if (t.length > 200 || n.length > 1500 || sh.length > 1500) no('كلامها أطول من المسموح.');
-    if (/[<>]|:\/\/|\bwww\.|\b[a-z0-9-]+\.(com|net|org|io|app|me|co|eg|gl|ly)\b/i.test([t, n, sh].join(' '))) no('فيها لينك أو علامة < أو >. اطلب من الدحيح يشيلها.');
+    if (tnScnLink([t, n, sh].join(' '))) no('فيها لينك أو علامة < أو >. اطلب من الدحيح يشيلها.');
     if (b === '-') d.noboq = true; else { var m = its.filter(function (x) { return tnScnKey(x) === b; }); if (m.length !== 1) no('بندها مش موجود في المقايسة.'); d.boq = m[0].id; }
     if (pc) { var q = pls.filter(function (x) { return x.code === pc; }); if (q.length !== 1) no('كود مكانها مش موجود في التكويد:' + ' ' + pc); d.place = q[0].id; } if (sh) d.shot = sh;
     return d;
