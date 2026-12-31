@@ -65,27 +65,39 @@ function tnXlHead(r) {
 }
 var TN_XN = { no: 'رقم البند', title: 'الوصف', unit: 'الوحدة', qty: 'الكمية' };
 var TN_XTOT = /^(ال)?(اجمالي|جمله|مجموع)( |$)|^(ما قبله|ما بعده|المنقول|منقول|total|sub ?-?total|grand total)( |$)/;
-/** سعر جوه الكلام: 2 = مؤكد (رقم مع عملة، أو بعد «سعر» و«تكلفة» على طول)، 1 = فيه شك والمستخدم يقرر، 0 = مفيش. at = مكانه في الكلام.
- * رقم صغير بعده وحدة قياس (5 سم) مش سعر. «ج» لوحدها بعد رقم صغير ممكن تكون ترقيم. num: خانة رقم البند، العملة الصريحة بس. */
-var TN_XCUR = '(?:جنيه(?:ات|ا)?|ج\\s?\\.\\s?م\\.?|ج\\s?م|دولار|ريال|درهم|دينار|يورو|قروش|قرش|egp|usd|sar|aed|eur|l\\.?\\s?e|[$£€])(?![\\u0621-\\u064aa-z])', TN_XNUM = '\\d[\\d.,٬٫]*';
-var TN_XM2 = new RegExp(TN_XNUM + '\\s*(?:(?:الف|مليون)\\s*)?' + TN_XCUR.replace('|ج\\s?م|', '|ج\\sم|') + '|(?:^|[^a-z\\u0621-\\u064a])(?:[بو]?(?:ال)?)' + TN_XCUR.replace('|ج\\s?م|', '|ج\\sم|') + '[\\s:=]*\\d'), TN_XM3 = new RegExp('\\d{3}[\\d.,٬٫]*\\s*ج(?![\\u0621-\\u064a])|\\d\\s*ج\\s?\\/');
-var TN_XM1 = /(^|[^\u0621-\u064a])(ب|و)?(ال)?(جنيه|دولار|ريال|يورو)|\d\s*ج(?![\u0621-\u064a])|\d\s*\/\s*(م|m)[2-3]?(?![\u0621-\u064aa-z])/;
-var TN_XMW = /(^|[^\u0621-\u064a])(?:[بول]|ك)?(?:ال|ل)?(سعر|اسعار|ثمن|مبلغ|تكلفه|تكاليف|قيمه|اجمالي|جمله|مجموع|صافي|فءه|فءات)(?:ه|ها)?(?![\u0621-\u064a])|\b(price|cost|rate|amount|total|value)s?\b/g;
-var TN_XDIM = /^\s*(?:مم|سم|سنتيمتر|ملي|مللي|بوصه|كجم|كج|كيلو|طن|لتر|درجه|امبير|فولت|وات|وجه|اوجه|طبقه|طبقات|%|mm|cm|kg|inch)(?![\u0621-\u064aa-z])/;
+/** سعر جوه الكلام: 2 = عملة صريحة جنب رقم، ودي بس اللي بترفض. 1 = أي كلمة سعر مع رقم من غير عملة: سؤال، والمستخدم يقرر. 0 = مفيش. at = مكانه في الكلام.
+ * كلمة سعر قبل الرقم = سؤال حتى لو بعده وحدة («السعر 7171 طن»). «إجمالي» و«فئة» وأخواتهم مع مقاس (5 سم) = عادي. num: خانة رقم البند، العملة الصريحة بس. */
+var TN_XEND = '(?![\\u0621-\\u064aa-z])', TN_XNUM = '\\d[\\d.,٬٫]*', TN_XCUR = '(?:جنيه(?:ات|ا)?(?:\\s*مصري[اه]?)?|ج\\s?\\.\\s?م\\.?|دولار(?:ات)?|ريال(?:ات)?|درهم|دينار|يورو|قروش|قرش|egp|usd|sar|aed|eur|l\\.?\\s?e\\.?)' + TN_XEND;
+var TN_XM2 = new RegExp(TN_XNUM + '[\\s(]*(?:(?:الف|مليون)\\s*)?(?:' + TN_XCUR + '|(?:e|us)?\\s?[$£€]|ج\\s?\\/\\s?م)|(?:^|[^a-z\\u0621-\\u064a])[بو]?(?:ال)?' + TN_XCUR + '[\\s:=(\\/-]*\\d|[$£€][\\s:=(]*\\d');
+var TN_XM1 = new RegExp('(?:^|[^a-z\\u0621-\\u064a])[بول]?(?:ال|ل)?' + TN_XCUR + '|[$£€]|\\d\\s*ج' + TN_XEND + '|\\d\\s*ج\\sم' + TN_XEND + '|\\d\\s*\\/\\s*[مm][2-3]?' + TN_XEND);
+var TN_XMW = /(^|[^\u0621-\u064a])(?:[بول]|ك)?(?:ال|ل)?(سعر|اسعار|ثمن|مبلغ|تكلفه|تكلفت|تكاليف|قيمه|قيمت|س\s?\.\s?و|اجمالي|جمله|مجموع|صافي|فءه|فءات)(?:ه|ها|هم)?(?![\u0621-\u064a])|\b(price|cost|rate|amount|total|value)s?\b/g;
+var TN_XBY = /(^|[^\u0621-\u064a])(بواقع)(?![\u0621-\u064a])/g, TN_XPER = /^[^\d]{0,12}?(?:للمتر|للوحده|للطن|للقطعه|لكل (?:متر|وحده|طن|قطعه))(?![\u0621-\u064a])/;
+var TN_XLEN = 'مم|سم|سنتيمتر|ملي|مللي|بوصه|درجه|امبير|فولت|وات|طبقه|طبقات|%|mm|cm|inch', TN_XWT = 'كجم|كج|كيلو|جم|جرام|kg|gm?', TN_XDM = function (u) { return new RegExp('^\\s*(?:[×x*]\\s*' + TN_XNUM + '\\s*)*(?:' + u + ')' + TN_XEND); };
+var TN_XD1 = TN_XDM(TN_XLEN), TN_XD2 = TN_XDM(TN_XLEN + '|' + TN_XWT), TN_XD3 = TN_XDM(TN_XLEN + '|' + TN_XWT + '|طن|لتر|وجه|اوجه');
 function tnXlMoney(x, num) {
-  var s = tnXlDig(boqNorm(tnXlClean(x))).replace(/ة/g, 'ه').replace(/[ؤئ]/g, 'ء').toLowerCase(), m = TN_XM2.exec(s) || !num && TN_XM3.exec(s), w = [], best = { lv: 0, at: 0 }; if (m) return { lv: 2, at: m.index }; if (num) return best;
-  s.replace(TN_XMW, function (a, p, ar, en, i) { w.push({ a: i, b: i + a.length, sure: /^(سعر|اسعار|ثمن|مبلغ|تكلفه|تكاليف|price|cost)$/.test(ar || en) }); return a; });
-  if (w.length) s.replace(new RegExp(TN_XNUM, 'g'), function (n, i) {
-    if (n.replace(/\D/g, '').length < 5 && TN_XDIM.test(s.slice(i + n.length))) return n;
-    w.forEach(function (k) { var gap = i - k.b, lv = gap >= 0 ? (k.sure && gap <= 20 ? 2 : 1) : k.a >= i + n.length && k.a - i - n.length <= 20 ? 1 : 0; if (lv > best.lv) best = { lv: lv, at: Math.min(i, k.a) }; }); return n;
+  var s = tnXlDig(boqNorm(tnXlClean(x))).replace(/ة/g, 'ه').replace(/[ؤئ]/g, 'ء').toLowerCase(), m = TN_XM2.exec(s), w = [], by = [], at = -1; if (m) return { lv: 2, at: m.index }; if (num) return { lv: 0, at: 0 };
+  s.replace(TN_XMW, function (a, p, ar, en, i) { w.push({ a: i, b: i + a.length, weak: /^(اجمالي|جمله|مجموع|صافي|فءه|فءات|rate|amount|total|value)$/.test(ar || en) }); return a; });
+  s.replace(TN_XBY, function (a, p, k, i) { by.push(i); return a; });
+  s.replace(new RegExp(TN_XNUM, 'g'), function (n, i) {
+    if (at >= 0) return n; var z = i + n.length, rest = s.slice(z), v = parseFloat(n.replace(/[,٬]/g, '')), few = n.replace(/\D/g, '').length < 5, len = few && TN_XD1.test(rest), big = v >= 100 && !(v < 1000 && TN_XD2.test(rest));
+    w.forEach(function (k) { if (k.b <= i ? !(k.weak && len) : k.a >= z && k.a - z <= 20 && !(few && TN_XD3.test(rest))) at = at < 0 ? Math.min(i, k.a) : at; });
+    if (at < 0 && (v >= 1000 && new RegExp('^\\s*جم' + TN_XEND).test(rest) || big && (TN_XPER.test(rest) || by.some(function (b) { return b < i && i - b < 30; })))) at = i; return n;
   });
-  if (!best.lv && (m = TN_XM1.exec(s))) best = { lv: 1, at: m.index }; return best;
+  if (at < 0 && (m = TN_XM1.exec(s))) at = m.index; return { lv: at < 0 ? 0 : 1, at: Math.max(at, 0) };
 }
 /** أعلى درجة في صف كامل. الكمية والوحدة مع بعض كمان: 5000 + «جنيه». */
 function tnXlRowMoney(v) {
-  var l = [[v.title, tnXlMoney(v.title)], [v.no, tnXlMoney(v.no, true)], [v.unit, tnXlMoney(v.unit)], [v.qty, tnXlMoney(v.qty)], [(v.qty || '') + ' ' + (v.unit || ''), tnXlMoney((v.qty || '') + ' ' + (v.unit || ''), true)]];
+  var l = [[v.title, tnXlMoney(v.title)], [v.no, tnXlMoney(v.no, true)], [v.unit, tnXlMoney(v.unit)], [v.qty, tnXlMoney(v.qty)], [(v.qty || '') + ' ' + (v.unit || ''), tnXlMoney((v.qty || '') + ' ' + (v.unit || ''))]];
   return l.reduce(function (a, x) { return x[1].lv > a.lv ? { lv: x[1].lv, t: tnXlMask(x[0], x[1].at) } : a; }, { lv: 0, t: '' });
 }
+/** اللي متسجّل قبل كده اتقرر إنه مش سعر، فما بيتسألش عنه تاني. العملة الصريحة بترفض برضه. known من tnXlKnown. */
+function tnXlPay(v, known) {
+  var y = tnXlRowMoney(v), k = known || {}, q = tnXlQk(v); if (y.lv !== 1) return y;
+  return tnXlRowMoney({ title: k['t|' + tnXlKey(tnXlDig(v.title || ''))] ? '' : v.title, no: v.no, unit: k[q] ? '' : v.unit, qty: k[q] ? '' : v.qty });
+}
+function tnXlQk(v) { var q = v.qty == null ? '' : v.qty; return 'q|' + tnXlKey(String(tnXlQty(q)) + ' ' + (v.unit || '')); }
+/** عنوان من ملف بكذا ورقة متسجّل «الورقة — العنوان»، فالاتنين معروفين. */
+function tnXlKnown(l) { var k = {}, add = function (x) { k['t|' + tnXlKey(tnXlDig(x))] = 1; }; l.forEach(function (d) { var t = tnXlClean(d.title), i = t.indexOf(' — '); add(t); if (d.section) { if (i > 0) { add(t.slice(0, i)); add(t.slice(i + 3)); } } else k[tnXlQk(d)] = 1; }); return k; }
 /** الكلام اللي حوالين المكان ده، والأرقام مستخبية: السعر نفسه ما بيتكتبش في أي رسالة. */
 function tnXlMask(x, at) { var s = tnXlClean(x), a = Math.max(0, (at || 0) - 25); return (a ? '…' : '') + s.slice(a, a + 80).replace(/[\d٠-٩۰-۹]/g, '•') + (s.length > a + 80 ? '…' : ''); }
 var TN_XPAY = 'الكلام فيه مبلغ. شيله من الملف، أو ضيف السطر باليد من غيره.';
@@ -100,7 +112,7 @@ function tnXlBad(g, l, m) {
 }
 
 /**
- * ورقة ← بنود. o = {map, first (رقم أول صف بنود في Excel) لو المستخدم حدد الأعمدة، hidden: دخّل الصفوف المخفية، fix: {رقم الصف: رقم البند الصح}}.
+ * ورقة ← بنود. o = {map, first (رقم أول صف بنود في Excel) لو المستخدم حدد الأعمدة، hidden: دخّل الصفوف المخفية، fix: {رقم الصف: رقم البند الصح}، mon: {رقم الصف: 1 مش سعر، 0 سعر}، known: المتسجل}.
  * بيرجّع need لو الأعمدة محتاجة تحديد. غير كده: list (بنود وعناوين)، out [{n, why}]، err [{n, why, no}]، cnt، cols، skip.
  */
 function tnXlSheet(g, o) {
@@ -134,7 +146,7 @@ function tnXlSheet(g, o) {
   var mg = {}, last = g.at[g.length - 1]; g.mg.forEach(function (x) { if (x.r1 === x.r2 && x.c1 === x.c2) return; Object.keys(used).forEach(function (c) { c = +c; if (c < x.c1 || c > x.c2) return; for (var r = x.r1; r <= Math.min(x.r2, last); r++) mg[r + ',' + c] = x; }); });
   var top = function (x) { return txt(idx[x.r1], x.c1); }, out = function (n, why) { R.out.push({ n: n, why: why }); R.cnt.out++; }, sec = function (n, t) { if (t.length > 6000) return out(n, 'العنوان أطول من 6000 حرف.'); var y = pay(n, { title: t }); if (y < 0) return; R.list.push({ section: true, title: t, row: n, mon: y }); R.cnt.secs++; };
   /** -1 = الصف وقف، 1 = مستني قرار المستخدم (o.mon: 1 يدخل، 0 ما يدخلش)، 0 = مفيش سعر. */
-  var pay = function (n, v) { var y = tnXlRowMoney(v), d = (o.mon || {})[n]; if (y.lv === 2) { out(n, TN_XPAY); return -1; } if (!y.lv || d === 1) return 0; if (d === 0) { out(n, 'فيه رقم قلت إنه سعر.'); return -1; } R.mon.push({ n: n, t: y.t }); return 1; };
+  var pay = function (n, v) { var y = tnXlPay(v, o.known), d = (o.mon || {})[n]; if (y.lv === 2) { out(n, TN_XPAY); return -1; } if (!y.lv || d === 1) return 0; if (d === 0) { out(n, 'فيه رقم قلت إنه سعر.'); return -1; } R.mon.push({ n: n, t: y.t }); return 1; };
   rows.forEach(function (i) {
     var n = g.at[i], v = {}, x, wide = null, cont = 0, share = false; R.cnt.data++;
     if (i === hd) { R.cnt.head++; return; } if (n < first) return out(n, 'فوق جدول البنود.');
@@ -167,9 +179,9 @@ function tnXlSheet(g, o) {
   return tnXlTree(R, '');
 }
 /** الكمية رقم لو هي رقم، وإلا النص زي ما هو (مقطوعية). الفاصلة آلاف بس لو بعدها 3 أرقام بالظبط: 1,250 = 1250، و12,5 مش مفهومة. */
-function tnXlQty(q) { var x = tnXlDig(tnXlClean(q)).replace(/[٬ ]/g, ',').replace('٫', '.').replace(/\.$/, '').toLowerCase(); if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(x)) x = x.replace(/,/g, ''); return /^\d+(\.\d+)?(e[+-]?\d+)?$/.test(x) ? Math.round(+x * 1e4) / 1e4 : tnXlClean(q).slice(0, 40); }
+function tnXlQty(q) { var x = tnXlDig(tnXlClean(q)).replace(/[٬، ]/g, ',').replace('٫', '.').replace(/\.$/, '').toLowerCase(); if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(x)) x = x.replace(/,/g, ''); return /^\d+(\.\d+)?(e[+-]?\d+)?$/.test(x) ? Math.round(+x * 1e4) / 1e4 : tnXlClean(q).slice(0, 40); }
 /** أرقام وعلامات بس ومع كده مش رقم مفهوم: 12,5 و1.250,75 و-3. */
-function tnXlQbad(q) { return typeof tnXlQty(q) !== 'number' && /^[\d.,٬٫\s'’+−-]*$/.test(tnXlDig(tnXlClean(q))) && /\d/.test(tnXlNo(q)); }
+function tnXlQbad(q) { return typeof tnXlQty(q) !== 'number' && /^[\d.,،٬٫\s'’+−-]*$/.test(tnXlDig(tnXlClean(q))) && /\d/.test(tnXlNo(q)); }
 var TN_XQ = 'الكمية مكتوبة بفاصلة أو علامة مش مفهومة. اكتبها زي 12.5 أو 1250.';
 /** باب كل سطر: path = الرئيسي والفرعي للمقارنة، name للعرض. */
 function tnXlPaths(l) {
@@ -179,11 +191,12 @@ function tnXlPaths(l) {
   });
 }
 /** بيحط اسم الورقة في العنوان الرئيسي (لو الملف فيه أكتر من ورقة بنود)، ويحسب الأبواب، ويمسك الرقم المتكرر جوه نفس الباب. */
-function tnXlTree(R, sheet) {
+function tnXlTree(R, sheet, o) {
   var l = R.list.filter(function (x) { return !x.auto; }).map(function (x) { return Object.assign({}, x, { title: x.raw || x.title }); }), S = tnXlClean(sheet).slice(0, 100); boqFix(l);
   if (S) { var lv = boqLevels(l); l.forEach(function (x, i) { if (lv[i] === 1) { x.raw = x.title; x.title = S + ' — ' + x.title; } }); if (l.length && lv[0] !== 1) l.unshift({ section: true, auto: true, title: S, lvl: 1, row: 0 }); }
   var p = tnXlPaths(l), seen = {}, any = {}, hs = {}; R = Object.assign({}, R, { sheet: S, restart: false, twin: [], err: R.err.filter(function (e) { return !e.dup; }) });
-  if (S && tnXlMoney(S).lv) R.err.push({ dup: true, why: 'اسم الورقة فيه رقم شكله سعر. غيّر اسمها في الملف وارفعه تاني.' });
+  var sm = S ? tnXlPay({ title: S }, o && o.known) : { lv: 0 }, sd = (o && o.mon || {})[-1]; R.mon = (R.mon || []).slice(); if (sm.lv === 1 && sd == null) R.mon.push({ n: -1, t: sm.t });
+  if (sm.lv === 2 || sm.lv && sd === 0) R.err.push({ dup: true, why: 'اسم الورقة فيه رقم شكله سعر. غيّر اسمها في الملف وارفعه تاني.' });
   l.forEach(function (x, i) {
     x.lv = p[i].lv; x.path = p[i].path; x.name = p[i].name; x.main = p[i].main; if (x.section) { if (x.lv > 0) { if (hs[x.path] && R.twin.indexOf(x.name) < 0) R.twin.push(x.name); hs[x.path] = 1; } return; }
     var k = x.nk = tnXlNo(x.no), f = seen[x.path + '|' + k]; if (k[0] === '#') return;

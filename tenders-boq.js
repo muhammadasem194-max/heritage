@@ -53,7 +53,7 @@ function tnBoqForm(id, rid, back) {
     var now = tnBoqs(c).filter(function (b) { return b.id !== st.rid; }), ds = now.map(function (b) { return b.data; }), isS = sec || !!o.kind, d = old ? Object.assign({}, old.data, { title: o.title }) : { title: o.title }, at = now.length;
     if (!isS && !o.no) throw new Error('اكتب «رقم البند»');
     if (isS) { d.section = true; if (!old) d.lvl = +o.kind; } else { if (tnXlQbad(o.qty)) throw new Error(TN_XQ); d.no = o.no; d.unit = o.unit; d.qty = tnXlQty(o.qty); }
-    var pay = tnXlRowMoney({ no: d.no, title: d.title, unit: d.unit, qty: d.qty }); if (pay.lv === 2) throw new Error('الكلام فيه مبلغ. الأسعار ما بتتسجلش هنا، شيله واحفظ.');
+    var pay = tnXlPay(d, old ? tnXlKnown([old.data]) : null); if (pay.lv === 2) throw new Error('الكلام فيه مبلغ. الأسعار ما بتتسجلش هنا، شيله واحفظ.');
     if (old) at = now.filter(function (b) { return tnSort(b) < tnSort(old) || tnSort(b) === tnSort(old) && b.seq < old.seq; }).length;
     else if (o.after) {
       at = now.map(function (b) { return b.id; }).indexOf(o.after); if (at < 0) throw new Error('السطر اللي اخترته في «مكانه بعد» اتمسح. اختار غيره.');
@@ -62,8 +62,8 @@ function tnBoqForm(id, rid, back) {
     var L = now.map(function (b) { return { s: tnSort(b) }; }); L.splice(at, 0, { nw: 1 }); var all = ds.slice(); all.splice(at, 0, d); var P = tnXlPaths(all), me = P[at];
     if (P.some(function (x, i) { return i !== at && x.path === me.path && (isS ? all[i].section && x.lv === me.lv && (me.lv > 0 || tnXlKey(all[i].title) === tnXlKey(d.title)) : !all[i].section && tnXlNo(all[i].no) === tnXlNo(d.no)); })) throw new Error(isS ? 'العنوان ده متسجّل قبل كده.' : 'رقم البند ده متسجّل قبل كده في نفس الباب.');
     d.sort = old ? tnSort(old) : tnXlSorts(L)[at]; if (!old && L.some(function (x) { return x.mv; })) d.sort = (at ? L[at - 1].s0 : L[1].s0 - 1);
-    var go = function () { return tnSave1(id, 'boq', st, d).then(function (x) { return x.said; }); }, sure = JSON.stringify([d.no, d.title, d.unit, d.qty]), od = old && old.data;
-    if (!pay.lv || st.pay === sure || od && JSON.stringify([od.no, od.title, od.unit, od.qty]) === sure) return go();
+    var go = function () { return tnSave1(id, 'boq', st, d).then(function (x) { return x.said; }); }, sure = JSON.stringify([d.title, d.unit, d.qty]);
+    if (!pay.lv || st.pay === sure) return go();
     return askBox({ icon: 'warn', title: 'الرقم ده سعر؟', text: pay.t + '\nلو قياس أو مواصفة، احفظ. لو سعر، ارجع وشيله.', ok: 'مش سعر، احفظ', cancel: 'رجوع' }).then(function (y) { if (!y) throw new Error('ما اتحفظش. شيل السعر من الكلام واحفظ.'); st.pay = sure; return go(); });
   }, 'الكميات بس، من غير أسعار.', { k: 'boq', id: id, a: [id, rid || ''], st: st });
 }
@@ -85,14 +85,14 @@ function tnImpFile(id, input) {
 }
 /** بيقرا الورق، ويقارن بالمتسجل، ويحسب اللي بيمنع الحفظ. */
 function tnImpCalc(id) {
-  var o = TN.imp[id], F = { path: {}, key: {}, main: {} }, R;
+  var o = TN.imp[id], F = { path: {}, key: {}, main: {} }, R, kn = tnXlKnown(tnBoqs(TN.t[id]).map(function (b) { return b.data; })), cf = function (i) { return Object.assign({}, o.cfg[i], { known: kn }); };
   var add = function (r) { r.list.forEach(function (x) { F.path[x.path] = F.main[x.main] = 1; if (!x.section) F.key[x.path + '|' + x.nk] = 1; }); };
   if (o.sheets) {
-    var raw = o.sheets.map(function (g, i) { return o.raw[i] = o.raw[i] || tnXlSheet(g, o.cfg[i]); }), has = raw.map(function (r, i) { return !r.need && r.cnt.items > 0 && (i === o.k || !o.sheets[i].hide); });
-    o.multi = o.multi || has.filter(Boolean).length > 1; raw = raw.map(function (r, i) { return has[i] ? tnXlTree(r, o.multi ? o.sheets[i].name || '' : '') : r; }); raw.forEach(function (r, i) { if (has[i]) add(r); });
+    var raw = o.sheets.map(function (g, i) { return o.raw[i] = o.raw[i] || tnXlSheet(g, cf(i)); }), has = raw.map(function (r, i) { return !r.need && r.cnt.items > 0 && (i === o.k || !o.sheets[i].hide); });
+    o.multi = o.multi || has.filter(Boolean).length > 1; raw = raw.map(function (r, i) { return has[i] ? tnXlTree(r, o.multi ? o.sheets[i].name || '' : '', cf(i)) : r; }); o.tr = raw; raw.forEach(function (r, i) { if (has[i]) add(r); });
     o.items = has; R = raw[o.k];
   } else {
-    var fx = o.fix || {}; R = tnXlTree(Object.assign({}, o.base, { list: o.base.list.map(function (x) { return fx[x.row] && !x.section ? Object.assign({}, x, { no: fx[x.row] }) : x; }), err: o.base.err.filter(function (e) { return e.no == null || !fx[e.n]; }) }), o.base.sheet);
+    var fx = o.fix || {}; R = tnXlTree(Object.assign({}, o.base, { list: o.base.list.map(function (x) { return fx[x.row] && !x.section ? Object.assign({}, x, { no: fx[x.row] }) : x; }), err: o.base.err.filter(function (e) { return e.no == null || !fx[e.n]; }) }), o.base.sheet, { known: kn, mon: { '-1': 1 } });
     ['path', 'key', 'main'].forEach(function (k) { o.F[k].forEach(function (x) { F[k][x] = 1; }); }); add(R);
   }
   o.R = R; o.flat = F; o.block = []; o.ops = []; o.rows = []; o.qs = []; o.ask = []; if (R.need) { o.block.push('حدد الأعمدة.'); return; }
@@ -204,7 +204,7 @@ function tnImpHtml(id, o) {
   h += '<div class="alert ok"><b>' + R.cnt.items + '</b> <span>بند في الورقة</span> · <b>' + o.n.add + '</b> <span>هيتضاف</span> · <b>' + o.n.upd + '</b> <span>هيتحدّث</span> · <b>' + o.n.same + '</b> <span>زي ما هو</span></div>';
   h += '<div class="tncols"><b>الأعمدة اللي اتقرت</b> ' + R.cols.map(function (x) { return '<span class="chip"><span>' + TN_XN[x[0]] + '</span>: <span class="nt">' + esc(x[1] || tnCol(x[2])) + '</span></span>'; }).join(' ') + (R.skip.length ? '<div class="muted"><span>أعمدة ما اتقرتش:</span> <span class="nt">' + esc(R.skip.join('، ')) + '</span></div>' : '') + (o.sheets ? ' ' + vBtn('غيّر الأعمدة', 'tnPk(' + a + ')', 'edit', 'ghost') : '') + (o.man && o.man[o.k] ? tnTick2(id, 'cols', o.ack.cols, 'راجعت الأعمدة، وكل عمود في مكانه، ومفيش عمود سعر.') : '') + '</div>';
   if (R.err.length) h += '<div class="alert err">' + R.err.slice(0, 40).map(function (e) { return '<div class="row" style="gap:8px;margin:4px 0"><span class="grow">' + (e.n ? '<b>صف رقم <span class="vn">' + e.n + '</span></b>: ' : '') + '<span>' + esc(e.why) + '</span></span>' + (e.qty != null ? '<input style="width:110px" dir="ltr" inputmode="decimal" maxlength="30" aria-label="الكمية الصح" placeholder="الكمية الصح" onchange="tnImpQty(' + a + ',' + e.n + ',this.value)">' : e.no != null ? '<input style="width:110px" dir="ltr" maxlength="40" aria-label="رقم البند الصح" placeholder="الرقم الصح" value="' + esc(e.no) + '" onchange="tnImpFix(' + a + ',' + e.n + ',this.value)">' : '') + '</div>'; }).join('') + (R.err.length > 40 ? '<div><span>أخطاء تانية:</span> <b>' + (R.err.length - 40) + '</b></div>' : '') + '</div>';
-  if ((R.mon || []).length) h += '<div class="alert warn" id="tn_mon"><b class="vn">' + R.mon.length + '</b> <span>صف فيه رقم ممكن يكون سعر. راجعه في الملف: لو قياس دخّله، ولو سعر سيبه بره.</span>' + R.mon.slice(0, 40).map(function (x) { var b = function (l, v, c) { return vBtn(l, 'tnImpMon(' + a + ',' + x.n + ',' + v + ')', '', c); }; return '<div class="row" style="gap:8px;margin:8px 0 0;flex-wrap:wrap"><span class="grow"><b>صف رقم <span class="vn">' + x.n + '</span></b>: <span class="nt">' + esc(x.t) + '</span></span>' + b('مش سعر، دخّله', 1, 'secondary') + b('سعر، سيبه', 0, 'ghost') + '</div>'; }).join('') + (R.mon.length > 1 ? '<div class="vacts" style="margin-top:10px">' + (R.mon.length > 40 ? '<span class="muted"><span>صفوف تانية:</span> <b>' + (R.mon.length - 40) + '</b></span>' : '') + vBtn('كلهم مش أسعار', 'tnImpMon(' + a + ',0,1)', '', 'secondary') + vBtn('كلهم أسعار، سيبهم', 'tnImpMon(' + a + ',0,0)', '', 'ghost') + '</div>' : '') + '</div>';
+  if ((R.mon || []).length) h += '<div class="alert warn" id="tn_mon"><b class="vn">' + R.mon.length + '</b> <span>صف فيه رقم ممكن يكون سعر. راجعه في الملف: لو قياس دخّله، ولو سعر سيبه بره.</span>' + R.mon.slice(0, 40).map(function (x) { var b = function (l, v, c) { return vBtn(l, 'tnImpMon(' + a + ',' + x.n + ',' + v + ')', '', c); }; return '<div class="row" style="gap:8px;margin:8px 0 0;flex-wrap:wrap"><span class="grow">' + (x.n < 0 ? '<b>اسم الورقة</b>' : '<b>صف رقم <span class="vn">' + x.n + '</span></b>') + ': <span class="nt">' + esc(x.t) + '</span></span>' + b('مش سعر، دخّله', 1, 'secondary') + b('سعر، سيبه', 0, 'ghost') + '</div>'; }).join('') + (R.mon.length > 1 ? '<div class="vacts" style="margin-top:10px">' + (R.mon.length > 40 ? '<span class="muted"><span>صفوف تانية:</span> <b>' + (R.mon.length - 40) + '</b></span>' : '') + vBtn('كلهم مش أسعار', 'tnImpMon(' + a + ',0,1)', '', 'secondary') + vBtn('كلهم أسعار، سيبهم', 'tnImpMon(' + a + ',0,0)', '', 'ghost') + '</div>' : '') + '</div>';
   o.qs.forEach(function (q, i) {
     var rad = function (v, on, t) { return '<label class="row" style="gap:8px;margin:6px 0 0"><input type="radio" name="tnq' + i + '" style="width:20px;height:20px;flex:none"' + (on ? ' checked' : '') + ' onchange="tnImpAns(' + a + ',' + i + ',' + v + ')"><span class="grow">' + t + '</span></label>'; };
     h += '<div class="alert warn tnq"><b><span>باب المقايسة</span> «<span class="nt">' + esc(q.name || 'من غير عنوان') + '</span>»</b>: <b class="vn">' + q.n + '</b> <span>بند بنفس الرقم والوصف متسجلين تحت باب تاني. ده نفس الباب واسمه اتغيّر؟</span>' +
@@ -284,7 +284,7 @@ TNX.keep = function () {
   var id = V.p.indexOf('tender/') === 0 && V.p.split('/')[1], o = id && TN.imp && TN.imp[id], R = o && o.R; if (!o) return null;
   var k = { me: TN.me, path: 'tender/' + id + '/boq', k: 'imp', id: id, a: [id] }, c = TN.t[id]; if (R.need || o.pk || o.man && o.man[o.k] && !o.ack.cols) return k;
   // طول ما فيه غلطة أو قرار سعر مفتوح في أي ورقة، الصفوف نفسها ممكن يكون فيها سعر: ما بنخزنش حاجة
-  if ([R].concat(o.raw || []).some(function (x) { return x && ((x.err || []).length || (x.mon || []).length); })) return k;
+  if ([R].concat(o.tr || []).some(function (x) { return x && ((x.err || []).length || (x.mon || []).length); })) return k;
   k.R = { list: R.list, out: R.out, err: R.err, cnt: R.cnt, cols: R.cols, skip: [], odd: R.odd, share: R.share, tiny: R.tiny, hid: R.hid, nounit: R.nounit, sheet: R.sheet }; k.F = { path: Object.keys(o.flat.path), key: Object.keys(o.flat.key), main: Object.keys(o.flat.main) };
   k.o = { ack: o.ack, ren: o.ren, conf: o.conf, ch: o.ch, sent: o.sent, seq: o.seq, more: o.sheets ? o.items.filter(function (y, i) { return y && i !== o.k && !o.done[i]; }).length : o.more }; k.pend = Object.keys(c.pend).map(function (x) { return c.pend[x]; }).filter(function (x) { return o.sent.indexOf(x.id) >= 0; }); return k;
 };

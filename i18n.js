@@ -1321,6 +1321,7 @@
     'عنوان «الوصف» مدموج على أكتر من عمود، أو تحته عنوان سعر.': 'The heading “Description” is merged over several columns, or has a price heading under it.',
     'عنوان «الوحدة» مدموج على أكتر من عمود، أو تحته عنوان سعر.': 'The heading “Unit” is merged over several columns, or has a price heading under it.',
     'عنوان «الكمية» مدموج على أكتر من عمود، أو تحته عنوان سعر.': 'The heading “Quantity” is merged over several columns, or has a price heading under it.',
+    'اسم الورقة': 'Sheet name',
     'البند اتمسح': 'Item deleted'
   };
 
