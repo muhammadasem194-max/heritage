@@ -276,7 +276,7 @@ function tnListDraw() {
   var o = Object.keys(TN_ST); l.sort(function (a, b) { return o.indexOf(a.status) - o.indexOf(b.status) || (a.due || '9').localeCompare(b.due || '9'); });
   e.innerHTML = l.length ? '<div class="vcards">' + l.map(function (t) {
     var x = t.conflicts + t.held;
-    return '<button class="vpc" onclick="vgo(\'tender/' + t.id + '\')"><span class="vpc-t"><span class="code nt">' + esc(t.no) + '</span>' + tnChip(t.status) + '</span><b class="nt">' + esc(t.name) + '</b><small class="nt">' + (t.client ? esc(t.client) : '&nbsp;') + '</small><span class="vpc-f"><span>' + tnDue(t) + '</span>' +
+    return '<button class="vpc" onclick="vgo(\'tender/' + t.id + '\')"><span class="vpc-t"><span class="code nt">' + esc(t.no) + '</span>' + tnChip(t.status) + (t.move === 'moving' || t.move === 'undoing' ? ' <span class="vb bad">ما كملتش</span>' : '') + '</span><b class="nt">' + esc(t.name) + '</b><small class="nt">' + (t.client ? esc(t.client) : '&nbsp;') + '</small><span class="vpc-f"><span>' + tnDue(t) + '</span>' +
       (t.mine ? ' <span class="chip">في فريقك</span>' : '') + (x ? ' <span class="vb bad"><b>' + x + '</b> <span>محتاج قرار</span></span>' : '') + '</span></button>';
   }).join('') + '</div>' : '<section class="card">' + vEmpty('مفيش عطاءات بالاختيار ده.') + '</section>';
 }
@@ -355,12 +355,13 @@ V.P.tender = function (id, tab) {
   if (!c.d) return (TNX.bar ? TNX.bar(id) : '') + (c.err ? tnFailed(c.err, 'TN.t={};vRR()') : '<div class="card"><div class="empty">بحمّل العطاء…</div></div>');
   var t = c.d.tender, dec = c.d.conflicts.length + c.d.held.length, w = c.d.can.write, tabs = [['info', 'البيانات', 'file'], ['docs', 'المستندات', 'folder', tnAll(c, 'doc').length], dec ? ['fix', 'محتاج قرار', 'warn', dec] : null, ['log', 'السجل', 'history']], draw = { info: tnInfo, docs: tnDocs, fix: tnFixTab, log: tnLog };
   TNX.tabs.forEach(function (x, i) { tabs.splice(2 + i, 0, [x[0], x[1], x[2], x[3](c)]); draw[x[0]] = x[4]; });
+  var awt = TNX.award && TNX.award.tab(c, t); if (awt) { tabs.splice(tabs.length - 1, 0, awt); draw.award = TNX.award.draw; }
   tab = tabs.some(function (x) { return x && x[0] === tab; }) ? tab : 'info';
   V.title = t.name; V.crumb = [['الدراسات والعطاءات', 'tenders'], ['<span class="nt">' + esc(t.no) + '</span>']];
   var shut = t.status === 'awarded' || t.status === 'lost', mate = c.d.team.some(function (m) { return m.id === vMe() && m.on; });
   return '<section class="card vdh"><span class="vdh-i">' + ic('file') + '</span><div class="grow"><div class="row" style="gap:8px"><span class="code nt">' + esc(t.no) + '</span>' + tnChip(t.status) + '</div><h2 class="nt">' + esc(t.name) + '</h2><div class="muted"><span class="nt">' + esc(t.client) + '</span>' + (t.client ? ' · ' : '') + tnDue(t) + '</div></div>' + (c.d.can.manage && !shut ? '<div class="vacts">' + vBtn('تعديل', 'tnTenForm(\'' + id + '\')', 'edit') + '</div>' : '') + '</section>' +
     (c.err ? '<div class="alert warn">البيانات دي من آخر تحميل، والتحديث وقف: ' + esc(c.err) + '</div>' : '') +
-    (shut ? '<div class="alert warn">' + ic('lock') + ' <span>العطاء مقفول للقراية بس.</span></div>' : !w ? '<div class="alert warn row"><span class="grow">' + (c.d.can.manage && !mate ? 'التسجيل لفريق العطاء بس، وإنت مش فيه.' : 'بتشوف العطاء ده من غير تسجيل.') + '</span>' + (c.d.can.manage && !mate && tnFitMe() ? tnBtn('u' + vMe(), 'ضيفني للفريق', 'tnMember(\'' + id + '\',\'' + vMe() + '\',true)', 'plus') : '') + '</div>' : '') +
+    (shut ? '<div class="alert warn">' + ic('lock') + ' <span>العطاء مقفول للقراية بس.</span>' + (TNX.award ? TNX.award.line(t) : '') + '</div>' : !w ? '<div class="alert warn row"><span class="grow">' + (c.d.can.manage && !mate ? 'التسجيل لفريق العطاء بس، وإنت مش فيه.' : 'بتشوف العطاء ده من غير تسجيل.') + '</span>' + (c.d.can.manage && !mate && tnFitMe() ? tnBtn('u' + vMe(), 'ضيفني للفريق', 'tnMember(\'' + id + '\',\'' + vMe() + '\',true)', 'plus') : '') + '</div>' : '') +
     vTabs(tabs, tab, 'tender/' + id) + draw[tab](id, c, t, w);
 };
 function tnFitMe() { return isSuper() || PROF.departments.some(function (d) { return isEng(d.id); }); }
@@ -372,6 +373,7 @@ function tnInfo(id, c, t, w) {
   var h = '<div class="vtwo"><div>' + vSec('جاهزية الدراسة', '<div class="vdocs">' + chk.map(function (x) { return '<div class="' + (x[0] ? 'ok' : '') + '">' + ic(x[0] ? 'check' : 'warn') + '<span class="grow"><b>' + (x[0] ? x[1] : x[2]) + '</b></span>' + vBtn('فتح', 'vgo(\'' + P + x[3] + '\',1)', '', 'ghost') + '</div>'; }).join('') + '</div>') +
     (t.note ? vSec('ملاحظة', '<div class="nt" style="white-space:pre-wrap">' + esc(t.note) + '</div>') : '') + '</div><div>';
   h += vSec('فريق العطاء', team.length ? team.map(function (m) { return '<div class="vpr"><span class="vav">' + vIni(m.name) + '</span><span class="grow"><b class="nt">' + esc(m.name) + '</b></span>' + (man ? tnIcon('x', 'شيل من الفريق', 'tnMemberOff(\'' + id + '\',\'' + m.id + '\')', 'u' + m.id) : '') + '</div>'; }).join('') : vEmpty('لسه مفيش حد في الفريق.'), man ? vBtn('إضافة عضو', 'tnMemberAdd(\'' + id + '\')', 'plus') : '');
+  if (TNX.award && TNX.award.tab(c, t)) h += vSec('الترسية', vBtn(t.status !== 'awarded' ? 'اترسى' : t.move_state === 'done' ? 'تفاصيل الترسية' : 'كمّل', 'vgo(\'' + P + 'award\',1)', 'check', t.move_state === 'done' ? 'secondary' : 'pri'));
   if (man && t.status !== 'awarded') h += vSec('حالة العطاء', '<div class="vacts">' + ['study', 'submitted', 'lost'].filter(function (k) { return k !== t.status; }).map(function (k) { return tnBtn('status', { study: 'رجّعه تحت الدراسة', submitted: 'اتقدّم', lost: 'ما اترساش' }[k], 'tnStatus(\'' + id + '\',\'' + k + '\')', TN_ST[k][2], k === 'submitted' && t.status === 'study' ? 'pri' : 'secondary'); }).join('') + '</div>') +
     vSec('فولدر العطاء على الدرايف', '<div class="muted" style="margin-bottom:8px">بيتعمل لوحده مع أول ملف. الزرار ده لو الرفع قال إن الفولدر مش مظبوط.</div>' + tnBtn('setup', 'تجهيز الفولدر', 'tnSetup(\'' + id + '\')', 'folder', 'ghost'));
   return h + '</div></div>';
@@ -513,15 +515,15 @@ function tnDelNow(id, rid) {
 // ================= محتاج قرار =================
 function tnVal(c, k, v) { var y = v != null && v !== '' && TNX.val && TNX.val(c, k, v); if (y) return y; if (k === 'boq') { var b = c.items[v]; return b ? (b.data.no || '') + ' — ' + boqShort(b.data.title) : v; } return v === true ? '✔' : v === false || v == null || v === '' ? '—' : String(v); }
 function tnFixTab(id, c, t) {
-  var can = (c.d.can.write || c.d.can.manage) && t.status !== 'awarded' && t.status !== 'lost', h = '';
+  var lock = t.status === 'awarded' || t.status === 'lost', can = (c.d.can.write || c.d.can.manage) && !lock, h = '';
   c.d.conflicts.forEach(function (x) {
     var i = c.items[x.item] || { data: {}, kind: 'doc' }, a = i.data, b = x.mine, ks = Object.keys(Object.assign({}, a, b)).filter(function (k) { return k !== 'sort' && k !== 'n' && JSON.stringify(a[k]) !== JSON.stringify(b[k]); });
     var who = tnWho(c, x.by_user), side = function (tl, d, del, ch) { return '<div class="tnv"><b>' + tl + '</b>' + (del ? '<div class="vb bad">ممسوح</div>' : (ks.length ? vKV(ks.map(function (k) { return [TN_F[k] || k, '<span class="nt">' + esc(tnVal(c, k, d[k])) + '</span>']; })) : '<div class="muted">نفس البيانات، والترتيب بس اللي مختلف.</div>') + (TNX.geo ? TNX.geo(i.kind, d) : '')) + (can ? tnBtn('c' + x.id, 'اختار دي', 'tnPick(\'' + id + '\',' + (+x.id) + ',\'' + ch + '\')', 'check', 'pri') : '') + '</div>'; };
     h += vSec('<span>' + (TN_KIND[i.kind] || '') + '</span>: <span class="nt">' + esc(boqShort(a.title || a.name || i.code || a.text || '')) + '</span>', '<div class="muted">اتنين عدّلوا نفس السجل. اختاروا النسخة اللي تفضل، والتانية بتفضل في السجل.</div><div class="vtwo" style="margin-top:8px">' + side('النسخة الحالية', a, i.del, 'server') + side('<span>تعديل</span> <span class="nt">' + esc(who || '؟') + '</span>', b, x.mine_deleted, 'mine') + '</div>');
   });
-  if (c.d.held.length) h += vSec('شغل محجوز', '<div class="muted">وصل من حد اتشال من الفريق، أو بعد ما العطاء اتقفل. ما بيدخلش العطاء غير لما تقبله.</div>' + c.d.held.map(function (x) {
+  if (c.d.held.length) h += vSec('شغل محجوز', '<div class="muted">وصل من حد اتشال من الفريق، أو بعد ما العطاء اتقفل. ما بيدخلش العطاء غير لما تقبله.</div>' + (lock ? '<div class="alert warn">' + (t.status === 'awarded' ? 'العطاء مترسي. علشان الشغل ده يدخل لازم المالك أو رئيس الإدارة الهندسية يرجع عن الترسية الأول.' : 'العطاء مقفول. رجّعه تحت الدراسة الأول علشان تقبل الشغل ده.') + '</div>' : '') + c.d.held.map(function (x) {
     var d = x.op && x.op.data || {}, i = c.items[x.item];
-    return '<div class="vpr tnd"><span class="grow"><b><span>' + (TN_KIND[x.op ? x.op.kind : i && i.kind] || 'ملف') + '</span> <span class="nt">' + esc(boqShort(d.title || d.name || d.text || d.address || i && (i.data.name || i.data.title) || '')) + '</span></b>' + (TNX.geo && x.op && x.op.data && !x.op.del ? TNX.geo(x.op.kind, d, true) : '') + '<small><span class="nt">' + esc(x.name || '') + '</span> · ' + (x.reason === 'removed' ? 'اتشال من الفريق' : 'بعد قفل العطاء') + ' · ' + vDate(x.at) + (x.op && x.op.del ? ' · <span>طلب مسح</span>' : '') + '</small></span><span class="vacts">' + tnBtn('h' + x.id, 'اقبله', 'tnHeld(\'' + id + '\',' + (+x.id) + ',true)', 'check') + tnBtn('h' + x.id, 'ارفضه', 'tnHeld(\'' + id + '\',' + (+x.id) + ',false)', 'x', 'ghost') + '</span></div>';
+    return '<div class="vpr tnd"><span class="grow"><b><span>' + (TN_KIND[x.op ? x.op.kind : i && i.kind] || 'ملف') + '</span> <span class="nt">' + esc(boqShort(d.title || d.name || d.text || d.address || i && (i.data.name || i.data.title) || '')) + '</span></b>' + (TNX.geo && x.op && x.op.data && !x.op.del ? TNX.geo(x.op.kind, d, true) : '') + '<small><span class="nt">' + esc(x.name || '') + '</span> · ' + (x.reason === 'removed' ? 'اتشال من الفريق' : 'بعد قفل العطاء') + ' · ' + vDate(x.at) + (x.op && x.op.del ? ' · <span>طلب مسح</span>' : '') + '</small></span><span class="vacts">' + (lock ? '' : tnBtn('h' + x.id, 'اقبله', 'tnHeld(\'' + id + '\',' + (+x.id) + ',true)', 'check')) + tnBtn('h' + x.id, 'ارفضه', 'tnHeld(\'' + id + '\',' + (+x.id) + ',false)', 'x', 'ghost') + '</span></div>';
   }).join(''));
   return h;
 }
@@ -557,7 +559,7 @@ function tnLog(id, c) {
     o.push(Object.assign({ n: 1, kind: (c.items[x.item] || {}).kind }, x));
   });
   return vSec('سجل العطاء', '<ol class="vtr">' + o.map(function (x) {
-    var i = c.items[x.item], w = /^إضافة (\w+)$/.exec(x.what), nm = x.n > 1 ? '' : i ? i.data.title || i.data.name || '' : '', note = /فولدرات|ملف متسجل/.test(x.what) ? '' : (x.note || '').replace(/study|submitted|awarded|lost/g, function (k) { return TN_ST[k][0]; });
+    var i = c.items[x.item], w = /^إضافة (\w+)$/.exec(x.what), nm = x.n > 1 ? '' : i ? i.data.title || i.data.name || '' : '', note = /فولدرات|ملف متسجل/.test(x.what) ? '' : (TNX.award && TNX.award.note(x) || x.note || '').replace(/study|submitted|awarded|lost/g, function (k) { return TN_ST[k][0]; });
     return '<li><b>' + (w ? '<span>إضافة</span> <span>' + (TN_KIND[w[1]] || w[1]) + '</span>' : '<span>' + esc(x.what) + '</span>' + (i ? ' <span>' + TN_KIND[i.kind] + '</span>' : '')) + (x.n > 1 ? ' × ' + x.n : '') + '</b><span class="nt">' + esc(x.by || '') + '</span><time class="nt" dir="ltr">' + esc(vAt(x.at)) + '</time>' + (nm ? '<p class="nt">' + esc(boqShort(nm)) + '</p>' : '') + (note && x.n === 1 ? '<p' + (note === x.note ? ' class="nt"' : '') + '>' + esc(note) + '</p>' : '') + '</li>';
   }).join('') + '</ol>');
 }
