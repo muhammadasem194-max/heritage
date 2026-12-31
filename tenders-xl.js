@@ -45,7 +45,7 @@ function tnXlOpen(x) {
 /** نوع العمود من عنوانه: no title full unit qty، أو price (ما بيتقريش)، أو '' مش معروف. */
 function tnXlKind(x) {
   var t = tnXlKey(x).replace(/[()\[\]«»"']/g, ' ').replace(/\s+/g, ' ').trim(); if (!t || t.length > 60) return '';
-  if (/سعر|اسعار|فءه|فءات|قيمه|تكلفه|تكاليف|ثمن|صافي|مبلغ|جنيه|قرش|(^| )ج ?\.? ?م|\b(prices?|rates?|costs?|amounts?|values?|egp|usd)\b/.test(t)) return 'price';
+  if (/سعر|اسعار|فءه|فءات|قيمه|تكلفه|تكاليف|ثمن|صافي|مبلغ|جنيه|قرش|(^| )ج ?\.? ?م|\b(prices?|rates?|costs?|amounts?|values?|egp|e\.g\.p|usd)\b/.test(t)) return 'price';
   if (/اجمالي|جمله|مجموع|\btotal\b/.test(t)) return /كمي|\bqty\b|quantit/.test(t) ? 'qty' : 'price';
   if (/فعلي|منفذ|نسبه|انجاز|%|\b(actual|executed|done)\b/.test(t)) return '';
   if (/كمي|\bqty\b|quantit/.test(t)) return 'qty';
@@ -67,21 +67,21 @@ var TN_XN = { no: 'رقم البند', title: 'الوصف', unit: 'الوحدة'
 var TN_XTOT = /^(ال)?(اجمالي|جمله|مجموع)( |$)|^(ما قبله|ما بعده|المنقول|منقول|total|sub ?-?total|grand total)( |$)/;
 /** سعر جوه الكلام: 2 = عملة صريحة جنب رقم، ودي بس اللي بترفض. 1 = أي كلمة سعر مع رقم من غير عملة: سؤال، والمستخدم يقرر. 0 = مفيش. at = مكانه في الكلام.
  * كلمة سعر قبل الرقم = سؤال حتى لو بعده وحدة («السعر 7171 طن»). «إجمالي» و«فئة» وأخواتهم مع مقاس (5 سم) = عادي. num: خانة رقم البند، العملة الصريحة بس. */
-var TN_XEND = '(?![\\u0621-\\u064aa-z])', TN_XNUM = '\\d[\\d.,٬٫]*', TN_XCUR = '(?:جنيه(?:ات|ا)?(?:\\s*مصري[اه]?)?|ج\\s?\\.\\s?م\\.?|دولار(?:ات)?|ريال(?:ات)?|درهم|دينار|يورو|قروش|قرش|egp|usd|sar|aed|eur|l\\.?\\s?e\\.?)' + TN_XEND;
+var TN_XEND = '(?![\\u0621-\\u064aa-z])', TN_XNUM = '\\d[\\d.,٬٫]*', TN_XCUR = '(?:جنيه(?:ات|ا)?(?:\\s*مصري[اه]?)?|ج\\s?\\.\\s?م\\.?|دولار(?:ات)?|ريال(?:ات)?|درهم|دينار|يورو|ليره|ليرات|ر\\s?\\.\\s?س\\.?|قروش|قرش|e\\.?\\s?g\\.?\\s?p\\.?|usd|sar|aed|eur|l\\.?\\s?e\\.?)' + TN_XEND;
 var TN_XM2 = new RegExp(TN_XNUM + '[\\s(]*(?:(?:الف|مليون)\\s*)?(?:' + TN_XCUR + '|(?:e|us)?\\s?[$£€]|ج\\s?\\/\\s?م)|(?:^|[^a-z\\u0621-\\u064a])[بو]?(?:ال)?' + TN_XCUR + '[\\s:=(\\/-]*\\d|[$£€][\\s:=(]*\\d');
-var TN_XM1 = new RegExp('(?:^|[^a-z\\u0621-\\u064a])[بول]?(?:ال|ل)?' + TN_XCUR + '|[$£€]|\\d\\s*ج' + TN_XEND + '|\\d\\s*ج\\sم' + TN_XEND + '|\\d\\s*\\/\\s*[مm][2-3]?' + TN_XEND);
-var TN_XMW = /(^|[^\u0621-\u064a])(?:[بول]|ك)?(?:ال|ل)?(سعر|اسعار|ثمن|مبلغ|تكلفه|تكلفت|تكاليف|قيمه|قيمت|س\s?\.\s?و|اجمالي|جمله|مجموع|صافي|فءه|فءات)(?:ه|ها|هم)?(?![\u0621-\u064a])|\b(price|cost|rate|amount|total|value)s?\b/g;
+var TN_XM1 = new RegExp('(?:^|[^a-z\\u0621-\\u064a])[بول]?(?:ال|ل)?' + TN_XCUR + '|[$£€]|\\d\\s*(?:sr|pounds?)' + TN_XEND + '|(?:^|[^a-z])(?:sr|pounds?)[\\s:=]*\\d|\\d\\s*ج' + TN_XEND + '|\\d\\s*ج\\sم' + TN_XEND + '|\\d\\s*\\/\\s*[مm][2-3]?' + TN_XEND);
+var TN_XMW = /(^|[^\u0621-\u064a])(?:[بول]|ك)?(?:ال|ل)?(سعر|اسعار|ثمن|مبلغا|مبلغ|اجره|اجور|تكلفه|تكلفت|تكاليف|قيمه|قيمت|س\s?[.\/]\s?و|اجمالي|جمله|مجموع|صافي|فءه|فءات)(?:ه|ها|هم)?(?![\u0621-\u064a])|\b(price|cost|rate|amount|total|value)s?\b|\b(p\.\s?u|u\.\s?p)\b/g;
 var TN_XBY = /(^|[^\u0621-\u064a])(بواقع)(?![\u0621-\u064a])/g, TN_XPER = /^[^\d]{0,12}?(?:للمتر|للوحده|للطن|للقطعه|لكل (?:متر|وحده|طن|قطعه))(?![\u0621-\u064a])/;
 var TN_XLEN = 'مم|سم|سنتيمتر|ملي|مللي|بوصه|درجه|امبير|فولت|وات|طبقه|طبقات|%|mm|cm|inch', TN_XWT = 'كجم|كج|كيلو|جم|جرام|kg|gm?', TN_XDM = function (u) { return new RegExp('^\\s*(?:[×x*]\\s*' + TN_XNUM + '\\s*)*(?:' + u + ')' + TN_XEND); };
 var TN_XD1 = TN_XDM(TN_XLEN), TN_XD2 = TN_XDM(TN_XLEN + '|' + TN_XWT), TN_XD3 = TN_XDM(TN_XLEN + '|' + TN_XWT + '|طن|لتر|وجه|اوجه');
 function tnXlMoney(x, num) {
   var s = tnXlDig(boqNorm(tnXlClean(x))).replace(/ة/g, 'ه').replace(/[ؤئ]/g, 'ء').toLowerCase(), m = TN_XM2.exec(s), w = [], by = [], at = -1; if (m) return { lv: 2, at: m.index }; if (num) return { lv: 0, at: 0 };
-  s.replace(TN_XMW, function (a, p, ar, en, i) { w.push({ a: i, b: i + a.length, weak: /^(اجمالي|جمله|مجموع|صافي|فءه|فءات|rate|amount|total|value)$/.test(ar || en) }); return a; });
+  s.replace(TN_XMW, function (a, p, ar, en, pu, i) { w.push({ a: i, b: i + a.length, weak: /^(اجمالي|جمله|مجموع|صافي|فءه|فءات|rate|amount|total|value)$/.test(ar || en) }); return a; });
   s.replace(TN_XBY, function (a, p, k, i) { by.push(i); return a; });
   s.replace(new RegExp(TN_XNUM, 'g'), function (n, i) {
     if (at >= 0) return n; var z = i + n.length, rest = s.slice(z), v = parseFloat(n.replace(/[,٬]/g, '')), few = n.replace(/\D/g, '').length < 5, len = few && TN_XD1.test(rest), big = v >= 100 && !(v < 1000 && TN_XD2.test(rest));
     w.forEach(function (k) { if (k.b <= i ? !(k.weak && len) : k.a >= z && k.a - z <= 20 && !(few && TN_XD3.test(rest))) at = at < 0 ? Math.min(i, k.a) : at; });
-    if (at < 0 && (v >= 1000 && new RegExp('^\\s*جم' + TN_XEND).test(rest) || big && (TN_XPER.test(rest) || by.some(function (b) { return b < i && i - b < 30; })))) at = i; return n;
+    if (at < 0 && (v >= 1000 && (new RegExp('^\\s*جم' + TN_XEND).test(rest) || /(^|[^\u0621-\u064a])جم[\s:=]*$/.test(s.slice(0, i))) || big && (TN_XPER.test(rest) || by.some(function (b) { return b < i && i - b < 30; })))) at = i; return n;
   });
   if (at < 0 && (m = TN_XM1.exec(s))) at = m.index; return { lv: at < 0 ? 0 : 1, at: Math.max(at, 0) };
 }
