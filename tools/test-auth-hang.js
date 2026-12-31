@@ -51,7 +51,7 @@ function world() {
     var d = new Date(W.now + 2 * 3600000).toISOString(), now = { date: d.slice(0, 10), time: d.slice(11, 16), mins: C.attMins(d.slice(11, 16)), iso: new Date(W.now).toISOString() };
     var pick = function (a, z) { return JSON.parse(JSON.stringify(W.recs.filter(function (r) { return r.date >= a && r.date <= z; }))); };
     var st = { owner: 'o@example.invalid', settings: function () { return {}; }, sites: function () { return SITES.map(function (s) { return Object.assign({ active: true }, s); }); },
-      employees: function () { return [MAIL, OTHER].map(function (m) { return { email: m, name: 'موظف تجربة', role: 'employee', sites: 'all', active: true, since: '2026-01-01', annual: 21, noFace: 1, shift: W.shift || '' }; }); },
+      employees: function () { return [MAIL, OTHER].map(function (m) { return { email: m, name: 'موظف تجربة', role: 'employee', sites: 'all', active: true, since: '2026-01-01', annual: 21, noFace: 1, shift: W.shift || '', shiftFrom: W.shiftFrom || '', shiftPrev: W.shiftPrev || '' }; }); },
       recs: pick, today: function (e, x) { return pick(x, x).filter(function (r) { return r.email === e; }); }, append: function (r) { W.recs.push(r); }, saveSelfie: function () { return 'pic'; }, dropSelfie: function () { },
       leaves: function () { return []; }, approvers: function () { return { dept: [], pm: [], hr: [], super: [] }; }, notify: function () { } };
     try { return { ok: true, data: C.attHandle(st, WHO, b.action, b, now, { depts: [], deptAdmin: [], projects: [] }) }; } catch (e) { return { ok: false, error: e.message, code: '' }; }
@@ -296,6 +296,40 @@ t('انصراف 23:59 والسيرفر ما ردّش خالص: ما نقولش �
     dead = false; C.closed = true; var B = W.win(); B.ATT.call('me'); await W.run(5000); assert.strictEqual(B.alerts.length, lost === 'res' ? 1 : 0);
   }
 });
+// ================= المراجعة التالتة: 11 و12 و13 و14 =================
+t('11: بصمة معلّقة والسيرفر بيرد على السؤال: 6 أسئلة بالكتير، بين كل اتنين 20 ثانية', async function () {
+  var W = at('08:00:00'), C = W.win(); W.net = function (k) { return k === 'punch' ? { lost: 'req' } : {}; };
+  punch(C, 'in'); await W.run(104000); assert.strictEqual(count(W, 'me'), 4); await W.run(30000); assert.ok(count(W, 'me') <= 6, count(W, 'me') + ' أسئلة'); assert.strictEqual(C.alerts.length, 1);
+});
+t('12: ردود زحمة متأخرة: حد واحد للانتظار كله. والزحمة السريعة بتتعاد زي الأول', async function () {
+  for (var ms of [30000, 50000, 63000, 90000, 100000]) {
+    var W = at('08:00:00'), C = W.win(); W.net = function (k) { return k === 'punch' ? { out: ms, raw: [200, { ok: false, code: 'BUSY', error: 'زحمة' }] } : {}; };
+    punch(C, 'in'); await W.run(123000); assert.strictEqual(C.alerts.length, 1, ms + ': لسه مستني'); assert.strictEqual(C.busyT, ''); if (ms > 66000) assert.ok(/زحمة/.test(C.alerts[0]) && saidNo(C));
+  }
+  W = at('08:00:00'); C = W.win(); W.net = function (k, n) { return k === 'punch' && n < 3 ? { raw: [200, { ok: false, code: 'BUSY', error: 'زحمة' }] } : {}; };
+  punch(C, 'in'); await W.run(20000); assert.strictEqual(count(W, 'punch'), 3); assert.strictEqual(W.recs.length, 1); assert.deepStrictEqual(C.alerts, []);
+  // زحمة بعد 60 ثانية، والإعادة ردها ضاع: نفس الحد، وبتتلاقى
+  W = at('08:00:00'); C = W.win(); W.net = function (k, n) { return k !== 'punch' ? {} : n === 1 ? { out: 60000, raw: [200, { ok: false, code: 'BUSY', error: 'زحمة' }] } : { lost: 'res' }; };
+  punch(C, 'in'); await W.run(110000); assert.ok(/✔ اتسجّل/.test(C.toasts[0] || ''), C.alerts.join() || 'لسه مستني'); assert.strictEqual(W.recs.length, 1);
+});
+t('13: السيرفر ساكت: يشوف حالته الأول قبل ما يسجّل تاني، ومن غير وعد إنها مش هتتسجّل مرتين. وبعد الفتح بتتلاقى', async function () {
+  for (var hm of ['08:00:00', '23:59:30']) {
+    var W = at(hm), C = W.win(), dead = true; W.net = function (k) { return dead ? { lost: k === 'punch' ? 'res' : 'req' } : {}; };
+    punch(C, 'in'); await W.run(125000); assert.ok(/ما تسجّلش تاني قبل ما تشوف حالتك/.test(C.alerts[0]) && !/مرتين/.test(C.alerts[0]) && !STOP.test(C.alerts[0]), C.alerts[0]);
+    dead = false; C.closed = true; var B = W.win(); B.ATT.call('me'); await W.run(5000); assert.ok(B.toasts[0].indexOf(hm.slice(0, 5)) > 0); assert.strictEqual(W.recs.length, 1);
+  }
+});
+t('14: يوم تغيير الشيفت، اتسجّلت والرد ضاع: الموارد البشرية مش «سجّل تاني»، ومفيش بصمة زيادة', async function () {
+  var NEXT = '2026-12-29', W, C;
+  // (أ) آخر ليلة مسائي: انصراف 11:59 تاني يوم. الشاشة عارضة ليلة إمبارح
+  W = at('11:59:30', NEXT); C = W.win(); W.shift = ''; W.shiftFrom = NEXT; W.shiftPrev = 'night'; W.recs.push(rec('19:00', 'in')); W.net = function (k) { return k === 'punch' ? { lost: 'res' } : {}; };
+  var me = W.serve(C, { action: 'me', lite: 1 }).data; assert.strictEqual(me.shift, ''); punch(C, 'out'); C.A.me = me; await W.run(130000);
+  assert.strictEqual(W.recs.length, 2); assert.ok(HR.test(C.alerts[0]) && !SURE.test(C.alerts[0]), 'أ: ' + C.alerts[0]);
+  // (ب) مسائي من بكرة: حضور 23:59
+  W = at('23:59:30'); C = W.win(); W.shift = 'night'; W.shiftFrom = NEXT; W.net = function (k) { return k === 'punch' ? { lost: 'res' } : {}; };
+  me = W.serve(C, { action: 'me', lite: 1 }).data; assert.strictEqual(me.shift, ''); punch(C, 'in'); C.A.me = me; await W.run(130000);
+  assert.strictEqual(W.recs.length, 1); assert.ok(HR.test(C.alerts[0]) && !SURE.test(C.alerts[0]), 'ب: ' + C.alerts[0]);
+});
 t('نت بطيء عادي (رد التجديد من 3 لـ 30 ثانية): تجديد واحد على السيرفر، وطلبين بالكتير، والموظف داخل', async function () {
   for (var ms of [3000, 7000, 7900, 8100, 9000, 11000, 15000, 25000, 30000]) for (var way of ['in', 'out']) {
     var W = world(), C = W.win(); W.sign(); W.net = function (k) { var o = {}; o[way] = ms; return k === 'refresh' ? o : {}; };
@@ -392,14 +426,20 @@ var S = 'sb.js', M = 'attend-me.js', MUTS = [
   ['الفرق بين الرسالتين', M, "غير كده راجع الموارد البشرية.' : r ? ", "غير كده راجع الموارد البشرية.' : true ? "],
   ['1: البصمة الأصلية تفضل ماشية', M, "PUNCH_KEEP = 105000", "PUNCH_KEEP = 60000"],
   ['1: السؤال الأخير', M, "dead = true; left = 1; stop.abort(); ask(); }", "dead = true; stop.abort(); end(no, attUnsure(at, {})); }"],
-  ['2: نص الليل', M, "past(0) || past(ATT_OUT_LATE)", "past(ATT_OUT_LATE)"],
-  ['2: الساعة 6', M, "past(0) || past(ATT_OUT_LATE)", "past(0)"],
+  ['2: نص الليل', M, "past(0) || past(ATT_OUT_LATE) :", "past(ATT_OUT_LATE) :"],
+  ['2: الساعة 6', M, "past(0) || past(ATT_OUT_LATE) :", "past(0) :"],
   ['2: ضهر المسائي', M, "return past(720);", "return false;"],
   ['10: المسائي ما بيتبدّلش نص الليل', M, "return past(720);", "return past(720) || past(0);"],
   ['10: لسه حاضر عند السيرفر', M, "if (at.type === 'out' && r && r.type === 'in' && abs(r) <= sent) return {};", ""],
   ['10: حضور الصباحي بيفضل ظاهر', M, "past(0) && (!!at.shift || (to % 1440 + 1440) % 1440 >= ATT_OUT_LATE)", "past(0)"],
   ['10: رسالة السيرفر اللي ما ردّش', M, "turn ? r || at.type === 'in' ? ATT_TURN", "turn ? true ? ATT_TURN"],
   ['10: الشك ما يتقفلش من غير رد', M, "o = r && turn && attDoubt()", "o = turn && attDoubt()"],
+  ['11: كل 20 ثانية', M, "PUNCH_EVERY = 20000", "PUNCH_EVERY = 10000"],
+  ['12: الإعادة بعد زحمة متأخرة', M, " || t0 != null && attTick() - t0 > PUNCH_KEEP - PUNCH_WAIT", ""],
+  ['12: الوقت الباقي بس', M, "return attPunchSend(url, body, p, rest)", "return attPunchSend(url, body, p, PUNCH_KEEP)"],
+  ['13: يشوف حالته الأول', M, "ما تسجّلش تاني قبل ما تشوف حالتك: ", ""],
+  ['14: آخر ليلة مسائي', M, "if (at.y && past(720)) return true;", ""],
+  ['14: الشيفت اتغيّر', M, "if (shift != null && shift !== at.shift) return past(0) || past(ATT_OUT_LATE) || past(720);", ""],
   ['2: السيرفر ما ردّش', M, "r ? r.turn : attTurned(at, m, m + (Date.now() - at.d) / 60000)", "r && r.turn"],
   ['3: 8 ثواني', S, "waits: [8000, 24000]", "waits: [12000, 20000]"],
   ['5: الحفظ على الموبايل', M, "try { if (o) localStorage.setItem(DOUBT_KEY", "try { if (o) (function () { })(DOUBT_KEY"],
