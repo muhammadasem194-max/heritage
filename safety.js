@@ -113,7 +113,7 @@ function sfLeadHtml(runs) {
   var pp = SF.people[SF.leadPid]; if (!pp) sfPeople(SF.leadPid, sfRR);
   h += '<label>المشروع</label><select class="nt" data-q onchange="SF.leadPid=this.value;sfRR()">' + runs.map(function (p) { return fltOpt(p.id, p.name, SF.leadPid, true); }).join('') + '</select>';
   if (!pp) return h + '<div class="muted" style="margin-top:8px">بحمّل الموظفين…</div>';
-  var l = pp.staff.filter(function (u) { return !u.mgr; });
+  var l = pp.staff.filter(function (u) { return !u.mgr && !vPrNone(SF.leadPid, u.id); });
   return h + (l.length ? '<label>المسؤول</label><select class="nt" data-q id="sf_lead">' + fltOpt('', I18N.tr('— من غير مسؤول —'), pp.lead ? pp.lead.id : '') + l.map(function (u) { return fltOpt(u.id, u.n, pp.lead ? pp.lead.id : '', true); }).join('') + '</select>' +
     '<button class="btn block" style="margin-top:8px" onclick="sfSetLead()">حفظ التكليف</button><div class="muted" style="margin-top:6px">المسؤول بيصوّر المخالفات ويسجّلها، ومدير المشروع بيوافق عليها.</div>' : '<div class="alert warn">مفيش موظفين متعيّنين على المشروع ده. عيّن موظف الأول من «التعيين على المشروعات».</div>');
 }

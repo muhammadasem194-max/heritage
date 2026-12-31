@@ -190,7 +190,7 @@ function renderAssign() {
     if (open) {
       h += '<div class="acc-box">' + (S.projects.length ? '<table>' + S.projects.map(function (p) {
         var r = projRole(u, p.id);
-        return '<tr><td class="nt">' + esc(p.name) + '</td><td><select onchange="secAssign(\'' + p.id + '\',\'' + u.id + '\',this.value||null)">' + [['', '—']].concat(vAsgOpts(), [['manager', 'مدير المشروع']]).map(function (o) {
+        return '<tr><td class="nt">' + esc(p.name) + '</td><td><select data-srch="0" onchange="secAssign(\'' + p.id + '\',\'' + u.id + '\',this.value||null)">' + [['', '—']].concat(vAsgOpts(), [['manager', 'مدير المشروع']]).map(function (o) {
           return '<option value="' + o[0] + '"' + (vAsgVal(r, u.id, p.id) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
         }).join('') + '</select></td></tr>';
       }).join('') + '</table>' : '<div class="muted">لسه مفيش مشروعات.</div>') + '</div>';

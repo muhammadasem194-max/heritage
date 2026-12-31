@@ -212,8 +212,14 @@ var VPR = {
   sup: { n: 'مهندس تنفيذ بالموقع', a: { team: 1, plan: 1, daily: 2, photos: 0, docs: 1, quality: 2, boq: 0, buy: 0, req: 0, rec: 0 } },
   spec: { n: 'أخصائي ترميم', a: { team: 0, plan: 0, daily: 0, photos: 0, docs: 1, quality: 2, boq: 0, buy: 0, req: 0, rec: 0 } },
   fore: { n: 'مشرف ترميم', a: { team: 1, plan: 0, daily: 2, photos: 0, docs: 0, quality: 2, boq: 0, buy: 0, req: 0, rec: 0 } },
-  svr: { n: 'مشرف موقع', a: { team: 1, plan: 0, daily: 2, photos: 0, docs: 0, quality: 2, boq: 0, buy: 0, req: 0, rec: 0 } }
+  svr: { n: 'مشرف موقع', a: { team: 1, plan: 0, daily: 2, photos: 0, docs: 0, quality: 2, boq: 0, buy: 0, req: 0, rec: 0 } },
+  // من غير صلاحيات على المشروع (none): بصمته وإجازاته وطلباته هو بس. ما بيتفتحلهمش حاجة من أي شاشة، والسيرفر بيرفضها (phaseNN)
+  guard: { n: 'فرد أمن', none: true, a: { team: 0, plan: 0, daily: 0, photos: 0, docs: 0, quality: 0, boq: 0, buy: 0, req: 0, rec: 0 } },
+  store: { n: 'مسؤول مخازن', none: true, a: { team: 0, plan: 0, daily: 0, photos: 0, docs: 0, quality: 0, boq: 0, buy: 0, req: 0, rec: 0 } },
+  buffet: { n: 'بوفيه', none: true, a: { team: 0, plan: 0, daily: 0, photos: 0, docs: 0, quality: 0, boq: 0, buy: 0, req: 0, rec: 0 } }
 };
+/** دوره في المشروع ده من غير صلاحيات؟ */
+function vPrNone(pid, uid) { return !!VPR[vPRole(pid, uid)].none; }
 /** الصلاحيات الجاهزة: اللي اتحفظت من شاشة «الصلاحيات الجاهزة»، وإلا الأساسية. */
 function vRDef(k) { var g = (vDb().rdef || {})[k]; return Object.assign({}, VPR[k].a, g); }
 /** كل مشروع بياخد نسخة من الصلاحيات الجاهزة أول ما يتعمل، فتغييرها بعد كده ما يغيّرش المشاريع القديمة. */
@@ -238,7 +244,7 @@ function vPRole(pid, uid) {
   if (jr) return jr;
   return /مدير.*مكتب فني|مدير المكتب الفني/.test(j) ? 'toh' : /مكتب فني|حصر/.test(j) ? 'toe' : /أخصائي/.test(j) ? 'spec' : /مشرف ترميم/.test(j) ? 'fore' : /مشرف موقع|مسؤول سلامة/.test(j) ? 'svr' : d('techoffice') ? 'toe' : d('siteeng') ? 'sup' : 'spec';
 }
-function vAcc(pid, uid) { var k = vPRole(pid, uid), a = Object.assign(vRoleAcc(k, pid), (vDb().pacc || {})[pid + ':' + uid]); if (!VPR[k].a.boq) a.boq = 0; return a; }
+function vAcc(pid, uid) { var k = vPRole(pid, uid); if (VPR[k].none) return Object.assign({}, VPR[k].a); var a = Object.assign(vRoleAcc(k, pid), (vDb().pacc || {})[pid + ':' + uid]); if (!VPR[k].a.boq) a.boq = 0; return a; }
 function vMyAcc(pid) { return vC('acc:' + pid, function () { return vR.inP(pid) && !vR.mgr(pid) ? vAcc(pid, vMe()) : {}; }); }
 /** رئيس القطاع قفل التكاليف والأسعار على مدير المشروع ده. */
 function vLocked(pid) { return !vMgAcc(pid).cost; }
@@ -665,6 +671,7 @@ function vTasks() {
 
 /* ================= بحث في قوايم الاختيار =================
    أي قايمة اختيار فيها أكتر من 8 اختيارات بيظهر فوقها مربع بحث بيصفّي الاختيارات.
+   قوايم الأدوار (data-srch="0") ثابتة وقصيرة: من غير بحث.
    الاختيار المتحدد بيفضل موجود وانت بتبحث، والبحث مش بيفرّق بين أ/إ/ا ولا ة/ه ولا ى/ي. */
 var VSRCH_MIN = 8;
 function vSrchAdd(sel) {

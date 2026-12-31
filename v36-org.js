@@ -73,7 +73,7 @@ var VJOB0 = [
 var VDORD = ['board', 'projects', 'techoffice', 'restoration', 'siteeng', 'engineering', 'eng_heritage', 'eng_arch', 'eng_tender', 'procurement', 'hr', 'stores'].concat(VCLOSABLE);
 function vJobSort(a, b) { var x = VDORD.indexOf(a.dept) - VDORD.indexOf(b.dept); return x || (+a.grade - +b.grade) || a.name.localeCompare(b.name, 'ar'); }
 function vJob(n) { return n ? vAll('job').filter(function (j) { return j.name === n; })[0] : null; }
-function vJobRole(n) { var j = vJob(n); return j && VPR[j.role] ? j.role : ''; }
+function vJobRole(n) { var j = vJob(n); return j && VPR[j.role] && !VPR[j.role].none ? j.role : ''; }
 function vJobSpecs(n) { var j = vJob(n); return j && j.specs ? j.specs.split(/\s*[·,،]\s*/).filter(Boolean) : []; }
 function vJobOpt(j) { return [j.name, j.name + ' (د' + j.grade + ')']; }
 function vJobsOf(dept) { return vAll('job').filter(function (j) { return j.dept === dept; }).sort(vJobSort).map(vJobOpt); }
@@ -92,7 +92,7 @@ V.T.job = { one: 'وظيفة', many: 'دليل الوظايف', pre: 'JOB', ic: 
   used: function (r) { var n = vPeople().filter(function (p) { return p.job === r.name; }).length; return n ? 'الوظيفة دي عليها ' + n + ' موظف. غيّر وظيفتهم الأول.' : ''; },
   cols: ['dept', 'grade', 'role', 'count'], filters: ['dept', 'grade'], sort: vJobSort, print: false,
   fields: [{ k: 'name', l: 'اسم الوظيفة', t: 'text', req: true }, { k: 'dept', l: 'الإدارة', t: 'sel', req: true, opt: function () { return vOpenDepts(true); } }, { k: 'grade', l: 'الدرجة', t: 'sel', req: true, opt: function () { return VGRADES; } },
-    { k: 'specs', l: 'التخصصات', t: 'text', full: true, hint: 'افصل بينهم بـ « · » أو فاصلة. سيبها فاضية لو الوظيفة ملهاش تخصصات.' }, { k: 'role', l: 'الدور الجاهز في المشروعات', t: 'sel', opt: function () { return Object.keys(VPR).map(function (k) { return [k, VPR[k].n]; }); }, hint: 'سيبه فاضي لو الوظيفة دي ملهاش دور جوه المشروعات. اللي بيعيّن يقدر يغيّر الدور.' },
+    { k: 'specs', l: 'التخصصات', t: 'text', full: true, hint: 'افصل بينهم بـ « · » أو فاصلة. سيبها فاضية لو الوظيفة ملهاش تخصصات.' }, { k: 'role', l: 'الدور الجاهز في المشروعات', t: 'sel', opt: function () { return Object.keys(VPR).filter(function (k) { return !VPR[k].none; }).map(function (k) { return [k, VPR[k].n]; }); }, hint: 'سيبه فاضي لو الوظيفة دي ملهاش دور جوه المشروعات. اللي بيعيّن يقدر يغيّر الدور.' },
     { k: 'count', l: 'عدد الموظفين', t: 'num', calc: function (r) { return vPeople().filter(function (p) { return p.on && p.job === r.name; }).length; } }, { k: 'note', l: 'ملاحظات', t: 'area' }],
   check: function (r, old) { return vAll('job').some(function (j) { return j.name === r.name && (!old || j.id !== old.id); }) ? 'الوظيفة دي موجودة في الدليل.' : ''; },
   /** تغيير اسم الوظيفة بيغيّره عند كل اللي شايلينها. */
