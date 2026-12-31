@@ -267,6 +267,35 @@ t('اليوم اتبدّل والسيرفر ما ردّش خالص: نفس رس�
   var W = at('23:59:30'), C = W.win(); W.net = function () { return { lost: 'req' }; }; punch(C, 'out'); await W.run(130000); assert.ok(HR.test(C.alerts[0]), C.alerts[0]);
   for (var x of [['05:59:30', 'in'], ['11:59:30', 'out'], ['00:00:10', 'in']]) { W = at(x[0]); C = W.win(); W.net = function (k) { return k === 'punch' ? { lost: 'req' } : {}; }; punch(C, x[1]); await W.run(130000); assert.ok(SURE.test(C.alerts[0]), x + C.alerts[0]); }
 });
+var STOP = /ما تسجّلهاش تاني/;
+t('ما وصلتش قبل نص الليل ولسه ينفع تتسجّل (صباحي ومسائي، حضور وانصراف): «سجّل تاني»، والتانية بتتسجّل', async function () {
+  for (var x of [['out', '', '09:00'], ['in', '', ''], ['out', 'night', '19:00'], ['in', 'night', '']]) {
+    var W = at('23:59:30'), C = W.win(), n = x.join(' ') + ': '; W.shift = x[1]; if (x[2]) W.recs.push(rec(x[2], 'in')); var had = W.recs.length; W.net = function (k, i) { return k === 'punch' && i === 1 ? { lost: 'req' } : {}; };
+    punch(C, x[0]); C.A.me.shift = x[1]; await W.run(130000); assert.strictEqual(C.alerts.length, 1); assert.ok(SURE.test(C.alerts[0]) && !STOP.test(C.alerts[0]) && !HR.test(C.alerts[0]), n + C.alerts[0]);
+    punch(C, x[0]); await W.run(5000); assert.strictEqual(W.recs.length, had + 1, n + C.alerts.join()); assert.strictEqual(last(W.recs).type, x[0]); assert.ok(/✔ اتسجّل/.test(last(C.toasts)), n);
+  }
+});
+t('نفس الحالات وهي وصلت والرد ضاع بعد نص الليل: بتتلاقى بوقتها (وانصراف الصباحي بس للموارد البشرية)', async function () {
+  for (var x of [['in', '', ''], ['out', 'night', '19:00'], ['in', 'night', '']]) {
+    var W = at('23:59:30'), C = W.win(); W.shift = x[1]; if (x[2]) W.recs.push(rec(x[2], 'in')); W.net = function (k) { return k === 'punch' ? { lost: 'res' } : {}; };
+    punch(C, x[0]); C.A.me.shift = x[1]; await W.run(130000); assert.deepStrictEqual(C.alerts, [], x.join(' ')); assert.ok(/23:59/.test(C.toasts[0]), x.join(' '));
+  }
+});
+t('انصراف 23:45 وقفل وفتح 00:05: ما وصلش = من غير رسالة وينفع يبصم، ووصل = الموارد البشرية. ونفس الكلام وصل 05:50 وفتح 06:05', async function () {
+  for (var x of [['23:45:00', DAY, 'req'], ['23:45:00', DAY, 'res'], ['05:50:00', '2026-12-29', 'res']]) {
+    var W = at(x[0], x[1]), A = W.win(); W.recs.push(rec('09:00', 'in')); W.net = function (k, n) { return k === 'punch' && n === 1 ? { lost: x[2] } : {}; };
+    punch(A, 'out'); await W.run(5000); A.closed = true; await W.run(1200000 - (x[0] > '2' ? 0 : 300000)); var B = W.win(); B.ATT.call('me'); await W.run(5000);
+    if (x[2] === 'res') { assert.strictEqual(B.alerts.length, 1, x.join(' ')); assert.ok(HR.test(B.alerts[0])); continue; }
+    assert.deepStrictEqual(B.alerts, []); punch(B, 'out'); await W.run(5000); assert.strictEqual(W.recs.length, 2, B.alerts.join()); assert.ok(/✔ اتسجّل/.test(B.toasts[0]));
+  }
+});
+t('انصراف 23:59 والسيرفر ما ردّش خالص: ما نقولش «ما تسجّلهاش تاني»، ولما النت يرجع الحقيقة بتتقال', async function () {
+  for (var lost of ['req', 'res']) {
+    var W = at('23:59:30'), C = W.win(), dead = true; W.recs.push(rec('09:00', 'in')); W.net = function (k) { return dead ? { lost: k === 'punch' ? lost : 'req' } : {}; };
+    punch(C, 'out'); await W.run(125000); assert.ok(!STOP.test(C.alerts[0]) && /لو لسه مكتوب إنك حاضر/.test(C.alerts[0]), C.alerts[0]);
+    dead = false; C.closed = true; var B = W.win(); B.ATT.call('me'); await W.run(5000); assert.strictEqual(B.alerts.length, lost === 'res' ? 1 : 0);
+  }
+});
 t('نت بطيء عادي (رد التجديد من 3 لـ 30 ثانية): تجديد واحد على السيرفر، وطلبين بالكتير، والموظف داخل', async function () {
   for (var ms of [3000, 7000, 7900, 8100, 9000, 11000, 15000, 25000, 30000]) for (var way of ['in', 'out']) {
     var W = world(), C = W.win(); W.sign(); W.net = function (k) { var o = {}; o[way] = ms; return k === 'refresh' ? o : {}; };
@@ -360,12 +389,17 @@ var S = 'sb.js', M = 'attend-me.js', MUTS = [
   ['الموبايل نام', M, "sent = now - (l.length ? Math.min.apply(null, l) : low) / 60000", "sent = now - low / 60000"],
   ['حساب تاني', M, "if (String(me.email).toLowerCase() !== at.who) throw new Error('who');", ""],
   ['مسح الشك بعد النجاح', M, "attDoubtSet(j.ok ? null : was);", ""],
-  ['الفرق بين الرسالتين', M, "turn ? ATT_TURN : r ? ", "turn ? ATT_TURN : true ? "],
+  ['الفرق بين الرسالتين', M, "غير كده راجع الموارد البشرية.' : r ? ", "غير كده راجع الموارد البشرية.' : true ? "],
   ['1: البصمة الأصلية تفضل ماشية', M, "PUNCH_KEEP = 105000", "PUNCH_KEEP = 60000"],
   ['1: السؤال الأخير', M, "dead = true; left = 1; stop.abort(); ask(); }", "dead = true; stop.abort(); end(no, attUnsure(at, {})); }"],
-  ['2: نص الليل', M, "return [0].concat(", "return [].concat("],
-  ['2: الساعة 6', M, "at.type === 'out' ? ATT_OUT_LATE : []", "[]"],
-  ['2: ضهر المسائي', M, "at.night ? 720 : []", "[]"],
+  ['2: نص الليل', M, "past(0) || past(ATT_OUT_LATE)", "past(ATT_OUT_LATE)"],
+  ['2: الساعة 6', M, "past(0) || past(ATT_OUT_LATE)", "past(0)"],
+  ['2: ضهر المسائي', M, "return past(720);", "return false;"],
+  ['10: المسائي ما بيتبدّلش نص الليل', M, "return past(720);", "return past(720) || past(0);"],
+  ['10: لسه حاضر عند السيرفر', M, "if (at.type === 'out' && r && r.type === 'in' && abs(r) <= sent) return {};", ""],
+  ['10: حضور الصباحي بيفضل ظاهر', M, "past(0) && (!!at.shift || (to % 1440 + 1440) % 1440 >= ATT_OUT_LATE)", "past(0)"],
+  ['10: رسالة السيرفر اللي ما ردّش', M, "turn ? r || at.type === 'in' ? ATT_TURN", "turn ? true ? ATT_TURN"],
+  ['10: الشك ما يتقفلش من غير رد', M, "o = r && turn && attDoubt()", "o = turn && attDoubt()"],
   ['2: السيرفر ما ردّش', M, "r ? r.turn : attTurned(at, m, m + (Date.now() - at.d) / 60000)", "r && r.turn"],
   ['3: 8 ثواني', S, "waits: [8000, 24000]", "waits: [12000, 20000]"],
   ['5: الحفظ على الموبايل', M, "try { if (o) localStorage.setItem(DOUBT_KEY", "try { if (o) (function () { })(DOUBT_KEY"],

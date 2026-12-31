@@ -56,7 +56,7 @@ var ATT = {
 // WAIT: بعدها بنبدأ نسأل والطلب الأصلي لسه ماشي. KEEP: الطلب الأصلي ما بيتقفلش قبلها. GAPS: مواعيد الأسئلة لو الطلب نفسه وقع.
 var PUNCH_WAIT = 40000, PUNCH_KEEP = 105000, PUNCH_ASK = 15000, PUNCH_EVERY = 10000, PUNCH_GAPS = [1500, 6000, 12000];
 /**
- * البصمة اللي لسه من غير رد أكيد، محفوظة على الموبايل نص ساعة باسم الحساب: {type, who, d, srv, night, pos, told}.
+ * البصمة اللي لسه من غير رد أكيد، محفوظة على الموبايل نص ساعة باسم الحساب: {type, who, d, srv, shift, pos, told}.
  * بتتحفظ مع الإرسال وبتتمسح مع الرد. لو التطبيق اتقفل في النص بنعرف نسأل عنها. مش بتتبعت منها أي حاجة، ومن غيرها مفيش أي طلب زيادة.
  */
 var DOUBT_KEY = 'hc_punch', DOUBT_KEEP = 1800000;
@@ -72,7 +72,7 @@ function attDoubt() {
 /** بيبعت البصمة، وبيرجّع نص رد السيرفر. لو الرد اتأخر أو ضاع: بيدوّر عليها، والرد الأصلي لو وصل في أي وقت بيتاخد. */
 function attPunchSend(url, body, p) {
   var was = attDoubt(), off = navigator.onLine === false, stop = new AbortController();
-  var at = { type: p.type, who: attWho(), t: attTick(), d: Date.now(), srv: ATT_CLOCK ? Date.now() + ATT_CLOCK.lo : 0, night: !!A.me && A.me.shift === 'night', pos: [p.pos] };
+  var at = { type: p.type, who: attWho(), t: attTick(), d: Date.now(), srv: ATT_CLOCK ? Date.now() + ATT_CLOCK.lo : 0, shift: A.me && A.me.shift || '', pos: [p.pos] };
   attDoubtSet(was && was.type === at.type ? Object.assign({}, was, { pos: was.pos.concat(at.pos) }) : at);
   return new Promise(function (ok, no) {
     var over = false, dead = false, left = 0, run = 0, timer = setTimeout(ask, PUNCH_WAIT);
@@ -111,15 +111,20 @@ function attPunchSend(url, body, p) {
 /** رسالة البصمة اللي ما اتأكدتش. r: آخر رد من attPunchFind، أو null لو السيرفر ما ردّش. */
 function attUnsure(at, r) {
   var s = new Date(at.srv || at.d), m = s.getHours() * 60 + s.getMinutes();
-  var turn = r ? r.turn : attTurned(at, m, m + (Date.now() - at.d) / 60000), o = turn && attDoubt();
+  var turn = r ? r.turn : attTurned(at, m, m + (Date.now() - at.d) / 60000), o = r && turn && attDoubt();
   if (o) attDoubtSet(Object.assign(o, { told: 1 }));
-  return Object.assign(new Error(turn ? ATT_TURN : r ? 'السيرفر ردّ، والبصمة لسه مش ظاهرة عنده. سجّل تاني دلوقتي. لو الأولى كانت وصلت، مش هتتسجّل مرتين.'
+  return Object.assign(new Error(turn ? r || at.type === 'in' ? ATT_TURN : 'النت ضعيف أو مقطوع، وما قدرناش نسأل السيرفر. ممكن تكون اتسجّلت. لما النت يرجع افتح الحضور: لو لسه مكتوب إنك حاضر، سجّل الانصراف. غير كده راجع الموارد البشرية.' : r ? 'السيرفر ردّ، والبصمة لسه مش ظاهرة عنده. سجّل تاني دلوقتي. لو الأولى كانت وصلت، مش هتتسجّل مرتين.'
     : 'النت ضعيف أو مقطوع، وما قدرناش نسأل السيرفر. ممكن تكون اتسجّلت. لما النت يرجع افتح الحضور وشوف حالتك، ولو مش متسجّلة سجّل تاني. مش هتتسجّل مرتين.'), { unsure: true });
 }
 var ATT_TURN = 'ممكن تكون اتسجّلت، بس يوم الشغل اتبدّل ومش هينفع نتأكد من هنا. ما تسجّلهاش تاني، وراجع الموارد البشرية.';
-/** يوم الشغل اتبدّل بين from و to (بالدقايق)؟ نص الليل، و6 الصبح لانصراف إمبارح، و12 الضهر للشيفت المسائي. بعدها السيرفر بيعرض يوم تاني، فعدم ظهور البصمة مش دليل. */
+/**
+ * السيرفر بدّل اليوم المعروض بين from و to (بالدقايق)، فالبصمة ممكن تكون متسجّلة ومش ظاهرة؟ نفس حدود shiftToday في attend-core.js:
+ * المسائي 12 الضهر بس. الانصراف نص الليل و6 الصبح. الحضور نص الليل، بس من غير شيفت بيفضل ظاهر لحد 6 الصبح لأن يومه لسه مفتوح.
+ */
 function attTurned(at, from, to) {
-  return [0].concat(at.type === 'out' ? ATT_OUT_LATE : [], at.night ? 720 : []).some(function (b) { return Math.floor((to - b) / 1440) > Math.floor((from - b) / 1440); });
+  var past = function (b) { return Math.floor((to - b) / 1440) > Math.floor((from - b) / 1440); };
+  if (at.shift === 'night') return past(720);
+  return at.type === 'out' ? past(0) || past(ATT_OUT_LATE) : past(0) && (!!at.shift || (to % 1440 + 1440) % 1440 >= ATT_OUT_LATE);
 }
 /** البصمة at على السيرفر؟ {rec} موجودة، {turn: true} اليوم اتبدّل ومش ظاهرة، {} مش موجودة. بيفشل لو السيرفر ما ردّش أو لو ده حساب تاني. */
 function attPunchFind(at) {
@@ -140,6 +145,7 @@ function attDoubtIn(at, me) {
   var r = (me.today || []).slice(-1)[0];
   var here = r && at.pos.some(function (p) { var n = attNearest(me.sites || [], +p.lat, +p.lng); return !!n && String(n.site.id) === String(r.siteId); });
   if (r && r.type === at.type && here && abs(r) >= from && abs(r) <= now) return { rec: r };
+  if (at.type === 'out' && r && r.type === 'in' && abs(r) <= sent) return {}; // لسه حاضر من قبل الإرسال: الانصراف ما وصلش، وينفع يتسجّل
   return attTurned(at, sent, now) ? { turn: true } : {};
 }
 /** رد me وصل (بيتطلب أصلًا مع فتح الشاشة) وفيه بصمة محفوظة ما اتأكدتش: بنشوفها فيه، من غير طلب زيادة. */
