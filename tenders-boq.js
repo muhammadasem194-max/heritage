@@ -305,21 +305,94 @@ TNX.open.imp = function (id, k) {
 };
 
 // ================= السيناريو =================
+// شرط المالك (30/12): المقايسات الحقيقية ما يقراهاش أي نموذج. لحد ما يقرر غير كده، الطلب من غير بنود، ومن غير لينك ملف المقايسة ولا الفولدر اللي هو جواه.
+var TN_SCN_BOQ = false;
+// الدحيح بوت بره التطبيق: بياخد طلب فيه لينكات المستندات على الدرايف، وبيرجّع نص JSON. مفيش خطوة بتتسجل غير بعد ما حد من الفريق يراجعها.
+function tnScnDocs(c) { return tnAll(c, 'doc').filter(function (d) { return d.file; }); }
+/** رقم البند في الطلب: أول 8 حروف من رقم سجله، لأن رقم المقايسة ممكن يتكرر في بابين. */
+function tnScnKey(i) { return i.id.slice(0, 8); }
+function tnScnAsk(id, c) {
+  var t = c.d.tender, l = tnBoqs(c), p = tnPaths(l), one = function (s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }, old = tnAll(c, 'step').filter(function (x) { return x.data.done; });
+  return ['يا دحيح، محتاج سيناريو معاينة الموقع للعطاء ده.', '', 'العطاء: ' + one(t.no) + ' — ' + one(t.name), t.client ? 'الجهة: ' + one(t.client) : '', t.due ? 'ميعاد التقديم: ' + t.due : '', '',
+    'المستندات على الدرايف (اقراها كلها الأول، قراية بس):', TN_SCN_BOQ && t.docs_id ? 'الفولدر: https://drive.google.com/drive/folders/' + t.docs_id : ''].concat(tnScnDocs(c).filter(function (d) { return TN_SCN_BOQ || d.data.type !== 'مقايسة'; }).map(function (d) { return '- ' + d.data.type + ': ' + one(tnName(d.data)) + ' — https://drive.google.com/file/d/' + d.file + '/view' + (d.data.note ? ' — ' + one(d.data.note) : ''); }),
+    '', TN_SCN_BOQ ? 'بنود المقايسة (الكود، وبعده البند):' : '', !TN_SCN_BOQ ? 'بنود المقايسة سرية ومش في الطلب. خلي boq في كل خطوة "-"، وما تفتحش أي ملف مقايسة.' : tnItems(c).length ? l.map(function (b, i) { return b.data.section ? '' : '[' + tnScnKey(b) + '] ' + one(b.data.no) + ' — ' + one(b.data.title) + (b.data.unit ? ' (' + one(b.data.unit) + ')' : '') + (p[i].name ? ' — باب: ' + one(p[i].name) : ''); }) : 'المقايسة لسه ما اتسجلتش، فخلي boq في كل خطوة "-".',
+    tnScnPl(c).length ? ['', 'أكواد الأماكن من اللوحات:'].concat(tnScnPl(c).map(function (p) { return '[' + p.code + '] ' + tniKind(p) + (p.data.name ? ' — ' + one(p.data.name) : ''); })) : ['', 'الأماكن لسه ما اتكوّدتش، فخلي place في كل خطوة "".'],
+    old.length ? ['', 'خطوات خلصت في الموقع، ما تكررهاش:'].concat(old.map(function (x) { return '- ' + one(x.data.title); })) : [],
+    '', 'المطلوب: خطوات بترتيب المشي في الموقع، يتتبعها مهندس المعاينة واحدة واحدة.', '- title: يعمل إيه وفين، في سطر واحد (200 حرف بالكتير).', '- note: يقيس ويصوّر ويسأل عن إيه، والمستند ورقم الصفحة اللي الخطوة جاية منه (1500 حرف بالكتير).', '- place: كود المكان من القايمة فوق، أو "" لو الخطوة مش في مكان بعينه.', '- shot: المطلوب تصويره في المكان ده بالظبط (1500 حرف بالكتير).', '- boq: كود البند من القايمة فوق، أو "-" لو الخطوة مالهاش بند.', '- 100 خطوة بالكتير، ومن غير أي أسعار. لو ملف ما اتفتحش قول لي اسمه وما تخمنش اللي فيه.',
+    '', 'ردّ بالنص ده بس علشان يتحط في التطبيق:', '{"tender":"' + id + '","steps":[{"title":"...","place":"...","boq":"...","shot":"...","note":"..."}]}').reduce(function (a, x) { return a.concat(x); }, []).filter(function (x, i, a) { return x || a[i - 1]; }).join('\n');
+}
+/** الأماكن اللي ليها كود لوحة ووصلت السيرفر. */
+function tnScnPl(c) { return tnAll(c, 'place').filter(function (p) { return p.data.ref && p.code; }).sort(function (a, b) { return a.code.localeCompare(b.code, 'en', { numeric: true }); }); }
+function tnScnBox(id, c) {
+  var docs = tnScnDocs(c), wait = tnAll(c, 'doc').length - docs.length, li = function (n, h) { return '<div class="vpr"><b class="tnn vn">' + n + '</b><span class="grow">' + h + '</span>'; };
+  if (!docs.length) return '<div class="empty">ارفع مستندات الطرح الأول. الدحيح بيقراها من الدرايف ويكتب منها خطوات المعاينة.</div><div class="vacts" style="justify-content:center">' + vBtn('افتح المستندات', 'vClose();vgo(\'tender/' + id + '/docs\')', 'file', 'pri') + '</div>';
+  return '<div class="muted" style="margin-bottom:8px">الدحيح بيقرا مستندات الطرح من الدرايف ويحدد خطوات المعاينة، والمهندس يتتبعها في الموقع.</div>' +
+    (wait ? '<div class="alert warn">فيه مستندات من غير ملف، والدحيح مش هيشوفها.</div>' : '') + (!TN_SCN_BOQ ? '<div class="alert">بنود المقايسة وملفها مش بيروحوا للدحيح. اربط الخطوات بالبنود من «تعديل» بعد ما تتسجل.</div>' : tnItems(c).length ? '' : '<div class="alert warn">المقايسة لسه فاضية، فالخطوات مش هتتربط ببنود. الأحسن تسجّلها الأول.</div>') +
+    li(1, '<b>انسخ الطلب وابعته للدحيح</b><small>فيه لينكات المستندات وأكواد الأماكن.</small>') + vBtn('انسخ الطلب', 'tnScnCopy(\'' + id + '\')', 'file', 'pri') + '</div>' +
+    li(2, '<b>حط رد الدحيح هنا</b><small>هتراجع الخطوات قبل ما تتسجل.</small>') + vBtn('حط الرد', 'tnScnPaste(\'' + id + '\')', 'download', 'secondary') + '</div>';
+}
+function tnScnOpen(id) { vModal('سيناريو جديد من الدحيح', tnScnBox(id, tnCur(id)), ''); }
+function tnScnCopy(id) {
+  var x = tnScnAsk(id, tnCur(id)), hand = function () { vModal('انسخ الطلب', '<p class="muted">النسخ التلقائي ما اشتغلش. انسخ النص ده وابعته للدحيح.</p><textarea id="tn_ask" class="nt" readonly style="min-height:240px">' + esc(x) + '</textarea>', ''); $('tn_ask').select(); };
+  if (!navigator.clipboard || !navigator.clipboard.writeText) return hand();
+  navigator.clipboard.writeText(x).then(function () { toast('✔ الطلب اتنسخ. ابعته للدحيح.', 4000); }, hand);
+}
+function tnScnPaste(id) {
+  vModal('رد الدحيح', '<label for="tn_scn">الصق الرد كله هنا</label><textarea id="tn_scn" class="nt" dir="auto" style="min-height:200px" oninput="V.fm.dirty=true"></textarea><div id="tn_err" role="alert"></div>', '<button class="btn" onclick="tnScnCheck(\'' + id + '\')">' + ic('check') + '<span>راجع الخطوات</span></button>');
+  V.fm = { dirty: false };
+}
+/** بيقرا الرد. أي حاجة ناقصة أو غلط بتوقّف الرد كله، فمفيش خطوة بتقع أو تتقص من غير ما حد يعرف. */
+function tnScnRead(id, c, txt) {
+  var a = txt.indexOf('{'), z = txt.lastIndexOf('}'), r = null, its = tnItems(c), pls = tnScnPl(c); try { r = JSON.parse(txt.slice(a, z + 1)); } catch (e) { }
+  if (a < 0 || !r || !Array.isArray(r.steps)) throw new Error('الرد مش مفهوم. انسخ رد الدحيح كله من أول القوس لآخره.');
+  if (r.tender !== id) throw new Error('الرد ده مش للعطاء ده. اتأكد إنك نسخت الرد الصح.');
+  if (!r.steps.length) throw new Error('الرد مفيهوش خطوات.'); if (r.steps.length > 100) throw new Error('الرد فيه أكتر من 100 خطوة. اطلب من الدحيح يختصرها.');
+  return r.steps.map(function (s, i) {
+    var no = function (m) { throw new Error('خطوة رقم ' + (i + 1) + ': ' + m); }, str = function (v) { return v == null ? '' : typeof v === 'string' ? v.trim() : no('مكتوبة بشكل غلط.'); }; if (!s || typeof s !== 'object') no('مكتوبة بشكل غلط.');
+    var t = str(s.title), n = str(s.note), sh = str(s.shot), pc = str(s.place).replace(/^\[|\]$/g, ''), b = str(s.boq).replace(/^\[|\]$/g, ''), d = { title: t, note: n, done: false };
+    if (!t) no('عنوانها فاضي.'); if (t.length > 200 || n.length > 1500 || sh.length > 1500) no('كلامها أطول من المسموح.');
+    if (b === '-') d.noboq = true; else { var m = its.filter(function (x) { return tnScnKey(x) === b; }); if (m.length !== 1) no('بندها مش موجود في المقايسة.'); d.boq = m[0].id; }
+    if (pc) { var q = pls.filter(function (x) { return x.code === pc; }); if (q.length !== 1) no('كود مكانها مش موجود في التكويد:' + ' ' + pc); d.place = q[0].id; } if (sh) d.shot = sh;
+    return d;
+  });
+}
+function tnScnCheck(id) {
+  var c = tnCur(id), l; try { l = tnScnRead(id, c, $('tn_scn').value); } catch (e) { return tnErr(e.message); }
+  var old = tnAll(c, 'step'), go = old.filter(function (x) { return !x.data.done; });
+  TN.scn = { id: id, l: l.map(function (d) { return { id: tnId(), data: d }; }), drop: go.map(function (x) { return [x.id, x.ver]; }), ops: null };
+  vModal('راجع خطوات الدحيح', (go.length ? '<div class="alert warn"><span>خطوات لسه ما خلصتش هتتشال ويحل محلها السيناريو ده:</span> <b class="vn">' + go.length + '</b></div>' : '') + (old.length > go.length ? '<div class="alert">الخطوات اللي خلصت هتفضل زي ما هي.</div>' : '') +
+    l.map(function (d, i) { var b = d.boq && c.items[d.boq]; return '<div class="vpr"><b class="tnn vn">' + (i + 1) + '</b><span class="grow"><b class="nt">' + esc(d.title) + '</b><small>' + (b ? '<span>بند</span> <span class="nt">' + esc((b.data.no || '') + ' — ' + boqShort(b.data.title)) + '</span>' : 'مالوش بند') + '</small>' + (d.place ? '<small>' + tniCode(c.items[d.place]) + '</small>' : '') + (d.shot ? '<small><span>صوّر:</span> <span class="nt">' + esc(d.shot) + '</span></small>' : '') + (d.note ? '<small class="nt" style="white-space:pre-wrap">' + esc(d.note) + '</small>' : '') + '</span></div>'; }).join(''),
+    '<button class="btn" id="tn_scn_go" onclick="tnScnSave()">' + ic('check') + '<span>اعتمد السيناريو</span></button>');
+  V.fm = { dirty: true };
+}
+/** الجديد بيتسجل الأول، وبعده القديم اللي ما خلصش بيتشال. العمليات بتتثبّت من أول مرة، فالمحاولة التانية بعد رد ضايع ما بتكررش خطوة. */
+function tnScnSave() {
+  var s = TN.scn, id = s.id, c = tnCur(id), b = $('tn_scn_go'), me = function () { return TN.scn === s && $('tn_scn_go') === b; }; if (tnS().on.scn || b.disabled) return; b.disabled = true; b.setAttribute('data-busy', '');
+  tnDo(id, 'scn', function () {
+    return (s.ops ? Promise.resolve() : tnPull(id).then(function () {
+      var top = Math.max.apply(null, [0].concat(tnAll(c, 'step').map(tnSort)));
+      s.ops = [s.l.map(function (x, i) { return { id: x.id, kind: 'step', base: 0, data: Object.assign({ sort: top + i + 1 }, x.data) }; }),
+        s.drop.filter(function (x) { var i = c.items[x[0]]; return i && !i.del && i.ver === x[1]; }).map(function (x) { return { id: x[0], kind: 'step', base: x[1], del: true }; })]; // خطوة حد علّم عليها أو عدّلها بعد المراجعة ما بتتشالش
+    })).then(function () { return tnPush(id, s.ops[0]); }).then(function (r) { return s.ops[1].length ? tnPush(id, s.ops[1]).then(function (r2) { return r.concat(r2); }) : r; });
+  }, '✔ السيناريو اتسجل', function (c) { return !!s.ops && s.ops[0].every(function (o) { return c.items[o.id]; }) && s.ops[1].every(function (o) { return !c.items[o.id] || c.items[o.id].del; }); })
+    .then(function () { if (me()) vClose(); TN.scn = null; }, function (e) { if (!me()) return; if (tnAuth(e)) return vClose(); b.disabled = false; b.removeAttribute('data-busy'); });
+}
 function tnSteps(id, c, t, w) {
-  var l = tnAll(c, 'step'), ok = l.filter(function (x) { return x.data.done; }).length, add = w ? vBtn('إضافة خطوة', 'tnStepForm(\'' + id + '\')', 'plus', 'pri') : '';
-  if (!l.length) return vSec('خطوات المعاينة', vEmpty(w ? 'اكتب الخطوات اللي المهندس هيمشي عليها في الموقع، وكل خطوة على أنهي بند.' : 'لسه مفيش خطوات.'), add);
+  var l = tnAll(c, 'step'), ok = l.filter(function (x) { return x.data.done; }).length, add = w ? '<span class="vacts">' + vBtn('سيناريو جديد', 'tnScnOpen(\'' + id + '\')', 'projects', 'secondary') + vBtn('إضافة خطوة', 'tnStepForm(\'' + id + '\')', 'plus', 'ghost') + '</span>' : '';
+  if (!l.length) return w ? vSec('السيناريو من الدحيح', tnScnBox(id, c)) : vSec('خطوات المعاينة', vEmpty('لسه مفيش خطوات.'));
   var on = tnS().on;
   return vSec('خطوات المعاينة', '<div class="vpw" style="margin-bottom:10px">' + vPct(ok / l.length * 100) + '<span><b class="vn">' + ok + '</b> / <b class="vn">' + l.length + '</b></span></div>' + l.map(function (x, i) {
     var a = '\'' + id + '\',\'' + x.id + '\'', b = x.data.boq && c.items[x.data.boq], k = on.order ? 'order' : x.id;
-    return '<div class="vpr tns' + (x.data.done ? ' done' : '') + '"' + (on[x.id] ? ' data-busy' : '') + '><input type="checkbox" aria-label="خلصت"' + (x.data.done ? ' checked' : '') + (w && !on[k] ? '' : ' disabled') + ' onchange="tnStepDone(' + a + ',this.checked)"><b class="tnn vn">' + (i + 1) + '</b><span class="grow"><b class="nt">' + esc(x.data.title) + '</b><small>' + (b ? '<span>بند</span> <span class="nt">' + esc((b.data.no || '') + ' — ' + boqShort(b.data.title)) + '</span>' + (b.del ? ' <span class="vb bad">البند اتمسح</span>' : '') : 'مالوش بند') + '</small>' + (x.data.note ? '<small class="nt">' + esc(x.data.note) + '</small>' : '') + '</span>' +
+    return '<div class="vpr tns' + (x.data.done ? ' done' : '') + '"' + (on[x.id] ? ' data-busy' : '') + '><input type="checkbox" aria-label="خلصت"' + (x.data.done ? ' checked' : '') + (w && !on[k] ? '' : ' disabled') + ' onchange="tnStepDone(' + a + ',this.checked)"><b class="tnn vn">' + (i + 1) + '</b><span class="grow"><b class="nt">' + esc(x.data.title) + '</b><small>' + (b ? '<span>بند</span> <span class="nt">' + esc((b.data.no || '') + ' — ' + boqShort(b.data.title)) + '</span>' + (b.del ? ' <span class="vb bad">البند اتمسح</span>' : '') : 'مالوش بند') + '</small>' + (x.data.place && c.items[x.data.place] ? vBtn(tniCode(c.items[x.data.place]), 'vgo(\'tender/' + id + '/ins/' + x.data.place + '\')', '', 'ghost') : '') + (x.data.shot ? '<small><span>صوّر:</span> <span class="nt">' + esc(x.data.shot) + '</span></small>' : '') + (x.data.note ? '<small class="nt">' + esc(x.data.note) + '</small>' : '') + '</span>' +
       (w ? '<span class="vacts">' + (i ? tnIcon('up', 'لفوق', 'tnStepMove(' + a + ',-1)', k) : '') + (i < l.length - 1 ? tnIcon('down', 'لتحت', 'tnStepMove(' + a + ',1)', k) : '') + tnIcon('edit', 'تعديل', 'tnStepForm(' + a + ')', k) + tnIcon('trash', 'مسح', 'tnDel(' + a + ')', k) + '</span>' : '') + '</div>';
   }).join(''), add);
 }
 function tnStepForm(id, rid, back) {
   var c = tnCur(id), old = rid && c.items[rid], v = back ? back.v : old ? Object.assign({}, old.data, { boq: old.data.noboq ? '-' : old.data.boq }) : {}, st = tnSt(old, back && back.st), l = tnBoqs(c), p = tnPaths(l), opt = [['', '— اختار —'], ['-', 'مالوش بند']];
   l.forEach(function (b, i) { if (!b.data.section) opt.push([b.id, (b.data.no || '') + ' — ' + boqShort(b.data.title) + (p[i].name ? ' (' + boqShort(p[i].name) + ')' : ''), 1]); });
-  tnForm(old ? 'تعديل الخطوة' : 'إضافة خطوة', [{ k: 'title', l: 'الخطوة', req: 1, full: 1 }, { k: 'boq', l: 'بند المقايسة', t: 'sel', req: 1, full: 1, opt: opt, hint: opt.length < 3 ? 'المقايسة لسه فاضية. سجّل بنودها الأول، أو اختار «مالوش بند».' : '' }, { k: 'note', l: 'ملاحظة', t: 'area' }], v, function (o) {
-    var x = c.items[st.rid], d = { title: o.title, note: o.note, done: !!(x && x.data.done), sort: x ? tnSort(x) : Math.max.apply(null, [0].concat(tnAll(c, 'step').map(tnSort))) + 1 }; if (o.boq === '-') d.noboq = true; else d.boq = o.boq;
+  var pl = tnAll(c, 'place').filter(function (p) { return p.code; }).sort(function (a, b) { return a.code.localeCompare(b.code, 'en', { numeric: true }); });
+  tnForm(old ? 'تعديل الخطوة' : 'إضافة خطوة', [{ k: 'title', l: 'الخطوة', req: 1, full: 1 }].concat(pl.length ? [{ k: 'place', l: 'المكان', t: 'sel', full: 1, opt: [['', 'مش في مكان بعينه']].concat(pl.map(function (p) { return [p.id, p.code + (p.data.name ? ' — ' + p.data.name : ''), 1]; })) }, { k: 'shot', l: 'المطلوب تصويره', t: 'area' }] : [], [ { k: 'boq', l: 'بند المقايسة', t: 'sel', req: 1, full: 1, opt: opt, hint: opt.length < 3 ? 'المقايسة لسه فاضية. سجّل بنودها الأول، أو اختار «مالوش بند».' : '' }, { k: 'note', l: 'ملاحظة', t: 'area' }]), v, function (o) {
+    var x = c.items[st.rid], d = { title: o.title, note: o.note, done: !!(x && x.data.done), sort: x ? tnSort(x) : Math.max.apply(null, [0].concat(tnAll(c, 'step').map(tnSort))) + 1 }; if (o.boq === '-') d.noboq = true; else d.boq = o.boq; if (pl.length) { d.place = o.place; d.shot = o.shot; }
     return tnSave1(id, 'step', st, d).then(function (r) { return r.said; });
   }, '', { k: 'step', id: id, a: [id, rid || ''], st: st });
 }

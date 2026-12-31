@@ -3,14 +3,14 @@
  * الحفظ كله من tenders-out.js: على الموبايل الأول، والسيرفر هو اللي بيحدد الكود والصلاحية. المسارات: tender/<رقم>/ins، وبعدها رقم المكان أو list.
  */
 var TNI_DIR = { N: 'شمالية', NE: 'شمالية شرقية', E: 'شرقية', SE: 'جنوبية شرقية', S: 'جنوبية', SW: 'جنوبية غربية', W: 'غربية', NW: 'شمالية غربية' };
-var TNI_S = { W: 'حائط', C: 'سقف', F: 'أرضية' };
+var TNI_S = { W: 'حائط', C: 'سقف', F: 'أرضية', O: 'شباك', D: 'باب' };
 var TNI_DMG = ['شروخ', 'رطوبة', 'أملاح', 'فقد أجزاء', 'انفصال طبقات', 'تآكل', 'اتساخ', 'صدأ', 'تلف أخشاب', 'نمو نباتات', 'ترميم سابق غلط', 'أخرى'];
 var TNI_SEV = ['بسيط', 'متوسط', 'شديد'];
 var TNI_WARN = 'مدير المشروع هيشوف الملاحظة دي بعد الترسية، فما تكتبش سعر ولا رابط.';
-Object.assign(TN_F, { lat: 'خط العرض', lng: 'خط الطول', acc: 'الدقة بالمتر', address: 'العنوان', dtype: 'نوع التلف', sev: 'الدرجة', gen: 'الصورة العامة', x: 'العلامة (من الشمال)', y: 'العلامة (من فوق)', text: 'السؤال', answer: 'الإجابة', closed: 'اتقفل', dir: 'الاتجاه', lv: 'الدور', s: 'السطح', role: 'نوع الصورة', at: 'وقت التصوير' });
-TNX.val = function (c, k, v) { return k === 'gen' ? 'صورة عامة' : k === 'x' || k === 'y' ? Math.round(v * 100) + '%' : k === 'dir' ? TNI_DIR[v] : k === 's' ? TNI_S[v] : k === 'lv' ? tniLv(v) : null; };
+Object.assign(TN_F, { lat: 'خط العرض', lng: 'خط الطول', acc: 'الدقة بالمتر', address: 'العنوان', dtype: 'نوع التلف', sev: 'الدرجة', gen: 'الصورة العامة', x: 'العلامة (من الشمال)', y: 'العلامة (من فوق)', text: 'السؤال', answer: 'الإجابة', closed: 'اتقفل', dir: 'الاتجاه', lv: 'الدور', s: 'السطح', role: 'نوع الصورة', at: 'وقت التصوير', ref: 'كود اللوحة', src: 'رقم الصف في التكويد', bld: 'المبنى', zof: 'الفراغ الأصلي', place: 'المكان', shot: 'المطلوب تصويره' });
+TNX.val = function (c, k, v) { return k === 'place' || k === 'zof' ? c.items[v] && c.items[v].code || null : k === 'gen' ? 'صورة عامة' : k === 'x' || k === 'y' ? Math.round(v * 100) + '%' : k === 'dir' ? TNI_DIR[v] : k === 's' ? TNI_S[v] : k === 'lv' ? tniLv(v) : null; };
 
-function tniLv(v) { v = String(v); return v === '0' ? 'الأرضي' : v === 'RF' ? 'السطح' : v[0] === 'B' ? 'بدروم ' + v.slice(1) : v[0] === 'M' ? 'ميزانين ' + v.slice(1) : 'الدور ' + v; }
+function tniLv(v) { v = String(v); return v === '0' ? 'الأرضي' : v === 'ST' ? 'سلم' : v === 'RF' ? 'السطح' : v[0] === 'B' ? 'بدروم ' + v.slice(1) : v[0] === 'M' ? 'ميزانين ' + v.slice(1) : 'الدور ' + v; }
 /** سجلات العطاء ومعاها اللي لسه على الموبايل. wait = الشغلانة اللي مستنية. */
 function tniAll(id) {
   var c = tnCur(id), m = {}; Object.keys(c ? c.items : {}).forEach(function (k) { if (!c.items[k].del) m[k] = c.items[k]; });
@@ -88,6 +88,7 @@ function tniTab(id, c, t, w) {
   if (sub === 'list') return tniBack(id, '') + h + tniList(tniKids(m, 'place').concat(tniKids(m, 'damage')));
   if (sub) { var p = m[sub]; return p && p.kind === 'place' ? h + tniPlace(id, c, m, p, w) : tniBack(id, '') + h + vEmpty('المكان ده اتمسح أو مش موجود.'); }
   var a = '\'' + id + '\'', site = tniKids(m, 'site'), qs = tniKids(m, 'question'), st = tnAll(c, 'step'), dm = tniKids(m, 'damage');
+  if (w) h += '<div class="alert row"><span class="grow">' + (tnkCoded(c).length ? '<span>أماكن متكوّدة من اللوحات:</span> <b class="vn">' + tnkCoded(c).length + '</b>' : 'لو اللوحات اتكوّدت، ارفع ملف التكويد والأماكن هتتعمل لوحدها بأكوادها.') + '</span>' + vBtn(tnkCoded(c).length ? 'رفع نسخة تكويد جديدة' : 'رفع التكويد', 'tnkOpen(\'' + id + '\')', 'upload', tnkCoded(c).length ? 'ghost' : 'secondary') + '</div>';
   h += '<div class="vtwo"><div>' + vSec('١. الموقع', site.length ? site.map(function (s) {
     var d = s.data, g = typeof d.lat === 'number' && typeof d.lng === 'number'; return '<div class="vpr tnd"><span class="grow">' + (d.address ? '<b class="nt">' + esc(d.address) + '</b>' : '') + tniGeo(d) + (d.note ? '<small class="nt">' + esc(d.note) + '</small>' : '') + tniState(s) + tniPics(id, m, s.id, w, 'general') + '</span><span class="vacts">' + (g ? '<a class="btn small ghost" target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + d.lat + ',' + d.lng + '">' + ic('pin') + '<span>الخريطة</span></a>' : '') + (w ? tnIcon('edit', 'تعديل', 'tniSite(' + a + ',\'' + s.id + '\')') : '') + '</span></div>';
   }).join('') : vEmpty('لسه ما اتسجلش مكان الموقع.'), w && !site.length ? vBtn('سجّل الموقع', 'tniSite(' + a + ')', 'pin', 'pri') : '') +
@@ -99,8 +100,9 @@ function tniTab(id, c, t, w) {
 function tniBack(id, to) { return '<div style="margin-bottom:10px">' + vBtn('رجوع للمعاينة', 'vgo(\'tender/' + id + '/ins' + (to ? '/' + to : '') + '\',1)', 'right', 'ghost') + '</div>'; }
 function tniRow(id, m, p) {
   var g = tniKids(m, 'photo', p.id, function (x) { return x.data.role === 'general'; }).length, sf = tniKids(m, 'place', p.id), d = tniKids(m, 'damage', p.id).length + sf.reduce(function (n, x) { return n + tniKids(m, 'damage', x.id).length; }, 0);
-  return '<button class="vnav" onclick="vgo(\'tender/' + id + '/ins/' + p.id + '\')"><span class="dept-ic">' + ic(p.data.type === 'surface' ? 'layers' : p.data.type === 'space' ? 'door' : 'heritage') + '</span><span class="grow"><b>' + tniCode(p) + ' <span>' + tniKind(p) + '</span>' + (p.data.name ? ' · <span class="nt">' + esc(p.data.name) + '</span>' : '') + tniState(p) + '</b><small>' + (g ? '<span>صور عامة:</span> <b class="vn">' + g + '</b>' : '<span>من غير صورة عامة</span>') + ' · <span>تلفيات:</span> <b class="vn">' + d + '</b>' + (p.data.type === 'space' ? ' · <span>أسطح:</span> <b class="vn">' + sf.length + '</b>' : '') + '</small></span>' + ic('left') + '</button>';
+  return '<button class="vnav" onclick="vgo(\'tender/' + id + '/ins/' + p.id + '\')"><span class="dept-ic">' + ic(p.data.type === 'surface' ? 'layers' : p.data.type === 'space' ? 'door' : 'heritage') + '</span><span class="grow"><b>' + tniCode(p) + ' <span>' + tniKind(p) + '</span>' + (p.data.name ? ' · <span class="nt">' + esc(p.data.name) + '</span>' : '') + tniState(p) + '</b><small>' + (g ? '<span>صور عامة:</span> <b class="vn">' + g + '</b>' : '<span>من غير صورة عامة</span>') + (p.data.zof && m[p.data.zof] ? ' · <span>جزء من</span> ' + tniCode(m[p.data.zof]) : '') + tniTodo(id, m, p) + ' · <span>تلفيات:</span> <b class="vn">' + d + '</b>' + (p.data.type === 'space' ? ' · <span>أسطح:</span> <b class="vn">' + sf.length + '</b>' : '') + '</small></span>' + ic('left') + '</button>';
 }
+function tniTodo(id, m, p) { var n = tnkNeed(tnCur(id), m, p).filter(function (s) { return !s.data.done; }).length; return n ? ' · <span class="vb wait"><span>مطلوب:</span> <b>' + n + '</b></span>' : ''; }
 function tniPlaces(id, m, type, title, empty, w) {
   var l = tniKids(m, 'place', null, tniIs(type));
   return vSec(title, l.length ? '<div class="vnavs">' + l.map(function (p) { return tniRow(id, m, p); }).join('') + '</div>' : vEmpty(w ? empty : 'لسه مفيش حاجة متسجلة.'), w ? vBtn(type === 'facade' ? 'واجهة جديدة' : 'فراغ جديد', 'tniForm(\'' + id + '\',\'' + type + '\')', 'plus', 'pri') : '');
@@ -108,7 +110,8 @@ function tniPlaces(id, m, type, title, empty, w) {
 function tniPlace(id, c, m, p, w) {
   var a = '\'' + id + '\',\'' + p.id + '\'', d = p.data, up = p.parent && m[p.parent], gen = tniKids(m, 'photo', p.id, function (x) { return x.data.role === 'general'; }), dm = tniKids(m, 'damage', p.id), has = d.type !== 'space';
   var h = tniBack(id, p.parent) + vSec('<span>' + tniKind(p) + '</span>' + (d.name ? ' · <span class="nt">' + esc(d.name) + '</span>' : ''), '<div>' + tniCode(p) + tniState(p) + (up ? ' <span class="muted"><span>جوه</span> ' + tniCode(up) + ' <span class="nt">' + esc(up.data.name || '') + '</span></span>' : '') + '</div>' + (d.note ? '<div class="nt tnt" style="margin-top:8px">' + esc(d.note) + '</div>' : ''),
-    w ? '<span class="vacts">' + tnIcon('edit', 'تعديل', 'tniForm(\'' + id + '\',\'' + d.type + '\',\'' + (p.parent || '') + '\',\'' + p.id + '\')') + (p.code && !p.wait ? tnIcon('refresh', 'تصحيح الكود', 'tniMove(' + a + ')', p.id) : '') + tnIcon('trash', 'مسح', 'tniDel(' + a + ')', p.id) + '</span>' : '');
+    w ? '<span class="vacts">' + tnIcon('edit', 'تعديل', 'tniForm(\'' + id + '\',\'' + d.type + '\',\'' + (p.parent || '') + '\',\'' + p.id + '\')') + (p.code && !p.wait && !d.ref ? tnIcon('refresh', 'تصحيح الكود', 'tniMove(' + a + ')', p.id) : '') + tnIcon('trash', 'مسح', 'tniDel(' + a + ')', p.id) + '</span>' : '');
+  h += tnkNeeds(id, c, m, p, w);
   h += vSec('الصورة العامة', gen.length ? gen.map(function (g) {
     var on = dm.filter(function (x) { return x.data.gen === g.id; });
     return '<div class="tngen"><div class="tnpic">' + tniImg(g) + on.map(function (x) { return '<i class="tnmk" style="left:' + x.data.x * 100 + '%;top:' + x.data.y * 100 + '%">' + (dm.indexOf(x) + 1) + '</i>'; }).join('') + '</div><div class="muted" data-pherr="' + g.id + '"></div><div class="vacts">' + tniState(g) + (!g.file && !g.wait ? '<span class="vb bad">الصورة ما اترفعتش من الموبايل اللي صوّرها</span>' : '') + (w && has ? vBtn('علّم تلف على الصورة', 'tniDmg(\'' + id + '\',\'' + p.id + '\',\'\',\'' + g.id + '\')', 'plus', 'pri') : '') + vBtn('كبّرها', 'tniShow(\'' + id + '\',\'' + g.id + '\')', 'image', 'ghost') + '</div></div>';

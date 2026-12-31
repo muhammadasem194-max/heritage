@@ -1,0 +1,116 @@
+/**
+ * الدراسات والعطاءات: رفع تكويد اللوحات (register.json من «اديني وانا اكود») على أماكن المعاينة.
+ * القاعدة (tn_codes في phase32g) بتسجّل الرفعة كلها يا إما لأ. الشاشة بتعرض كل تغيير قبل الحفظ، وما بتربطش مكان قديم ولا بتغيّر كود متسجل من نفسها، وما بتمسحش حاجة.
+ * من الملف بناخد النوع والكود والمكان بس. المصادر ومسارات الملفات والحدود ما بتتسجلش.
+ */
+var TNK_DIR = { 'شمال': 'N', 'شمالية': 'N', N: 'N', 'شمال شرق': 'NE', 'شمال شرقي': 'NE', NE: 'NE', 'شرق': 'E', 'شرقية': 'E', E: 'E', 'جنوب شرق': 'SE', 'جنوب شرقي': 'SE', SE: 'SE', 'جنوب': 'S', 'جنوبية': 'S', S: 'S', 'جنوب غرب': 'SW', 'جنوب غربي': 'SW', SW: 'SW', 'غرب': 'W', 'غربية': 'W', W: 'W', 'شمال غرب': 'NW', 'شمال غربي': 'NW', NW: 'NW' };
+var TNK_S = { WL: 'W', CL: 'C', FL: 'F', W: 'O', D: 'D' };
+function tnkCoded(c) { return tnAll(c, 'place').filter(function (p) { return p.data.ref; }); }
+/** الدور زي ما القاعدة بتعرفه. اسم مش معروف بنسأل عنه، ما بنخمنش. */
+function tnkLv(v) { v = String(v == null ? '' : v).trim().toUpperCase(); return v === 'GF' || v === 'G' || v === '0' ? '0' : /^(B[1-9]|M[1-9]|RF|ST)$/.test(v) ? v : /^0*[1-9][0-9]?$/.test(v) ? String(+v) : ''; }
+/** بيقرا الملف. rows = اللي ينفع يتسجل، pend = اللي واقف وسببه، lv = أدوار محتاجة اختيار. */
+function tnkRead(txt) {
+  var f = null, o = { bld: '', rows: [], pend: [], lv: [] }, seen = {}, by = {}; try { f = JSON.parse(String(txt).replace(/^\ufeff/, '')); } catch (e) { }
+  if (!f || !Array.isArray(f.rows) || !f.rows.length) throw new Error('ده مش ملف تكويد. اختار register.json اللي طلع من «اديني وانا اكود».');
+  o.bld = String(f.building || '').trim(); if (!/^[A-Za-z0-9][A-Za-z0-9_]{0,19}$/.test(o.bld)) throw new Error('كود المبنى في الملف ناقص أو فيه حروف مش مقبولة.');
+  if (!f.rows.some(function (r) { return r && r.code; })) throw new Error('الملف مفيهوش أكواد. ده غالبًا ملف الدفعة، ومحتاجين register.json.');
+  if (f.rows.length > 3000) throw new Error('الملف فيه أكتر من 3000 صف.');
+  f.rows.forEach(function (r) { if (r && r.code && (r.kind === 'space' || r.kind === 'zone')) by[r.code] = r; });
+  f.rows.forEach(function (r, i) {
+    if (!r || typeof r !== 'object') throw new Error('الصف رقم ' + (i + 1) + ' مكتوب بشكل غلط.');
+    var code = String(r.code || '').trim(), k = r.kind, d = null, up = '', no = function (w) { o.pend.push([code || String(r.id || ''), w]); };
+    if (r.pending) return no(String(r.pending).slice(0, 200)); if (!code) return no('من غير كود'); if (r.id == null || r.id === '' || String(r.id).length > 80) return no('رقم الصف ناقص أو طويل');
+    if (!/^[A-Za-z0-9]([A-Za-z0-9._-]{0,58}[A-Za-z0-9])?$/.test(code) || /^[FR]-/.test(code)) return no('الكود فيه حروف مش مقبولة');
+    if (seen[code]) throw new Error('كود متكرر في الملف: ' + code); if (seen['#' + r.id]) throw new Error('صف متكرر في الملف: ' + r.id); seen[code] = seen['#' + r.id] = 1;
+    if (k === 'ELV') { d = { type: 'facade', dir: TNK_DIR[String(r.orientation || '').trim().replace(/^ال/, '')] }; if (!d.dir) return no('اتجاه الواجهة مش مكتوب'); }
+    else if (k === 'space' || k === 'zone') {
+      var sp = k === 'zone' ? by[r.space] : r; if (!sp || sp.pending) return no('الفراغ بتاعه مش موجود في الملف'); var raw = String(sp.level == null ? '' : sp.level), lv = tnkLv(raw); d = { type: 'space', lv: lv }; if (!lv) { d.raw = raw; if (o.lv.indexOf(raw) < 0) o.lv.push(raw); } if (k === 'zone') up = r.space;
+    } else if (TNK_S[k]) {
+      up = r.zone && by[r.space + r.zone] ? r.space + r.zone : r.space; if (r.zone && up === r.space && Object.keys(by).some(function (x) { return by[x].kind === 'zone' && by[x].space === r.space && by[x].zone === r.zone; })) up = Object.keys(by).filter(function (x) { return by[x].kind === 'zone' && by[x].space === r.space && by[x].zone === r.zone; })[0];
+      if (!by[up]) return no('الفراغ بتاعه مش موجود في الملف'); d = { type: 'surface', s: TNK_S[k] };
+    } else return no('نوع مش مدعوم في المعاينة: ' + k);
+    d.ref = code; d.src = String(r.id); d.bld = o.bld; var nm = [r.name, r.use].filter(function (x) { return typeof x === 'string' && x.trim(); })[0]; if (nm) d.name = nm.trim().slice(0, 120);
+    o.rows.push({ d: d, up: up, zone: k === 'zone' });
+  });
+  // اللي فراغه واقف بيقف معاه
+  for (var more = true; more;) { more = false; var ok = {}; o.rows.forEach(function (x) { ok[x.d.ref] = 1; }); o.rows = o.rows.filter(function (x) { if (!x.up || ok[x.up]) return true; o.pend.push([x.d.ref, 'الفراغ بتاعه واقف']); more = true; return false; }); }
+  if (!o.rows.length) throw new Error('مفيش ولا صف ينفع يتسجل من الملف.'); return o;
+}
+/** بيقارن بالمتسجل: صف بنفس المبنى ورقم الصف = نفس المكان. لو نوعه أو فراغه اختلف ما بيتطابقش لوحده. */
+function tnkPlan(id, c, o) {
+  var all = tnAll(c, 'place'), src = {}, code = {}, m = tniAll(id), n = function (p) { var kids = Object.keys(m).map(function (k) { return m[k]; }).filter(function (x) { return x.parent === p.id; }); return kids.reduce(function (a, x) { var y = n(x); return [a[0] + y[0] + (x.kind === 'photo'), a[1] + y[1] + (x.kind === 'damage')]; }, [0, 0]); };
+  all.forEach(function (p) { if (p.data.ref && p.data.bld === o.bld) { src[p.data.src] = p; code[p.data.ref] = p; } });
+  o.stop = []; o.ch = []; o.id = {}; o.rows.forEach(function (x) { var p = src[x.d.src]; x.old = p || null; x.id = p ? p.id : tnId(); o.id[x.d.ref] = x.id; });
+  o.rows.forEach(function (x) {
+    var p = x.old, q = code[x.d.ref];
+    if (p && (p.data.type !== x.d.type || p.data.s !== x.d.s || (p.parent || '') !== (x.d.type === 'surface' ? o.id[x.up] : ''))) o.stop.push([p.data.ref, x.d.ref, 'نفس رقم الصف، بس النوع أو الفراغ اختلف']);
+    else if (q && (!p || q.id !== p.id) && !o.rows.some(function (y) { return y.old && y.old.id === q.id; })) o.stop.push([q.data.ref, x.d.ref, 'الكود متسجل لمكان تاني مش موجود في الملف ده']);
+    else if (p && p.data.ref !== x.d.ref) { var k = n(p); o.ch.push({ x: x, ph: k[0], dm: k[1] }); }
+  });
+  var have = {}; o.rows.forEach(function (x) { if (x.old) have[x.old.id] = 1; });
+  o.miss = all.filter(function (p) { return p.data.ref && p.data.bld === o.bld && !have[p.id]; }); o.free = all.filter(function (p) { return !p.data.ref; }).map(function (p) { var k = n(p); return { p: p, ph: k[0], dm: k[1] }; });
+  var bs = {}; tnkCoded(c).forEach(function (p) { bs[p.data.bld] = 1; }); var was = Object.keys(bs).length; bs[o.bld] = 1; o.multi = Object.keys(bs).length > 1; o.turn = o.multi && was === 1 ? tnkCoded(c).length : 0; return o;
+}
+function tnkOpen(id) {
+  vModal('رفع تكويد اللوحات', '<p class="muted">الملف اللي طلع من «اديني وانا اكود» اسمه register.json. هتراجع الأكواد قبل ما تتسجل.</p><input type="file" id="tnk_f" accept=".json,application/json" onchange="tnkPick(\'' + id + '\',this)"><div id="tn_err" role="alert"></div>', '');
+}
+function tnkPick(id, i) {
+  var f = i.files[0]; if (!f) return; $('tn_err').innerHTML = ''; if (f.size > 20 * 1024 * 1024) return tnErr('الملف أكبر من 20 ميجا.');
+  if (tnoMine(id).some(function (r) { return r.kind === 'place'; })) return tnErr('فيه أماكن لسه على الموبايل ده. استنى لما تترفع، وبعدها ارفع التكويد.');
+  var r = new FileReader(); r.onerror = function () { tnErr('مش قادر أقرا الملف. اختاره تاني.'); };
+  r.onload = function () { tnPull(id).then(function () { if (!$('tnk_f')) return; var o = tnkPlan(id, tnCur(id), tnkRead(r.result)); TN.cod = Object.assign(o, { t: id, op: tnId(), send: null }); tnkShow(); }).catch(function (e) { if (tnAuth(e)) return tnFail(e); if ($('tnk_f')) tnErr(e.message); }); }; r.readAsText(f);
+}
+function tnkCt(k) { return (k.ph ? ' · <span>صور:</span> <b class="vn">' + k.ph + '</b>' : '') + (k.dm ? ' · <span>تلفيات:</span> <b class="vn">' + k.dm + '</b>' : ''); }
+function tnkC(x) { return '<span class="code nt" dir="ltr">' + esc(x) + '</span>'; }
+function tnkShow() {
+  var o = TN.cod, nw = o.rows.filter(function (x) { return !x.old; }), kinds = {}, h = ''; o.rows.forEach(function (x) { var k = x.d.type === 'facade' ? 'واجهات' : x.d.type === 'space' ? x.d.lv === 'ST' ? 'سلالم' : 'فراغات' : { W: 'حوائط', C: 'أسقف', F: 'أرضيات', O: 'شبابيك', D: 'أبواب' }[x.d.s]; kinds[k] = (kinds[k] || 0) + 1; });
+  h += '<div><span>المبنى:</span> ' + tnkC(o.bld) + '</div><div class="vacts" style="margin:8px 0">' + Object.keys(kinds).map(function (k) { return '<span class="chip"><span>' + k + '</span> <b class="vn">' + kinds[k] + '</b></span>'; }).join('') + '</div><div class="muted"><span>أماكن جديدة:</span> <b class="vn">' + nw.length + '</b> · <span>متسجلة قبل كده:</span> <b class="vn">' + (o.rows.length - nw.length) + '</b></div>';
+  if (o.stop.length) h += '<div class="alert err">الرفع واقف. الأكواد دي ملخبطة بين الملف والمتسجل. راجعها مع «اديني وانا اكود».</div>' + o.stop.slice(0, 30).map(function (s) { return '<div class="vpr"><span class="grow"><b>' + tnkC(s[0]) + ' ← ' + tnkC(s[1]) + '</b><small>' + s[2] + '</small></span></div>'; }).join('');
+  if (o.turn) h += '<label class="alert warn row"><input type="checkbox" style="width:20px;height:20px;flex:none" id="tnk_multi"><span class="grow"><span>فيه أكتر من مبنى، فكود المبنى هيظهر قدام كل كود، زي</span> ' + tnkC(o.bld + '-' + o.rows[0].d.ref) + '. <span>أكواد متسجلة هتتغيّر هي وأسماء صورها:</span> <b class="vn">' + o.turn + '</b></span></label>';
+  if (o.lv.length) h += '<h3>الأدوار دي مش معروفة. اختار كل واحد.</h3>' + o.lv.map(function (l, i) { return '<label for="tnk_lv' + i + '">' + tnkC(l || '؟') + '</label><select id="tnk_lv' + i + '">' + tniOpts('space').map(function (x) { return '<option value="' + x[0] + '">' + x[1] + '</option>'; }).join('') + '</select>'; }).join('');
+  if (o.ch.length) h += '<h3>أكواد اتغيّرت في الملف</h3><div class="muted">علّم على اللي توافق يتغيّر. الكود القديم بيفضل في السجل، وأسماء الصور بتتبع الجديد.</div><label class="row" style="gap:8px;margin:8px 0 0"><input type="checkbox" style="width:20px;height:20px;flex:none" onchange="var y=this.checked;document.querySelectorAll(\'[data-ch]\').forEach(function(e){e.checked=y})"><span>كلهم</span></label>' + o.ch.map(function (k, i) { return '<label class="vpr" style="display:flex;margin:0;font-weight:400"><input type="checkbox" style="width:20px;height:20px;flex:none" data-ch="' + i + '"><span class="grow"><b dir="rtl"><bdi>' + tnkC(k.x.old.data.ref) + '</bdi> ← <bdi>' + tnkC(k.x.d.ref) + '</bdi></b><small>' + (k.x.d.name ? '<span class="nt">' + esc(k.x.d.name) + '</span>' : '') + tnkCt(k) + '</small></span></label>'; }).join('');
+  if (o.free.length) h += '<h3>أماكن متسجلة من غير كود لوحة</h3><div class="muted">لو المكان موجود في اللوحات اختار كوده. لو سبته هيفضل زي ما هو.</div>' + o.free.map(function (k, i) {
+    var p = k.p, l = nw.filter(function (x) { return x.d.type === p.data.type && x.d.s === p.data.s && !x.zone; }); return '<div class="vpr"><span class="grow"><b>' + tniCode(p) + ' <span>' + tniKind(p) + '</span>' + (p.data.name ? ' · <span class="nt">' + esc(p.data.name) + '</span>' : '') + '</b><small>' + tnkCt(k) + '</small></span><select data-fr="' + i + '" aria-label="كود اللوحة" style="max-width:46%"><option value="">سيبه زي ما هو</option>' + l.map(function (x) { return '<option class="nt" value="' + esc(x.d.ref) + '">' + esc(x.d.ref) + '</option>'; }).join('') + '</select></div>';
+  }).join('');
+  if (o.miss.length) h += '<div class="alert">' + '<span>أماكن متسجلة ومش موجودة في الملف ده، وهتفضل زي ما هي:</span> <b class="vn">' + o.miss.length + '</b> ' + o.miss.slice(0, 20).map(function (p) { return tnkC(p.data.ref); }).join(' ') + '</div>';
+  if (o.pend.length) h += '<details class="alert warn"><summary><span>صفوف واقفة ومش هتتسجل:</span> <b class="vn">' + o.pend.length + '</b></summary>' + o.pend.slice(0, 200).map(function (p) { return '<div class="nt">' + esc(p[0] + ': ' + p[1]) + '</div>'; }).join('') + '</details>';
+  h += '<details><summary>كل الأكواد</summary><div class="tnscr">' + o.rows.map(function (x) { return '<div>' + tnkC(x.d.ref) + (x.d.name ? ' <span class="nt">' + esc(x.d.name) + '</span>' : '') + '</div>'; }).join('') + '</div></details><div id="tn_err" role="alert"></div>';
+  vModal('راجع التكويد', h, o.stop.length ? '' : '<button class="btn" id="tnk_go" onclick="tnkSave()">' + ic('check') + '<span>سجّل التكويد</span></button>'); V.fm = { dirty: true };
+}
+/** بيجهّز الصفوف من اختيارات المستخدم. */
+function tnkRows(o) {
+  var pick = {}, used = {}, lv = {}, no = {}; if (o.turn && !$('tnk_multi').checked) throw new Error('وافق على ظهور كود المبنى الأول.');
+  o.lv.forEach(function (l, i) { lv[l] = $('tnk_lv' + i).value; if (!lv[l]) throw new Error('اختار كل الأدوار الأول.'); });
+  document.querySelectorAll('[data-fr]').forEach(function (e) { if (!e.value) return; if (used[e.value]) throw new Error('كود واحد اتختار لمكانين: ' + e.value); used[e.value] = 1; pick[e.value] = o.free[+e.getAttribute('data-fr')].p; });
+  document.querySelectorAll('[data-ch]').forEach(function (e) { if (!e.checked) no[o.ch[+e.getAttribute('data-ch')].x.d.src] = 1; });
+  var ids = {}; o.rows.forEach(function (x) { ids[x.d.ref] = pick[x.d.ref] ? pick[x.d.ref].id : x.id; });
+  Object.keys(pick).forEach(function (k) { var x = o.rows.filter(function (y) { return y.d.ref === k; })[0], p = pick[k]; if (x.d.type === 'surface' && p.parent !== ids[x.up]) throw new Error('السطح ده جوه فراغ تاني. اختار كود الفراغ بتاعه الأول: ' + k); });
+  return o.rows.filter(function (x) { return !no[x.d.src]; }).map(function (x) {
+    var old = pick[x.d.ref] || x.old, d = Object.assign({}, x.d); if ('raw' in d) { d.lv = lv[d.raw]; delete d.raw; } if (x.zone) d.zof = ids[x.up]; if (old && old.data.name) delete d.name;
+    return { id: ids[x.d.ref], ver: old ? old.ver : 0, parent: d.type === 'surface' ? ids[x.up] : null, data: d };
+  });
+}
+/** نفس رقم العملية ونفس الصفوف في كل محاولة، فرد ضايع ما بيكررش حاجة. */
+function tnkSave() {
+  var o = TN.cod, id = o.t, b = $('tnk_go'), me = function () { return TN.cod === o && $('tnk_go') === b; }, got = null; if (b.disabled) return; $('tn_err').innerHTML = '';
+  if (!o.send) try { o.send = tnkRows(o); if (!o.send.length) throw new Error('مفيش حاجة متعلّم عليها تتسجل.'); } catch (e) { o.send = null; return tnErr(e.message); }
+  var lock = function (y) { document.querySelectorAll('#vm .vm-c input, #vm .vm-c select').forEach(function (x) { x.disabled = y; }); }; b.disabled = true; b.setAttribute('data-busy', ''); lock(true);
+  tnTime(tnRpc('tn_codes', { p_tender: id, p_op: o.op, p_rows: o.send, p_multi: o.multi }), 90000).then(function (r) {
+    if (!r || r.status !== 'ok' || r.total !== o.send.length || r.added + r.changed + r.same !== r.total) throw tnE(TN_ODD, 'lost'); got = r; return tnPull(id).catch(tnQuiet);
+  }).then(function () {
+    if (me()) vClose(); TN.cod = null; tnStale(); tnDraw(id); toast('✔ التكويد اتسجل: ' + got.total + ' من ' + o.send.length, 6000); if (got.moved) tnDrive('fix', id).catch(tnQuiet);
+  }).catch(function (e) {
+    if (tnAuth(e)) return tnFail(e); if (!me()) return toast(e.message, 6000); b.disabled = false; b.removeAttribute('data-busy');
+    if (e.lost) return tnErr('ما اتأكدش إن التكويد اتسجل. دوس «سجّل التكويد» تاني، ومفيش حاجة هتتكرر.'); o.send = null; o.op = tnId(); lock(false); tnErr('ولا حاجة اتسجلت. ' + e.message);
+  });
+}
+
+// ================= المطلوب هنا =================
+/** خطوات السيناريو المربوطة بالمكان، وباللي جواه لو فراغ. */
+function tnkNeed(c, m, p) { return tnAll(c, 'step').filter(function (s) { var x = s.data.place; return x === p.id || x && m[x] && (m[x].parent === p.id || m[x].data.zof === p.id); }); }
+function tnkNeeds(id, c, m, p, w) {
+  var l = tnkNeed(c, m, p), on = tnS().on; if (!l.length) return '';
+  return vSec('المطلوب هنا', l.map(function (s) {
+    var x = m[s.data.place]; return '<div class="vpr tns' + (s.data.done ? ' done' : '') + '"' + (on[s.id] ? ' data-busy' : '') + '><input type="checkbox" aria-label="خلصت"' + (s.data.done ? ' checked' : '') + (w && !on[s.id] ? '' : ' disabled') + ' onchange="tnStepDone(\'' + id + '\',\'' + s.id + '\',this.checked)"><span class="grow"><b class="nt">' + esc(s.data.title) + '</b>' + (s.data.shot ? '<small><span>صوّر:</span> <span class="nt">' + esc(s.data.shot) + '</span></small>' : '') + '<small>' + tniBoq(c, s.data) + '</small>' + (s.data.note ? '<small class="nt">' + esc(s.data.note) + '</small>' : '') + '</span>' + (x && x.id !== p.id ? '<span class="vacts">' + vBtn(tniCode(x), 'vgo(\'tender/' + id + '/ins/' + x.id + '\')', '', 'ghost') + '</span>' : '') + '</div>';
+  }).join(''), '<em class="vcnt">' + l.filter(function (s) { return !s.data.done; }).length + '</em>');
+}
