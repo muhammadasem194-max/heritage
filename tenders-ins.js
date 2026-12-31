@@ -252,5 +252,10 @@ function tniDel(id, rid) {
   });
 }
 
+/** القاعدة ما بتقبلش صورة على خطوة سيناريو، فالشاشة بتوجّهه من الأول لمكان أو تلف أو سؤال. */
+TNX.tabs.forEach(function (x) {
+  if (x[0] !== 'steps') return; var draw = x[4];
+  x[4] = function (id, c, t, w) { return draw(id, c, t, w) + (w ? '<div class="alert row"><span class="grow">عايز تصوّر حاجة في الخطوة؟ الصورة بتتسجل على مكان أو تلف أو سؤال من «المعاينة».</span>' + vBtn('افتح المعاينة', 'vgo(\'tender/' + id + '/ins\')', 'camera', 'secondary') + '</div>' : ''); };
+});
 TNX.tabs.push(['ins', 'المعاينة', 'camera', function (c) { return tnAll(c, 'damage').length; }, tniTab]);
 TNX.chk.push([function (c) { return tnAll(c, 'site').length > 0 && tnAll(c, 'place').length > 0; }, 'المعاينة متسجلة', 'المعاينة لسه ما بدأتش', 'ins']);

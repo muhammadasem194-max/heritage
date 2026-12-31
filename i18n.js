@@ -1106,6 +1106,8 @@
     'صور ما وصلتش السيرفر': 'Photos not on the server',
     'أسئلة لسه مفتوحة': 'Questions still open',
     'خطوات سيناريو لسه ما خلصتش': 'Scenario steps not done',
+    'عايز تصوّر حاجة في الخطوة؟ الصورة بتتسجل على مكان أو تلف أو سؤال من «المعاينة».': 'Want to photograph something in a step? Photos are recorded on a place, a damage or a question in the Inspection tab.',
+    'افتح المعاينة': 'Open inspection',
     'قبل ما تمشي': 'Before you leave',
     'مفيش حاجة ناقصة من اللي بنراجعه هنا.': 'Nothing is missing from what is checked here.',
     'معاينة العطاء': 'Tender inspection',
