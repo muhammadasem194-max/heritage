@@ -39,11 +39,11 @@ var SB = (function () {
     var c = cfg(); opt = opt || {};
     var h = { apikey: c.key, 'Content-Type': 'application/json' };
     if (opt.token) h.Authorization = 'Bearer ' + opt.token;
-    return fetch(c.url + path, { method: opt.method || 'GET', headers: h, body: opt.body !== undefined ? JSON.stringify(opt.body) : undefined })
+    return fetch(c.url + path, { method: opt.method || 'GET', headers: h, body: opt.body !== undefined ? JSON.stringify(opt.body) : undefined, signal: opt.signal })
       .then(function (r) {
         return r.text().then(function (t) {
           var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { }
-          if (!r.ok) { var e2 = new Error(errText(j, r.status)); e2.status = r.status; throw e2; }
+          if (!r.ok) { var e2 = new Error(errText(j, r.status)); e2.status = r.status; e2.body = j; throw e2; }
           return j;
         });
       }, function () { throw new Error('مفيش اتصال بالنت. جرّب تاني.'); });
@@ -59,6 +59,17 @@ var SB = (function () {
     if (!s) return Promise.reject(new Error('AUTH: سجّل دخول الأول'));
     return s.exp - Date.now() > 90000 ? Promise.resolve(s.access) : renew();
   }
+  /**
+   * التجديد ليه مهلة ومحاولتين بس، علشان طلب من غير رد ما يوقّفش كل اللي بعده.
+   * الإعادة بنفس الرمز آمنة: لو التجديد نجح على السيرفر والرد ضاع، Supabase بيرجّع نفس الرمز الجديد (supabase.com/docs/guides/auth/sessions).
+   * waits: مهلة كل محاولة. gap: استنى قبل الإعادة لو النت قطع. drop: المحاولة اللي عدّت مهلتها بتتقفل بعد كده، ولو ردّت قبلها ردها بيتحفظ.
+   */
+  var RENEW = { waits: [12000, 20000], gap: 1000, drop: 60000 };
+  /** السيرفر رفض الرمز نفسه؟ أي حاجة تانية (نت، زحمة، عطل، رد مش من سيرفر الدخول) ما بتطلّعش الموظف من حسابه. */
+  function refused(e) {
+    var b = e.body, t = b && typeof b === 'object' ? [b.error_code, b.error, b.msg, b.error_description].join(' ').trim() : '';
+    return !!t && (e.status === 400 || (e.status === 401 || e.status === 403) && /refresh|session|grant|banned|user_not_found/i.test(t));
+  }
   /** يجدد الجلسة لوحده من غير ما يسأل الموظف (طلب واحد بس مهما كان عدد اللي مستنيين). */
   var renewing = null;
   function renew() {
@@ -69,16 +80,46 @@ var SB = (function () {
     var s = load();
     if (!s) return Promise.reject(new Error('AUTH: سجّل دخول الأول'));
     if (MOCK) { s.exp = Date.now() + 3600000; save(s); return Promise.resolve(s.access); }
-    return req('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh } })
-      .then(function (j) {
-        var n = fromToken(j), now = load();
-        if (!now) throw new Error('AUTH: سجّل دخول الأول'); // خرج والتجديد لسه ماشي: ما نرجّعوش داخل
-        if (now.refresh !== s.refresh) return now.access; // دخل بحساب تاني، أو اتجددت من نافذة تانية
-        n.email = n.email || s.email; save(n); return n.access; })
-      .catch(function (e) {
+    return new Promise(function (ok, no) {
+      var n = 0, live = [], timer = 0, over = false;
+      function end(f, v) { if (over) return; over = true; clearTimeout(timer); f(v); }
+      function drop() { live.splice(0).forEach(function (a) { a.abort(); }); }
+      /** خرج، أو دخل بحساب تاني، أو اتجددت من نافذة تانية: المحفوظ هو اللي بيمشي، والرد ده ما بيتحفظش. */
+      function moved() {
         var now = load();
-        if (now && now.refresh !== s.refresh) return now.access; // اتجددت من نافذة تانية
-        if (e.status === 400 || e.status === 401) { save(null); throw new Error('AUTH: جلسة الدخول انتهت — سجّل دخول تاني'); } throw e; });
+        if (now && now.refresh === s.refresh) return false;
+        drop();
+        if (now) end(ok, now.access); else end(no, new Error('AUTH: سجّل دخول الأول'));
+        return true;
+      }
+      function send() {
+        if (over || moved()) return;
+        var me = ++n, a = new AbortController(), kill = setTimeout(function () { a.abort(); }, RENEW.drop);
+        live.push(a);
+        timer = setTimeout(function () { next({ slow: true }); }, RENEW.waits[me - 1]);
+        req('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh }, signal: a.signal }).then(function (j) {
+          clearTimeout(kill);
+          if (!j || !j.access_token || !j.refresh_token) throw { status: 502 }; // رد ناقص: ما نحفظوش
+          if (moved()) return;
+          var f = fromToken(j); f.email = f.email || s.email; save(f); // حتى لو اتأخر عن المهلة: الطلب الجاي هيلاقيه جاهز
+          drop(); end(ok, f.access);
+        }).catch(function (e) {
+          clearTimeout(kill);
+          if (over || moved()) return;
+          if (refused(e)) { save(null); drop(); return end(no, new Error('AUTH: جلسة الدخول انتهت — سجّل دخول تاني')); }
+          if (me === n) { clearTimeout(timer); next(e); }
+        });
+      }
+      function next(e) {
+        if (over) return;
+        if (n < RENEW.waits.length && e.status !== 429 && navigator.onLine !== false) {
+          if (e.slow) return send();
+          timer = setTimeout(send, RENEW.gap); return;
+        }
+        end(no, new Error(e.slow || e.status ? 'النت بطيء أو سيرفر الدخول مش بيرد. إنت لسه داخل بحسابك. جرّب تاني بعد شوية.' : 'مفيش اتصال بالنت. جرّب تاني.'));
+      }
+      send();
+    });
   }
 
   // ---------- الدخول والتسجيل ----------
