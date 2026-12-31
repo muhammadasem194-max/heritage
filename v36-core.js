@@ -287,7 +287,6 @@ function vTabLv0(pid, k) {
   if (viewsAllProjects()) up(vR.adm('techoffice') ? VPR.toh.a[k] : vR.adm('engineering') && k !== 'plan' && k !== 'team' && k !== 'photos' ? 2 : 1);
   return n;
 }
-var VROLE = { mgr: 'مدير المشروع', head: 'رئيس قطاع المشروعات', proc: 'مدير المشتريات', fin: 'المدير المالي', hr: 'مدير الموارد البشرية', sup: 'عضو مجلس إدارة بس' };
 /** دورة الاعتماد المؤقتة. المستخدم بيغيّرها من «دورة الاعتماد». */
 var VFLOW = [['req', 'اعتماد طلب الاحتياج', 'mgr'], ['po', 'اعتماد أمر الشراء', 'fin'], ['rec', 'اعتماد استلام المواد', 'mgr'], ['inv', 'اعتماد فاتورة المورد', 'fin'], ['exp', 'اعتماد المصروف', 'fin'], ['bud', 'اعتماد ميزانية المشروع', 'head'], ['doc', 'اعتماد المستند الفني', 'mgr'], ['log', 'اعتماد تقرير الموقع اليومي', 'mgr'], ['mov', 'اعتماد كمية منفذة', 'mgr'], ['adv', 'الموافقة الأولى على السلفة', 'hr'], ['adv2', 'الاعتماد النهائي للسلفة', 'fin'], ['pays', 'اعتماد كشف المرتبات', 'fin']].filter(function (x) { return !vOff(x[0]); });
 /** لو الإدارة المالية مقفولة: اعتمادات المرتبات والسلف بتروح للموارد البشرية، والباقي للمشتريات. */
@@ -310,7 +309,6 @@ function vNote() { }
 // ================= أشكال صغيرة =================
 var VST = { 'معتمد': 'ok', 'مكتمل': 'ok', 'نشط': 'ok', 'مغلق': 'ok', 'مدفوعة': 'ok', 'تم الصرف': 'ok', 'استلام كامل': 'ok', 'مسلمة': 'ok', 'ساري': 'ok', 'قيد التنفيذ': 'run', 'قيد المعالجة': 'run', 'استلام جزئي': 'run', 'مدفوعة جزئيًا': 'run', 'موافقة أولى': 'run', 'قيد المراجعة': 'wait', 'قيد التجهيز': 'wait', 'تحت الصيانة': 'wait', 'متوسطة': 'wait', 'قرب يخلص': 'wait', 'مرفوض': 'bad', 'ملغى': 'bad', 'متوقف': 'bad', 'مفتوح': 'bad', 'عالية': 'bad', 'منتهي': 'bad', 'متأخر': 'bad' };
 function vB(s) { return s ? '<span class="vb ' + (VST[s] || '') + '">' + esc(s) + '</span>' : ''; }
-function vMoney(n) { return '<span class="nt vn" dir="ltr">' + (Math.round(n * 100) / 100).toLocaleString('en-US') + '</span> <small>ج.م</small>'; }
 function vN(n) { return '<span class="nt vn" dir="ltr">' + (Math.round((+n || 0) * 100) / 100).toLocaleString('en-US') + '</span>'; }
 function vDate(d) { return d ? '<span class="nt vn" dir="ltr">' + String(d).slice(0, 10).split('-').reverse().join('/') + '</span>' : '—'; }
 /** المسار ده ينفع يتفتح للحساب ده؟ لو لأ، اللينك بيظهر كلام عادي بدل ما يودّي لصفحة مقفولة. */
@@ -363,7 +361,6 @@ function vCsv(name, heads, rows) {
   saveFile(xlsxBlob([{ name: 'البيانات', heads: [0], rows: [heads.map(function (h) { return vText(String(h)); })].concat(rows.map(function (r) { return r.map(function (c) { var t = vText(String(c == null ? '' : c)), n = t.replace(/,/g, '').replace(/ ج\.م$/, ''); return /^-?\d+(\.\d+)?$/.test(n) && n.length < 12 && !/^0\d/.test(n) ? +n : t; }); })), widths: heads.map(function () { return 20; }) }]), safeFile(name) + '.xlsx');
   toast('✔ الملف اتحمّل', 2500);
 }
-function vNum(s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 0x660; }).replace(/[,\s٬]/g, '').replace('٫', '.'); return s === '' ? null : /^-?\d+(\.\d+)?$/.test(s) ? +s : NaN; }
 function vNorm(s) { return boqNorm(String(s || '')).toLowerCase(); }
 function vSum(l, f) { return l.reduce(function (a, x) { return a + (+f(x) || 0); }, 0); }
 

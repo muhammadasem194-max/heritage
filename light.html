@@ -174,8 +174,8 @@
  * الشاشة والبصمة والكاميرا من attend-me.js، والدخول من accounts.js، نفس الملفات اللي التطبيق الكامل بيستخدمها.
  */
 var FILES = ['base.js?v=60', 'icons.js?v=60', 'config.js?v=60', 'attend-core.js?v=60', 'attend-me.js?v=60', 'sb.js?v=60', 'accounts.js?v=60', 'refresh.js?v=60'];
-// الإجازات بتنزل لما تتفتح بس، والتقرير الطبي لما يتفتح بس، علشان البصمة تفضل خفيفة
-var LEAVE = ['sector.js?v=60', 'attend-leaves.js?v=60'], REPORT = ['xlsx.js?v=60', 'photos.js?v=60'];
+// الإجازات والسلف بينزلوا لما يتفتحوا بس، والتقرير الطبي لما يتفتح بس، علشان البصمة تفضل خفيفة
+var LEAVE = ['sector.js?v=60', 'attend-leaves.js?v=60'], REPORT = ['xlsx.js?v=60', 'photos.js?v=60'], ADVANCE = ['attend-adv.js?v=60'];
 var ATT_LITE = 1; // الحضور هنا بيطلب النهارده بس (attOnce في attend-me.js)
 var V = FILES[0].split('v=')[1], EN = document.documentElement.lang === 'en', DEMO = /[?&]mock=1/.test(location.search);
 if (EN) FILES.unshift('i18n.js?v=' + V); // الترجمة للي مختار الإنجليزي بس
@@ -246,7 +246,8 @@ function ask() {
 function local(go) {
   if (go === 'leaves') return openAttend().then(function () { if (S.view === 'att' && window.A && A.me) toLeaves(); });
   if (go === 'att') return openAttend();
-  if (go && go !== 'home') alert(EN ? 'This page is not available for your account. You have attendance and leaves here.' : 'الصفحة دي مش مفتوحة لحسابك. عندك هنا الحضور والانصراف والإجازات.');
+  if (/^(x:)?adv(\/|$)/.test(go)) return openAttend().then(function () { if (S.view === 'att' && window.A && A.me) toAdv(); }); // إشعار الرد على سلفة
+  if (go && go !== 'home') alert(EN ? 'This page is not available for your account. You have attendance, leaves and advances here.' : 'الصفحة دي مش مفتوحة لحسابك. عندك هنا الحضور والانصراف والإجازات والسلف.');
 }
 /** لينك تأكيد الإيميل أو الباسورد الجديد: دايمًا في التطبيق الكامل. */
 function mail() { return /[#&](access_token|error|error_code|type)=/.test(location.hash); }
@@ -263,7 +264,7 @@ function closeMenu() { document.getElementById('menu').classList.add('hide'); }
 function drawAcct() { }
 function go(view) { S.view = view; render(); }
 function render() {
-  var id = function (x) { return document.getElementById(x); }, lv = S.view === 'leaves', att = S.view === 'att' || lv, inn = signedIn(), full = inn && (tech() || tech() === null && ASKED);
+  var id = function (x) { return document.getElementById(x); }, lv = S.view === 'leaves', ad = S.view === 'adv', att = S.view === 'att' || lv || ad, inn = signedIn(), full = inn && (tech() || tech() === null && ASKED);
   if (window.CAM) camClose();
   if (!att && S.view !== 'home') { // مدير مش بيسجّل بصمة: شاشته في التطبيق الكامل، زي ما بيحصل هناك
     try { localStorage.setItem('hc_ui', JSON.stringify({ view: S.view, from: S.from })); sessionStorage.removeItem('v36_p'); } catch (e) { }
@@ -273,8 +274,8 @@ function render() {
   document.body.classList.toggle('gate', !inn);
   id('backBtn').classList.toggle('hide', !att); id('fullBtn').classList.toggle('hide', !att || !full); id('langBtn').classList.toggle('hide', att); id('acctBtn').classList.toggle('hide', inn && att && !!full); // خروج: في شاشة الاختيار دايمًا، وجوه الحضور للي مالوش «الإدارة الفنية» (بيتفتح على طول من إشعار)
   id('langBtn').textContent = EN ? 'ع' : 'EN'; id('acctBtn').textContent = inn ? (EN ? 'Sign out' : 'خروج') : EN ? 'Sign in' : 'دخول'; id('fullBtn').textContent = EN ? 'Technical Management' : 'الإدارة الفنية';
-  id('title').textContent = lv ? (EN ? 'Leaves' : 'الإجازات') : att ? (EN ? 'Attendance' : 'الحضور والانصراف') : EN ? 'Egyrestorer' : 'المرمم المصري';
-  if (att && inn) return lv ? renderLeaves() : renderAtt();
+  id('title').textContent = lv ? (EN ? 'Leaves' : 'الإجازات') : ad ? (EN ? 'Advances' : 'السلف') : att ? (EN ? 'Attendance' : 'الحضور والانصراف') : EN ? 'Egyrestorer' : 'المرمم المصري';
+  if (att && inn) return lv ? renderLeaves() : ad ? renderAdv() : renderAtt();
   id('app').innerHTML = !inn ? '<section class="gate-in"><img src="logo.svg" alt="Egyrestorer">' + (EN ? '' : '<p>الشركة الرائدة في ترميم التراث والتشكيل المعماري في مصر</p>') + '</section>' : '<div class="hello"><h2>' + (EN ? 'Choose where to go' : 'اختار اللي هتشتغل عليه') + '</h2></div><div class="pick2">' +
     '<button class="main" onpointerdown="warm()" onclick="openAttend()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span><b>' + (EN ? 'Attendance' : 'الحضور والانصراف') + '</b><small>' + (EN ? 'Check in and out from your site' : 'سجّل حضورك وانصرافك من موقعك') + '</small></span></button>' +
     (!full ? '' : '<button onclick="openFull()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6M9 11h.01M15 11h.01"/></svg><span><b>' + (EN ? 'Technical Management' : 'الإدارة الفنية') + '</b><small>' + (EN ? 'Projects, departments and the rest of the app' : 'المشروعات والإدارات وباقي التطبيق') + '</small></span></button>') + recBtn('l', 'labor', EN ? 'Record labour' : 'تسجيل العمالة', EN ? 'Workers on your site today' : 'عمال موقعك النهارده') + recBtn('s', 'safety', EN ? 'Safety violations' : 'مخالفات السيفتي', EN ? 'Record a violation with photos' : 'سجّل مخالفة بالصور') + '</div>';
@@ -360,11 +361,11 @@ function openAttend() {
   }, function () { noFiles(true); });
 }
 // ---------- الإجازات (attend-leaves.js) ----------
-/** تبويبين فوق شاشة الحضور وشاشة الإجازات. الشاشتين نفسهم زي التطبيق الكامل بالظبط. */
+/** تبويبات فوق شاشات الحضور والإجازات والسلف. الحضور والإجازات نفسهم زي التطبيق الكامل بالظبط. */
 function tabs() {
-  if (!A.me || S.view !== 'att' && S.view !== 'leaves' || document.getElementById('ltTabs') || !document.getElementById(S.view === 'att' ? 'attBody' : 'lvBody')) return;
+  if (!A.me || ['att', 'leaves', 'adv'].indexOf(S.view) < 0 || document.getElementById('ltTabs') || !document.getElementById({ att: 'attBody', leaves: 'lvBody', adv: 'advBody' }[S.view])) return;
   var n = A.me.pendingLeaves, d = document.createElement('div'); d.id = 'ltTabs'; d.className = 'tabs nt';
-  d.innerHTML = '<button class="' + (S.view === 'att' ? 'on' : '') + '" onclick="toAtt()">' + (EN ? 'Attendance' : 'الحضور والانصراف') + '</button><button class="' + (S.view === 'leaves' ? 'on' : '') + '" onclick="toLeaves()">' + (EN ? 'Leaves' : 'الإجازات') + (n ? ' (' + n + ')' : '') + '</button>';
+  d.innerHTML = '<button class="' + (S.view === 'att' ? 'on' : '') + '" onclick="toAtt()">' + (EN ? 'Attendance' : 'الحضور والانصراف') + '</button><button class="' + (S.view === 'leaves' ? 'on' : '') + '" onclick="toLeaves()">' + (EN ? 'Leaves' : 'الإجازات') + (n ? ' (' + n + ')' : '') + '</button><button class="' + (S.view === 'adv' ? 'on' : '') + '" onclick="toAdv()">' + (EN ? 'Advances' : 'السلف') + '</button>';
   $('app').insertBefore(d, $('app').firstChild);
 }
 var HOOKED = {};
@@ -379,13 +380,21 @@ function toLeaves() {
   if (S.view === 'leaves') return;
   busy('جاري التحميل…');
   return need(LEAVE).then(function () {
-    done(); if (S.view !== 'att') return;
+    done(); if (S.view !== 'att' && S.view !== 'adv') return;
     if (!HOOKED.renderLeaves) { var rep = window.lvReport; window.lvReport = function (id, from) { busy('بفتح التقرير…'); need(REPORT).then(function () { rep(id, from); }, function () { done(); alert(EN ? 'Connection problem. Try again.' : 'مشكلة في الاتصال. جرّب تاني.'); }); }; }
     after('renderLeaves'); S.from = 'home';
     if (!A.stale) return openLeaves();
     busy('بحمّل بياناتك…'); // الرصيد والطلبات من السيرفر، مش من المحفوظ
-    return (A.next ? Promise.resolve(A.next) : attOnce('me')).then(function (r) { done(); if (S.view !== 'att') return; A.me = r; A.stale = false; A.next = null; openLeaves(); }).catch(fail);
+    return (A.next ? Promise.resolve(A.next) : attOnce('me')).then(function (r) { done(); if (S.view !== 'att' && S.view !== 'adv') return; A.me = r; A.stale = false; A.next = null; openLeaves(); }).catch(fail);
   }, function () { noFiles(true); });
+}
+// ---------- السلف (attend-adv.js) ----------
+/** سلف صاحب الحساب. الملف والبيانات بيتطلبوا هنا بس، والبصمة مش بتستناهم. */
+function toAdv() {
+  if (S.view === 'adv') return;
+  busy('جاري التحميل…');
+  var from = S.view;
+  return need(ADVANCE).then(function () { done(); if (S.view !== from) return; after('renderAdv'); openAdv(); }, function () { noFiles(true); });
 }
 /** السحب لتحت (refresh.js): نفس تحديث الحضور في التطبيق الكامل، بياناتي من الأول. */
 function pull() {
@@ -393,6 +402,10 @@ function pull() {
   if (S.view === 'leaves') {
     if (LV.form || LV.add) { toast(EN ? 'Send or cancel the request first.' : 'ابعت الطلب أو الغيه الأول، وبعدها حدّث.', 3500); return Promise.resolve(); }
     A.me = null; LV.data = null; renderLeaves(); return Promise.resolve();
+  }
+  if (S.view === 'adv') {
+    if (ADV.r) { toast(EN ? 'Send the request or go back first.' : 'ابعت الطلب أو ارجع الأول، وبعدها حدّث.', 3500); return Promise.resolve(); }
+    return advLoad();
   }
   if (S.view !== 'att') { location.reload(); return new Promise(function () { }); }
   return openAttend();
@@ -420,7 +433,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
   if (!off && (/[?&]go=/.test(q) || location.hash)) {
     var g = /[?&]go=([^&]*)/.exec(q); g = g ? decodeURIComponent(g[1]) : '';
     if (tech() !== 0 || mail() || recGo(g)) return openFull(g);
-    q = '?lt=' + (g === 'leaves' || g === 'att' ? g : 'no');
+    q = '?lt=' + (g === 'leaves' || g === 'att' ? g : /^x:adv\//.test(g) ? 'adv' : 'no');
   }
   var lt = (/[?&]lt=(\w+)/.exec(q) || [])[1]; // راجع من التطبيق الكامل: مش مفتوح للحساب ده
   if (lt) q = q.replace(/([?&])lt=\w+&?/, '$1').replace(/[?&]$/, '');
