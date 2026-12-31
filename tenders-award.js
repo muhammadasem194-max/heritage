@@ -7,9 +7,9 @@ var TNA_MS = 420000, TNA_GO = 'استكمال رجوع وقف في النص'; //
 /** اختيارات اللي بيرسّي لحد ما يخلص: المشروع، وسأل الفريق، والسؤال اللي السيرفر سأله. */
 function tnaS(id) { var s = tnS(); s.aw = s.aw || {}; return s.aw[id] = s.aw[id] || { pid: '', ask: false, stop: null, msg: '', why: '', bad: [] }; }
 function tnaName(pid) { var p = vProj(pid) || (V.prj || []).filter(function (x) { return x.id === pid; })[0]; return p ? p.name || p.short : ''; }
-/** اسم المشروع للاختيار والتأكيد. لو فيه مشروع تاني بنفس الاسم: معاه الكود والعميل والمدير، ولو لسه زي بعض آخر رقم الفولدر. */
+/** اسم المشروع للاختيار والتأكيد. لو فيه مشروع تاني بنفس الاسم (من غير الحروف المخفية اللي بتيجي مع النسخ): معاه الكود والعميل والمدير، ولو لسه زي بعض آخر رقم الفولدر. */
 function tnaFull(pid) {
-  var k = function (s) { return String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().toLowerCase(); }, n = tnaName(pid);
+  var k = function (s) { return String(s || '').replace(/[\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().toLowerCase(); }, n = tnaName(pid);
   var info = function (id) { var p = vProj(id) || {}, m = vMgr(id); return [p.code, vR.full(id) || vR.cost(id) ? p.client : '', m && m.n].filter(Boolean).join(' · '); };
   var by = vC('tnanames', function () { var o = {}; (V.prj || []).forEach(function (x) { var q = 'n' + k(x.name); (o[q] = o[q] || []).push(x); }); return o; }), same = (n && by['n' + k(n)] || []).filter(function (x) { return x.id !== pid; }); if (!same.length) return n;
   var i = info(pid), tie = !i || same.some(function (x) { return k(info(x.id)) === k(i); }); return n + ' — ' + (i ? i + (tie ? ' · ' : '') : '') + (tie ? '#' + pid.slice(-6) : '');
@@ -63,8 +63,8 @@ function tnaNew(id, c, t, s, a) {
 /** القايمة بتتحدّث قبل السؤال: ممكن حد رسّى عطاء تاني على نفس المشروع والشاشة مفتوحة. لو ما اتحدّثتش ما بنسألش. */
 function tnaAsk1(id) {
   var S0 = tnS(), s = tnaS(id), k = 'ak' + id, pid = s.pid; if (S0.on[k] || S0.on['aw' + id]) return;
-  S0.on[k] = 1; s.msg = ''; tnDraw(id);
-  tnTime((S0.run || Promise.resolve()).then(tnQuiet, tnQuiet).then(tnListGet), 30000).then(function () { return ''; }, function (e) { return e; }).then(function (e) {
+  S0.on[k] = 'ask'; s.msg = ''; tnDraw(id);
+  tnTime((S0.run || Promise.resolve()).then(tnQuiet, tnQuiet).then(tnListGet), 30000).then(function (l) { return l.odd ? tnE(TN_ODD) : ''; }, function (e) { return e; }).then(function (e) {
     delete S0.on[k]; if (S0 !== TN) return; if (e && tnAuth(e)) { tnDraw(id); return fail(e); }
     if (e) s.msg = navigator.onLine === false ? 'مفيش نت، وما اتغيّرش حاجة. لما النت يرجع جرّب تاني.' : 'ما قدرناش نتأكد إن المشروع مش مربوط بعطاء تاني. ما اتغيّرش حاجة، جرّب تاني.';
     tnDraw(id); if (e || S.view !== 'x' || V.p !== 'tender/' + id + '/award' || s.pid !== pid || !s.ask) return;

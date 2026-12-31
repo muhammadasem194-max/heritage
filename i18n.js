@@ -1567,6 +1567,7 @@
     'العطاء مقفول. رجّعه تحت الدراسة الأول علشان تقبل الشغل ده.': 'The tender is locked. Move it back to Under study first to accept this work.',
     'الصور في فولدر «معاينة العطاء» جوه فولدر المشروع على الدرايف، للي ليه دخول عليه.': 'The photos are in the tender inspection folder inside the project folder on Drive, for those with access to it.',
     'سلم': 'Stairs',
+    'بتأكد…': 'Checking…',
     'فيه ترسية أو رجوع شغال دلوقتي على العطاء ده. استنى دقيقة وجرّب تاني.': 'An award or undo is already running on this tender. Wait a minute and try again.',
     'الدرايف ما ردّش صح. استنى شوية وجرّب تاني.': 'Drive did not respond properly. Wait a little and try again.',
     'السيرفر مشغول. جرّب تاني.': 'The server is busy. Try again.',

@@ -33,10 +33,11 @@ function tnShow() {
 }
 /** مدير في واحدة من الإدارتين، معتمد أو لسه. ظهور القسم ليه ما بيدّيش صلاحية. */
 function tnMgr() { return !!PROF && PROF.departments.some(function (d) { return d.role === 'admin' && (d.id === 'engineering' || d.id === 'eng_tender'); }); }
+var TN_LIST_MS = 25000; // طلب علّق ومارجعش كان بيفضل ماسك القايمة، وكل إعادة بتستناه
 function tnListGet() {
   var s = tnS(); if (s.run) return s.run;
-  return s.run = vRpc('tn_list').then(function (l) {
-    if (!l || !Array.isArray(l.list)) l = { create: false, list: [] }; /* رد غير متوقع ما يوقّعش القايمة الجانبية */ var had = JSON.stringify(s.l), nav = !s.l; s.l = l; s.err = ''; s.at = Date.now(); s.run = null;
+  return s.run = tnTime(vRpc('tn_list'), TN_LIST_MS).then(function (l) {
+    if (!l || !Array.isArray(l.list)) l = { create: false, list: [], odd: true }; /* رد غير متوقع ما يوقّعش القايمة الجانبية */ var had = JSON.stringify(s.l), nav = !s.l; s.l = l; s.err = ''; s.at = Date.now(); s.run = null;
     if (s === TN) { if (nav) drawNav(); if (had !== JSON.stringify(l)) tnDraw(); } return l;
   }, function (e) { s.run = null; s.err = e.message; s.at = Date.now(); if (s === TN) tnDraw(); throw e; });
 }
@@ -130,7 +131,7 @@ function tnDraw(id) {
   if (k && $(k) && document.activeElement !== $(k)) { $(k).focus({ preventScroll: true }); try { $(k).setSelectionRange(p, p); } catch (e) { } }
 }
 /** زرار بيقفل لوحده وقت شغله. key = الحاجة اللي بتتغيّر. */
-function tnBtn(key, label, js, icn, cls) { var o = tnS().on[key]; return o ? '<button class="btn small ' + (cls || 'secondary') + '" disabled data-busy><span>' + (o === 'up' ? 'بيترفع…' : 'بحفظ…') + '</span></button>' : vBtn(label, js, icn, cls); }
+function tnBtn(key, label, js, icn, cls) { var o = tnS().on[key]; return o ? '<button class="btn small ' + (cls || 'secondary') + '" disabled data-busy><span>' + (o === 'up' ? 'بيترفع…' : o === 'ask' ? 'بتأكد…' : 'بحفظ…') + '</span></button>' : vBtn(label, js, icn, cls); }
 function tnIcon(i, l, js, key) { return '<button class="round" aria-label="' + l + '" title="' + l + '"' + (key && tnS().on[key] ? ' disabled data-busy' : '') + ' onclick="' + js + '">' + ic(i) + '</button>'; }
 /** بينفّذ، ويسحب الجديد، ويرسم. الزرار اللي اتداس بس بيتقفل. done(c): لو الرد ضاع، نعرف من البيانات المسحوبة إنها حصلت. */
 function tnDo(id, key, fn, msg, isDone) {
