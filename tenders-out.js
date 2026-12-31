@@ -39,15 +39,22 @@ var TNODB = (function () {
     /** fn(كل الشغل) بترجّع {put، del}: اللي يتكتب واللي يتمسح في نفس الخطوة. */
     edit: function (fn, ph) { return write(function (o, p, set) { get(o.getAll(), function (l) { var x = fn(l) || {}; if (x.del) { o.delete(x.del.op); if (x.del.ph && !x.put) p.delete(x.del.id); } if (x.put) { o.put(x.put, x.put.op); if (ph) p.put(ph, x.put.id); } set(x); }); }); },
     del: function (r) { return write(function (o, p) { o.delete(r.op); if (r.ph) p.delete(r.id); }); },
-    /** يمسح كل شغل السجلات دي. safe: لو حاجة منها اتبعتت، ما بيمسحش ولا واحدة وبيرجّع false. */
-    cut: function (me, ids, safe) {
+    /** يمسح شغل السجلات دي اللي المستخدم شافه (seen). safe: لو فيه تعديل ما شافوش بيرجّع 'new'، ولو حاجة منها اتبعتت بيرجّع false، وفي الحالتين ما بيمسحش ولا واحدة. */
+    cut: function (me, ids, seen, safe) {
       return write(function (o, p, set) { get(o.getAll(), function (l) {
-        l = l.filter(function (r) { return r.me === me && ids.indexOf(r.id) >= 0; }); if (safe && l.some(tnoSent)) return set(false);
+        if (safe && tnoNew(l, me, ids, seen)) return set('new');
+        l = l.filter(function (r) { return r.me === me && ids.indexOf(r.id) >= 0 && seen[r.op]; }); if (safe && l.some(tnoSent)) return set(false);
         l.forEach(function (r) { o.delete(r.op); if (r.ph) p.delete(r.id); }); set(true);
       }); });
     }
   };
 })();
+/** فيه شغل على السجلات دي أو جواها المستخدم ما شافوش؟ (نافذة تانية كتبته) */
+function tnoNew(l, me, ids, seen) { return l.some(function (r) { return r.me === me && !seen[r.op] && (ids.indexOf(r.id) >= 0 || ids.indexOf(r.parent) >= 0 || ids.indexOf((r.data || {}).gen) >= 0); }); }
+function tnoSeen() { var o = {}; tnoMine().forEach(function (r) { o[r.op] = 1; }); return o; }
+/** قبل أي مسح: بيقرا اللي على الموبايل نفسه. لو القراية وقعت بنكمّل، والمسح نفسه ما بيلمسش غير اللي في seen. */
+function tnoFresh(ids, seen) { return TNODB.all().then(function (l) { return tnoNew(l, vMe(), ids, seen); }, function () { return false; }); }
+var TNO_NEW = 'ما اتمسحش: فيه تعديل جديد عليه ما كنتش شايفه. راجعه، ولو لسه عايز تمسح دوس تاني.';
 function tnoSent(r) { return !!(r.done || r.fin || r.tried && !r.stop); }
 /** الشغل ده لصاحبه بس. حساب تاني على نفس الموبايل ما بيشوفوش وما بيرفعوش. */
 function tnoMine(t) { var me = vMe(); return !me ? [] : TNO.l.filter(function (r) { return r.me === me && (!t || r.t === t); }).sort(function (a, b) { return a.at - b.at || a.n - b.n; }); }
@@ -97,12 +104,13 @@ function tnoNext() {
 function tnoLater(ms) { clearTimeout(TNO.timer); TNO.timer = setTimeout(tnoRun, ms); }
 /** بعد الدخول، ورجوع النت، والرجوع للتطبيق، وزرار «ارفع دلوقتي». */
 function tnoKick(all) {
-  TNO.auth = false; TNO.wait = 0;
+  var had = tnoMine().length; TNO.auth = false; TNO.wait = 0;
   return tnoLoad().then(function () {
-    return all !== true ? 0 : Promise.all(tnoMine().filter(function (r) { return r.next || r.stop && r.done; }).map(function (r) { return tnoMark(r, r.stop && r.done ? { next: 0, stop: 0, tries: 0 } : { next: 0 }); }));
+    var shut = function (r) { return r.stop && /مش مفتوح لحسابك/.test(r.err); }; // ممكن الحساب كان موقوف ورجع: بيجرّب مرة مع كل رجوع للتطبيق
+    return Promise.all(tnoMine().filter(function (r) { return shut(r) || all === true && (r.next || r.stop && r.done); }).map(function (r) { return tnoMark(r, shut(r) || r.stop && r.done ? { next: 0, stop: 0, tries: 0 } : { next: 0 }); }));
   }).then(function () {
     if (tnoMine().length && !tnMay() && !TNO.told) { TNO.told = true; toast('عندك شغل معاينة لسه على الموبايل. بيترفع لمدير القسم علشان يراجعه.', 6000); }
-    tnoDraw(); tnoRun();
+    if (had || tnoMine().length) tnoDraw(); tnoRun(); // من غير شغل مستني مفيش رسمة زيادة
   });
 }
 function tnoNet(e) { return !!e.lost || navigator.onLine === false || e.message === TN_NET || UP_NET.test(e.message); }
@@ -167,15 +175,17 @@ function tnoFin(r) {
     else if (!tnoMine().length) toast('✔ كله اتحفظ على السيرفر', 3000);
   });
 }
-/** بيمسح من الموبايل السجلات دي وصورها. من غير all: لو حاجة منها اتبعتت للسيرفر ما بيمسحش ويرجّع false. */
-function tnoCut(t, ids, all) {
+/** بيمسح من الموبايل السجلات دي وصورها، اللي في seen بس. من غير all: لو حاجة منها اتبعتت للسيرفر بيرجّع false، ولو فيه تعديل جديد بيرجّع 'new'، ومش بيمسح. */
+function tnoCut(t, ids, seen, all) {
   var mem = tnoMine(t).filter(function (r) { return TNO.mem[r.op] && ids.indexOf(r.id) >= 0; }); if (!all && mem.some(tnoSent)) return Promise.resolve(false);
-  return TNODB.cut(vMe(), ids, !all).catch(function () { return mem.length > 0; }).then(function (ok) { return ok ? Promise.all(mem.map(tnoDrop)).then(tnoLoad).then(function () { tnoDraw(t); return true; }) : tnoLoad().then(function () { return false; }); });
+  return TNODB.cut(vMe(), ids, seen, !all).catch(function () { return mem.length > 0; }).then(function (ok) { return ok === true ? Promise.all(mem.map(tnoDrop)).then(tnoLoad).then(function () { tnoDraw(t); return true; }) : tnoLoad().then(function () { tnoDraw(t); return ok; }); });
 }
 /** المدير رفض الشغل المحجوز قبل ما الصورة تترفع، أو الرفع اتقفل: صاحبها بس اللي يقرر يمسحها. */
 function tnoKill(op) {
-  var r = tnoMine().filter(function (x) { return x.op === op; })[0]; if (!r) return;
-  askBox({ icon: 'trash', title: 'مسح من الموبايل؟', text: r.ph ? 'الصورة دي ما وصلتش السيرفر، ومش هترجع.' : 'ده لسه على الموبايل بس، ومش هيرجع.', ok: 'امسح', cancel: 'رجوع', warn: true }).then(function (y) { if (y && TNO.l.indexOf(r) >= 0 && r.stop) tnoDrop(r).then(function () { tnoDraw(); }); });
+  var r = tnoMine().filter(function (x) { return x.op === op; })[0], seen = tnoSeen(); if (!r) return;
+  askBox({ icon: 'trash', title: 'مسح من الموبايل؟', text: r.ph ? 'الصورة دي ما وصلتش السيرفر، ومش هترجع.' : 'ده لسه على الموبايل بس، ومش هيرجع.', ok: 'امسح', cancel: 'رجوع', warn: true }).then(function (y) {
+    if (y) return tnoFresh([r.id], seen).then(function (n) { if (n) { toast(TNO_NEW, 7000); return tnoLoad().then(function () { tnoDraw(); }); } if (TNO.l.indexOf(r) >= 0 && r.stop) return tnoDrop(r).then(function () { tnoDraw(); }); });
+  });
 }
 function tnoDraw(t) { if (!tnMay()) { if (S.view === 'home') vLater(); } else if (TN.me) tnDraw(t); }
 
@@ -201,9 +211,16 @@ TNX.bar = function (t) { return tnoBar(t); };
   var b = afterLogin, c = signOutNow, h = renderHome, any = function () { return signedIn() && !!PROF && PROF.status === 'active' && (tnMay() || tnoMine().length > 0); };
   afterLogin = function () { b(); if (PROF && PROF.status === 'active') tnoKick(true); };
   signOutNow = function () { TNO.src = {}; TNO.told = false; clearTimeout(TNO.timer); c(); }; // الشغل نفسه بيفضل باسم صاحبه لحد ما يدخل تاني
-  renderHome = function () { h.apply(this, arguments); if (any() && !tnMay() && $('app')) $('app').insertAdjacentHTML('afterbegin', '<div class="v36" id="tnoh">' + tnoBar() + '</div>'); };
+  // حساب مش مفعّل: مفيش رفع، بس شاشته بتقول إن شغله لسه على الموبايل. ولما يتفعّل من نفس الشاشة بيكمّل لوحده
+  var off = function () { var n = tnoMine().length, x = $('tnoh'); if (x) x.remove(); if (n && S.view === 'home' && PROF && PROF.status !== 'active' && $('app')) $('app').insertAdjacentHTML('beforeend', '<div class="v36" id="tnoh"><div class="alert warn"><b class="vn">' + n + '</b> <span>حاجة لسه على الموبايل وما وصلتش السيرفر.</span><br><span>هتترفع لما حسابك يتفعّل. ما تمسحش التطبيق ولا بيانات المتصفح.</span></div></div>'); };
+  renderHome = function () {
+    h.apply(this, arguments); if (!PROF || !signedIn() || !$('app')) return;
+    if (PROF.status !== 'active') { if (TNO.off !== PROF.id) { TNO.off = PROF.id; tnoLoad().then(off); } return off(); }
+    if (TNO.off) { TNO.off = ''; setTimeout(tnoKick, 0, true); }
+    if (any() && !tnMay()) $('app').insertAdjacentHTML('afterbegin', '<div class="v36" id="tnoh">' + tnoBar() + '</div>');
+  };
   window.addEventListener('online', function () { if (any()) tnoKick(); });
-  window.addEventListener('offline', function () { if (any()) tnoDraw(); });
+  window.addEventListener('offline', function () { if (any() && tnoMine().length) tnoDraw(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && any() && !TNO.auth) tnoKick(); });
   window.addEventListener('beforeunload', function (e) { if (Object.keys(TNO.mem).length) { e.preventDefault(); e.returnValue = ''; } });
 })();

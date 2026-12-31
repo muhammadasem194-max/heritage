@@ -1114,6 +1114,8 @@
     'شغلك وصل لمدير القسم علشان يراجعه.': 'Your work reached the department manager for review.',
     'إنت مش في القسم دلوقتي، فالشغل ده بيروح لمدير القسم يراجعه.': 'You are no longer in this department, so this work goes to the department manager for review.',
     'مسح من الموبايل؟': 'Delete from this phone?',
+    'ما اتمسحش: فيه تعديل جديد عليه ما كنتش شايفه. راجعه، ولو لسه عايز تمسح دوس تاني.': 'Not deleted: there is a new edit you had not seen. Review it, then delete again if you still want to.',
+    'هتترفع لما حسابك يتفعّل. ما تمسحش التطبيق ولا بيانات المتصفح.': 'They will upload once your account is active. Do not remove the app or clear browser data.',
     'الصورة دي ما وصلتش السيرفر، ومش هترجع.': 'This photo did not reach the server and cannot be recovered.',
     'الصورة بتتحفظ بعد ما ترجع من الكاميرا للتطبيق.': 'A photo is saved after you return from the camera to the app.',
     'الموقع تقريبي': 'Approximate location',
