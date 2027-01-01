@@ -26,7 +26,7 @@ function api(u, body, L) {
   Object.assign(x, a.p_rec); x._v++; return L.drop ? [{ message: 'bad gateway' }, 5, 502] : [x, L.slow || 5];
 }
 async function run(o, fn) {
-  var L = await X.lab({ set: o.set || X.files(process.env.NEW), api: api }); L.D = o.D || []; L.calls = []; L.tech = o.tech; L.sup = o.sup; L.srv = o.srv;
+  var L = await X.lab({ set: o.set || X.files(process.env.NEW), api: api }); L.D = o.D || []; L.calls = []; L.tech = o.tech; L.sup = o.sup; L.srv = o.srv; if (o.day) L.me = Object.assign({}, L.me, { now: Object.assign({}, L.me.now, { date: o.day }) });
   await L.pre('if(location.pathname.indexOf("/heritage/")===0){localStorage.hc_sb=' + JSON.stringify(JSON.stringify({ access: o.mock ? 'mock:u1' : 'fake', refresh: 'fake', exp: 4e12, email: EM })) + ';localStorage.hc_dev="d' + 'a'.repeat(24) + '";localStorage.hc_tech=' + JSON.stringify(JSON.stringify({ e: EM, o: o.tech ? 1 : 0, r: '' })) + (o.en ? ';localStorage.hc_lang="en"' : '') + (o.mock ? ';localStorage.hc_sb_mock=' + JSON.stringify(JSON.stringify({ users: [{ id: 'u1', email: EM, pw: 'fake-only', full_name: 'موظف تجربة', status: 'active', is_super_admin: false, attendance_required: true, created_at: '2026-01-01T00:00:00Z', departments: [{ id: 'restoration', role: 'employee' }] }] })) : '') + '}');
   try { await L.go(o.url || ''); if (!o.raw) await L.until(ATT); await fn(L); eq('مفيش أخطاء في الصفحة', L.errs, []); } finally { await L.close(); }
 }
@@ -103,9 +103,9 @@ var T = {
     }), go(true, async function (L, C, H) { await H.page('adv/ADV-0001'); await H.press('موافقة'); eq('2: القاعدة من غير phase32c: الاعتماد بيرجع لـ v36_step', [C.map(function (x) { return [x[0], x[1]]; }), H.now().status], [[['v36_step', { p_kind: 'adv', p_id: 'ADV-0001', p_step: 'ok1', p_note: '' }]], 'موافقة أولى']);
     }), go('old', async function (L, C, H) { await H.page('adv/ADV-0001'); H.edit(); await H.press('موافقة'); eq('قبل التعديل: ' + OLD + ' وافق على 9,000,000 وهو شايف 1,200', [C[0][0], H.now().status, H.now().amount], ['v36_step', 'موافقة أولى', 9000000]); })]);
   },
-  /** أول خصم الشهر اللي فات: مدير الموارد البشرية والمالك من التطبيق الكامل بس، وشهر واحد. الموظف من الشهر ده (وفي مسار الحضور: request). */
+  /** أول خصم الشهر اللي فات: مدير الموارد البشرية والمالك من التطبيق الكامل بس، وشهر واحد. الموظف من الشهر ده (وفي مسار الحضور: request). day = يوم السيرفر هو يوم الجهاز، علشان الشهرين ما يختلفوش. */
   back: async function () {
-    var U = X.PROFILE.id, one = function (o, want, saved) { var C = []; return run(Object.assign({ tech: true, url: '?app=1', raw: true, srv: function (f, a) {
+    var U = X.PROFILE.id, one = function (o, want, saved) { var C = []; return run(Object.assign({ tech: true, url: '?app=1', raw: true, day: new Date().toLocaleDateString('en-CA'), srv: function (f, a) {
       if (f === 'my_profile' && o.hr) return [Object.assign({}, X.PROFILE, { departments: [{ id: 'hr', role: 'admin' }], tech: { open: true, photos: 0, all: false }, labor_lead: [], safety_lead: [], pending_count: 0 }), 5];
       if (f === 'v36_people') return [{ users: [{ id: U, n: 'موظف تجربة', on: true, deps: [], projs: [] }], workers: [] }, 5]; if (f === 'v36_save') { C.push(a.p_rec.start); return [Object.assign({ id: 'ADV-0001', status: W, _v: 1 }, a.p_rec), 5]; }
     } }, o), async function (L) {
