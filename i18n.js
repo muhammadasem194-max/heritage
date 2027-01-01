@@ -1192,8 +1192,6 @@
     'اكتب الخطوات اللي المهندس هيمشي عليها في الموقع، وكل خطوة على أنهي بند.': 'Write the steps the engineer follows on site and the BOQ item for each.',
     'المقايسة لسه فاضية. سجّل بنودها الأول، أو اختار «مالوش بند».': 'The BOQ is empty. Record its items first, or choose No BOQ item.',
     'لفوق': 'Move up',
-    'دراسة المشروعات قبل الترسية: مستندات الطرح، والمقايسة': 'Studying projects before award: tender documents and BOQ',
-    'مستندات الطرح والمقايسة.': 'Tender documents and BOQ.',
     'دراسة المشروعات قبل الترسية: مستندات الطرح، والمقايسة، وخطوات المعاينة': 'Studying projects before award: tender documents, BOQ and inspection steps',
     'بنود المقايسة متسجلة': 'BOQ items recorded',
     'بنود المقايسة لسه ما اتسجلتش': 'BOQ items not recorded yet',
