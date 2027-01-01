@@ -308,7 +308,12 @@ TNX.open.imp = function (id, k) {
 // شرط المالك (30/12): المقايسات الحقيقية ما يقراهاش أي نموذج. لحد ما يقرر غير كده، الطلب فيه رقم العطاء واسمه والجهة وميعاد التقديم، وأكواد الأماكن ونوعها، وشكل الرد بس.
 // ولا مستند ولا لينك ولا ملاحظة ولا اسم خطوة: ملف مقايسة ممكن يتسجل بنوع تاني، والكلام الحر ممكن يبقى فيه سعر، فالمنع بالنوع ما بيكفيش.
 var TN_SCN_BOQ = false;
-// الدحيح بوت بره التطبيق: بياخد الطلب، وبيرجّع نص JSON. مفيش خطوة بتتسجل غير بعد ما حد من الفريق يراجعها.
+// الدحيح بوت بره التطبيق: بياخد الطلب، وبيرجّع نص JSON. مفيش خطوة بتتسجل غير بعد ما المالك أو مدير القسم المعتمد يراجعها ويعتمدها (قرار المالك 1/1/2027).
+// المنع ده في التطبيق بس: القاعدة بتشوف خطوة الدحيح زي أي خطوة بالإيد، وبتقبلها من أي حد بيكتب في العطاء.
+var TN_SCN_NO = 'رد الدحيح يعتمده المالك أو مدير قسم الدراسات والعطاءات بس. ابعت الرد لواحد منهم.';
+/** المالك أو مدير قسم العطاءات المعتمد. can.manage لوحدها ما تنفعش: فيها رئيس الإدارة الهندسية كمان، وcan.award هي المالك ورئيس الهندسية.
+ *  اللي ماسك الإدارتين مع بعض بيترفض: السيرفر ما بيقولش للتطبيق هو معتمد في قسم العطاءات ولا في الهندسية بس. */
+function tnScnMay(c) { var k = c && c.d && c.d.can || {}; return !!k.manage && (!k.award || isSuper() && !!V.perm && V.perm.owner === true); }
 function tnScnDocs(c) { return tnAll(c, 'doc').filter(function (d) { return d.file; }); }
 /** رقم البند في الطلب: أول 8 حروف من رقم سجله، لأن رقم المقايسة ممكن يتكرر في بابين. */
 function tnScnKey(i) { return i.id.slice(0, 8); }
@@ -330,7 +335,8 @@ function tnScnBox(id, c) {
   return '<div class="muted" style="margin-bottom:8px">' + (TN_SCN_BOQ ? 'الدحيح بيقرا مستندات الطرح من الدرايف ويحدد خطوات المعاينة، والمهندس يتتبعها في الموقع.' : 'الدحيح بيحدد خطوات المعاينة على أكواد الأماكن، والمهندس يتتبعها في الموقع.') + '</div>' +
     (TN_SCN_BOQ && wait ? '<div class="alert warn">فيه مستندات من غير ملف، والدحيح مش هيشوفها.</div>' : '') + (!TN_SCN_BOQ ? '<div class="alert">المستندات والمقايسة مش بيروحوا للدحيح لحد ما المالك يحدد يشوف إيه منهم. اربط الخطوات بالبنود من «تعديل» بعد ما تتسجل.</div>' + (tnScnPl(c).length ? '' : '<div class="alert warn">الأماكن لسه ما اتكوّدتش، فالخطوات هتبقى عامة. الأحسن ترفع التكويد من «المعاينة» الأول.</div>') : tnItems(c).length ? '' : '<div class="alert warn">المقايسة لسه فاضية، فالخطوات مش هتتربط ببنود. الأحسن تسجّلها الأول.</div>') +
     li(1, '<b>انسخ الطلب وابعته للدحيح</b><small>' + (TN_SCN_BOQ ? 'فيه لينكات المستندات وأكواد الأماكن.' : 'فيه رقم العطاء واسمه والجهة وميعاد التقديم، وأكواد الأماكن ونوعها. من غير مستندات ولا مقايسة.') + '</small>') + vBtn('انسخ الطلب', 'tnScnCopy(\'' + id + '\')', 'file', 'pri') + '</div>' +
-    li(2, '<b>حط رد الدحيح هنا</b><small>هتراجع الخطوات قبل ما تتسجل.</small>') + vBtn('حط الرد', 'tnScnPaste(\'' + id + '\')', 'download', 'secondary') + '</div>';
+    (!tnScnMay(c) ? li(2, '<b>ابعت رد الدحيح للمالك أو مدير القسم</b><small>الرد ما بيدخلش العطاء غير لما المالك أو مدير قسم الدراسات والعطاءات يراجعه ويعتمده.</small>') + '</div>' :
+    li(2, '<b>حط رد الدحيح هنا</b><small>هتراجع الخطوات قبل ما تتسجل.</small>') + vBtn('حط الرد', 'tnScnPaste(\'' + id + '\')', 'download', 'secondary') + '</div>');
 }
 function tnScnOpen(id) { vModal('سيناريو جديد من الدحيح', tnScnBox(id, tnCur(id)), ''); }
 function tnScnCopy(id) {
@@ -338,9 +344,11 @@ function tnScnCopy(id) {
   if (!navigator.clipboard || !navigator.clipboard.writeText) return hand();
   navigator.clipboard.writeText(x).then(function () { toast('✔ الطلب اتنسخ. ابعته للدحيح.', 4000); }, hand);
 }
-function tnScnPaste(id) {
+/** txt: رد كان ملصوق واتمنع تسجيله، بيرجع مكانه علشان ما يضيعش. */
+function tnScnPaste(id, txt) {
+  if (!txt && !tnScnMay(tnCur(id))) return toast(TN_SCN_NO, 6000);
   vModal('رد الدحيح', '<label for="tn_scn">الصق الرد كله هنا</label><textarea id="tn_scn" class="nt" dir="auto" style="min-height:200px" oninput="V.fm.dirty=true"></textarea><div id="tn_err" role="alert"></div>', '<button class="btn" onclick="tnScnCheck(\'' + id + '\')">' + ic('check') + '<span>راجع الخطوات</span></button>');
-  V.fm = { dirty: false };
+  V.fm = { dirty: !!txt }; if (txt) { $('tn_scn').value = txt; tnErr(TN_SCN_NO); }
 }
 /** لينك أو علامة HTML. قبل الـ / لازم آخر جزء بعد النقطة يبقى حرفين أو أكتر، علشان 3.5m/2 وDIN.4102/2 وD01.A/2 كتابة عادية.
  *  أربع أرقام وبعد الـ / حرف لاتيني = عنوان جهاز. 1.2.3.4/5 بيعدّي لأنه رقم بند عادي. */
@@ -362,9 +370,9 @@ function tnScnRead(id, c, txt) {
   });
 }
 function tnScnCheck(id) {
-  var c = tnCur(id), l; try { l = tnScnRead(id, c, $('tn_scn').value); } catch (e) { return tnErr(e.message); }
+  var c = tnCur(id), l; if (!tnScnMay(c)) return tnErr(TN_SCN_NO); try { l = tnScnRead(id, c, $('tn_scn').value); } catch (e) { return tnErr(e.message); }
   var old = tnAll(c, 'step'), go = old.filter(function (x) { return !x.data.done; });
-  TN.scn = { id: id, l: l.map(function (d) { return { id: tnId(), data: d }; }), drop: go.map(function (x) { return [x.id, x.ver]; }), ops: null };
+  TN.scn = { id: id, txt: $('tn_scn').value, l: l.map(function (d) { return { id: tnId(), data: d }; }), drop: go.map(function (x) { return [x.id, x.ver]; }), ops: null };
   vModal('راجع خطوات الدحيح', (go.length ? '<div class="alert warn"><span>خطوات لسه ما خلصتش هتتشال ويحل محلها السيناريو ده:</span> <b class="vn">' + go.length + '</b></div>' : '') + (old.length > go.length ? '<div class="alert">الخطوات اللي خلصت هتفضل زي ما هي.</div>' : '') + '<div class="alert warn">اقرا كل خطوة قبل ما تعتمد. التطبيق ما بيعرفش لو فيها سعر أو طلب غريب.</div>' +
     l.map(function (d, i) { var b = d.boq && c.items[d.boq]; return '<div class="vpr"><b class="tnn vn">' + (i + 1) + '</b><span class="grow"><b class="nt">' + esc(d.title) + '</b><small>' + (b ? '<span>بند</span> <span class="nt">' + esc((b.data.no || '') + ' — ' + boqShort(b.data.title)) + '</span>' : 'مالوش بند') + '</small>' + (d.place ? '<small>' + tniCode(c.items[d.place]) + '</small>' : '') + (d.shot ? '<small><span>صوّر:</span> <span class="nt">' + esc(d.shot) + '</span></small>' : '') + (d.note ? '<small class="nt" style="white-space:pre-wrap">' + esc(d.note) + '</small>' : '') + '</span></div>'; }).join(''),
     '<button class="btn" id="tn_scn_go" onclick="tnScnSave()">' + ic('check') + '<span>اعتمد السيناريو</span></button>');
@@ -374,13 +382,15 @@ function tnScnCheck(id) {
 function tnScnSave() {
   var s = TN.scn, id = s.id, c = tnCur(id), b = $('tn_scn_go'), me = function () { return TN.scn === s && $('tn_scn_go') === b; }; if (tnS().on.scn || b.disabled) return; b.disabled = true; b.setAttribute('data-busy', '');
   tnDo(id, 'scn', function () {
-    return (s.ops ? Promise.resolve() : tnPull(id).then(function () {
+    // الصلاحية من السيرفر دلوقتي، مش من وقت ما الشاشة اتفتحت: ممكن اعتماده يتلغي وهو بيراجع
+    return tnPull(id).then(function () {
+      if (!tnScnMay(c)) throw tnE(TN_SCN_NO, 'scn'); if (s.ops) return;
       var top = Math.max.apply(null, [0].concat(tnAll(c, 'step').map(tnSort)));
       s.ops = [s.l.map(function (x, i) { return { id: x.id, kind: 'step', base: 0, data: Object.assign({ sort: top + i + 1 }, x.data) }; }),
         s.drop.filter(function (x) { var i = c.items[x[0]]; return i && !i.del && i.ver === x[1]; }).map(function (x) { return { id: x[0], kind: 'step', base: x[1], del: true }; })]; // خطوة حد علّم عليها أو عدّلها بعد المراجعة ما بتتشالش
-    })).then(function () { return tnPush(id, s.ops[0]); }).then(function (r) { return s.ops[1].length ? tnPush(id, s.ops[1]).then(function (r2) { return r.concat(r2); }) : r; });
+    }).then(function () { return tnPush(id, s.ops[0]); }).then(function (r) { return s.ops[1].length ? tnPush(id, s.ops[1]).then(function (r2) { return r.concat(r2); }) : r; });
   }, '✔ السيناريو اتسجل', function (c) { return !!s.ops && s.ops[0].every(function (o) { return c.items[o.id]; }) && s.ops[1].every(function (o) { return !c.items[o.id] || c.items[o.id].del; }); })
-    .then(function () { if (me()) vClose(); TN.scn = null; }, function (e) { if (!me()) return; if (tnAuth(e)) return vClose(); b.disabled = false; b.removeAttribute('data-busy'); });
+    .then(function () { if (me()) vClose(); TN.scn = null; }, function (e) { if (!me()) return; if (tnAuth(e)) return vClose(); if (e.scn) return tnScnPaste(id, s.txt); b.disabled = false; b.removeAttribute('data-busy'); });
 }
 function tnSteps(id, c, t, w) {
   var l = tnAll(c, 'step'), ok = l.filter(function (x) { return x.data.done; }).length, add = w ? '<span class="vacts">' + vBtn('سيناريو جديد', 'tnScnOpen(\'' + id + '\')', 'projects', 'secondary') + vBtn('إضافة خطوة', 'tnStepForm(\'' + id + '\')', 'plus', 'ghost') + '</span>' : '';
