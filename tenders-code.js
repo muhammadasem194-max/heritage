@@ -11,7 +11,7 @@ function tnkLv(v) { v = String(v == null ? '' : v).trim().toUpperCase(); return 
 /** بيقرا الملف. rows = اللي ينفع يتسجل، pend = اللي واقف وسببه، lv = أدوار محتاجة اختيار. */
 function tnkRead(txt) {
   var f = null, o = { bld: '', rows: [], pend: [], lv: [] }, seen = {}, by = {}; try { f = JSON.parse(String(txt).replace(/^\ufeff/, '')); } catch (e) { }
-  if (!f || !Array.isArray(f.rows) || !f.rows.length) throw new Error('ده مش ملف تكويد. اختار register.json اللي طلع من «اديني وانا اكود».');
+  if (!f || !Array.isArray(f.rows) || !f.rows.length) throw new Error('ده مش ملف تكويد. اختار register.json اللي بعتته الإدارة.');
   o.bld = String(f.building || '').trim(); if (!/^[A-Za-z0-9][A-Za-z0-9_]{0,19}$/.test(o.bld)) throw new Error('كود المبنى في الملف ناقص أو فيه حروف مش مقبولة.');
   if (!f.rows.some(function (r) { return r && r.code; })) throw new Error('الملف مفيهوش أكواد. ده غالبًا ملف الدفعة، ومحتاجين register.json.');
   if (f.rows.length > 3000) throw new Error('الملف فيه أكتر من 3000 صف.');
@@ -98,7 +98,7 @@ function tnkAgain(o, n, z) {
   n.lv.forEach(function (l, i) { if (lv[l]) $('tnk_lv' + i).value = lv[l]; }); document.querySelectorAll('[data-fr]').forEach(function (e) { var v = z.pick[n.free[+e.getAttribute('data-fr')].p.id]; if (v && [].some.call(e.options, function (x) { return x.value === v; })) e.value = v; }); tnkLvSay(); tnkSay();
 }
 function tnkOpen(id) {
-  vModal('رفع تكويد اللوحات', '<p class="muted">الملف اللي طلع من «اديني وانا اكود» اسمه register.json. هتراجع الأكواد قبل ما تتسجل.</p><input type="file" id="tnk_f" accept=".json,application/json" onchange="tnkPick(\'' + id + '\',this)"><div id="tn_err" role="alert"></div>', '');
+  vModal('رفع تكويد اللوحات', '<p class="muted">ملف التكويد اللي بتبعته الإدارة اسمه register.json. هتراجع الأكواد قبل ما تتسجل.</p><input type="file" id="tnk_f" accept=".json,application/json" onchange="tnkPick(\'' + id + '\',this)"><div id="tn_err" role="alert"></div>', '');
 }
 function tnkPick(id, i) {
   var f = i.files[0]; if (!f) return; $('tn_err').innerHTML = ''; if (f.size > 20 * 1024 * 1024) return tnErr('الملف أكبر من 20 ميجا.');
@@ -114,7 +114,7 @@ function tnkShow() {
   var o = TN.cod, nw = o.rows.filter(function (x) { return !x.old; }), kinds = {}, h = ''; o.rows.forEach(function (x) { var k = x.d.type === 'facade' ? 'واجهات' : x.d.type === 'space' ? x.d.lv === 'ST' ? 'سلالم' : 'فراغات' : { W: 'حوائط', C: 'أسقف', F: 'أرضيات', O: 'شبابيك', D: 'أبواب' }[x.d.s]; kinds[k] = (kinds[k] || 0) + 1; });
   if (o.note) h += '<div class="alert warn">حد غيّر أماكن العطاء بعد ما راجعت. راجع القايمة ووافق تاني.</div>';
   h += '<div><span>المبنى:</span> ' + tnkC(o.bld) + '</div><div class="vacts" style="margin:8px 0">' + Object.keys(kinds).map(function (k) { return '<span class="chip"><span>' + k + '</span> <b class="vn">' + kinds[k] + '</b></span>'; }).join('') + '</div><div class="muted"><span>أماكن جديدة:</span> <b class="vn">' + nw.length + '</b> · <span>متسجلة قبل كده:</span> <b class="vn">' + (o.rows.length - nw.length) + '</b></div>';
-  if (o.stop.length) h += '<div class="alert err">الرفع واقف. الأكواد دي ملخبطة بين الملف والمتسجل. راجعها مع «اديني وانا اكود».</div>' + o.stop.slice(0, 30).map(function (s) { return '<div class="vpr"><span class="grow"><b>' + tnkTo(s) + '</b><small>' + s[2] + '</small></span></div>'; }).join('');
+  if (o.stop.length) h += '<div class="alert err">الرفع واقف. الأكواد دي ملخبطة بين الملف والمتسجل. راجعها مع الإدارة.</div>' + o.stop.slice(0, 30).map(function (s) { return '<div class="vpr"><span class="grow"><b>' + tnkTo(s) + '</b><small>' + s[2] + '</small></span></div>'; }).join('');
   if (o.turn.length) h += '<label class="alert warn row"><input type="checkbox" style="width:20px;height:20px;flex:none" id="tnk_multi" onchange="tnkSay(this)"><span class="grow"><span>' + (o.multi ? 'فيه أكتر من مبنى، فكود المبنى هيظهر قدام كل كود، زي' : 'بقى فيه مبنى واحد بس، فكود المبنى هيتشال من كل كود، زي') + '</span> ' + tnkTo([o.turn[0].code, tnkFull(o, o.turn[0].data)]) + '. <span>أكواد متسجلة هتتغيّر هي وأسماء صورها:</span> <b class="vn" id="tnk_tn"></b></span></label><div id="tnk_tl"></div>';
   if (o.lv.length) h += '<h3>الأدوار دي مش معروفة. اختار كل واحد.</h3>' + o.lv.map(function (l, i) {
     var was = o.rows.filter(function (x) { return x.old && x.d.raw === l; }).map(function (x) { return x.old.data.lv; }), v = was.length && was.every(function (y) { return y === was[0]; }) ? was[0] : ''; // متسجل قبل كده: بنبدأ بدوره
