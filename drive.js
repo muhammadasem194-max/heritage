@@ -826,8 +826,8 @@ var SERVER = (function () {
       });
     },
 
-    analyzePlan: function () { return Promise.reject(new Error('التحليل بيتعمل في مشروع Claude — استورد النتيجة من كارت الاستيراد')); },
-    analyzePhotos: function () { return Promise.reject(new Error('التحليل بيتعمل في مشروع Claude')); },
+    analyzePlan: function () { return Promise.reject(new Error('التحليل بيتعمل بره التطبيق — استورد النتيجة من كارت الاستيراد')); },
+    analyzePhotos: function () { return Promise.reject(new Error('التحليل بيتعمل بره التطبيق')); },
 
     applySpaces: function (id, levelCode, spaces) {
       return mutate(id, function (p) {

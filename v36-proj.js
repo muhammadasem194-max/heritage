@@ -176,7 +176,7 @@ function vTabCoding(p) {
   if (!canCode()) return vDeny('التكويد والمساقط لموظفين الإدارة الهندسية بس.');
   var f = vFile(p.id), rows = f && f.rows || [], sp = rows.filter(function (r) { return r.kind === 'space'; }).length, el = rows.filter(function (r) { return r.kind !== 'space' && r.kind !== 'zone'; }).length;
   if (!f) return vSec('التكويد والمساقط', vEmpty('المشروع ده لسه ما اتجهّزش للتوثيق (كود المبنى والأدوار).') + (vR.runs(p.id) ? '<div style="text-align:center">' + vBtn('تجهيز المشروع', 'vOpenDoc(\'' + p.id + '\',\'coding\')', 'plus', '') + '</div>' : ''));
-  return vSec('التكويد والمساقط', vKpi([['الأدوار', (f.levels || []).length, 'layers'], ['الفراغات', sp, 'grid'], ['العناصر', el, 'box']]) + '<div class="muted">استيراد التكويد من مشروع Claude، والأدوار، والمساقط، وسجل العناصر. التكويد ده واحد للتوثيق قبل الأعمال وأثناء الأعمال.</div>', vBtn('فتح التكويد والمساقط', 'vOpenDoc(\'' + p.id + '\',\'coding\')', 'layers', ''));
+  return vSec('التكويد والمساقط', vKpi([['الأدوار', (f.levels || []).length, 'layers'], ['الفراغات', sp, 'grid'], ['العناصر', el, 'box']]) + '<div class="muted">استيراد التكويد من ملف، والأدوار، والمساقط، وسجل العناصر. التكويد ده واحد للتوثيق قبل الأعمال وأثناء الأعمال.</div>', vBtn('فتح التكويد والمساقط', 'vOpenDoc(\'' + p.id + '\',\'coding\')', 'layers', ''));
 }
 /** شاشة التوثيق بتتفتح للي التوثيق أو تعديل المقايسة من صلاحيته. */
 function vDocOk(pid) { return vR.tab(pid, 'photos') > 0 || vR.tab(pid, 'boq') >= 2; }

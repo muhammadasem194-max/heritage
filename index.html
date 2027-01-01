@@ -955,7 +955,7 @@ function renderPlans() {
     h += '<div class="muted">ارفع المسقط الأفقي للدور ده: PDF أو صورة. ملفات DWG صدّرها PDF من الأوتوكاد الأول.</div>';
   }
   h += '<div class="muted" style="margin-top:8px">الأحسن ترفع صورة (JPG أو PNG) مكتوب عليها أكواد الفراغات، لأن دي اللي الموظف بيفتحها وهو بيصوّر.</div><label>رفع مسقط</label><input type="file" accept=".pdf,image/*,.dwg,.dxf" onchange="uploadPlan(this)">';
-  h += '<div class="muted" style="margin-top:8px">التكويد نفسه بيتعمل في مشروع Claude، وبعدين تلصق النتيجة في كارت الاستيراد اللي فوق.</div></div>';
+  h += '<div class="muted" style="margin-top:8px">التكويد نفسه بيتعمل بره التطبيق، وبعدين تلصق النتيجة في كارت الاستيراد اللي فوق.</div></div>';
 
   if (!editSpaces && lv.proposal) editSpaces = proposalToEdit(lv.proposal);
   if (editSpaces) h += renderProposal(lv.proposal);
@@ -973,7 +973,7 @@ function renderPlans() {
     var pl = planSvg(lv.code, null, 'Boolean');
     var miss = sp.filter(function (s) { return !validPoly(s.poly); }).length;
     h += pl ? '<div class="muted" style="margin-top:8px">المسقط المرسوم من ملف التكويد' + (miss ? ' — ' + miss + ' فراغ لسه ملوش رسم' : '') + ':</div>' + pl
-      : '<div class="muted" style="margin-top:8px">الفراغات دي لسه ملهاش رسم على المسقط. اطلب من مشروع Claude يضيف poly لكل فراغ واستورد تاني، وساعتها المهندس هيدوس على الفراغ من المسقط.</div>';
+      : '<div class="muted" style="margin-top:8px">الفراغات دي لسه ملهاش رسم على المسقط. اطلب من اللي بيعمل التكويد يضيف poly لكل فراغ واستورد تاني، وساعتها المهندس هيدوس على الفراغ من المسقط.</div>';
   }
   h += '</div>';
   $('tab').innerHTML = h;
@@ -998,15 +998,15 @@ function impFiles(input) {
   r.readAsText(js, 'utf-8');
 }
 function renderImportCard() {
-  var h = '<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">📥 استيراد التكويد من مشروع Claude</h2>' +
-    '<div class="muted">اختار ملف الـ JSON (ممكن يبقى فيه كل الأدوار)، أو الصق رد Claude، والآب يعمل الأدوار والأكواد وفولدر لكل عنصر.</div></div>' +
+  var h = '<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">📥 استيراد التكويد من ملف</h2>' +
+    '<div class="muted">اختار ملف الـ JSON (ممكن يبقى فيه كل الأدوار)، أو الصق نص التكويد، والآب يعمل الأدوار والأكواد وفولدر لكل عنصر.</div></div>' +
     '<button class="btn ' + (IMP.open ? 'ghost' : '') + ' small" onclick="IMP.open=!IMP.open;renderPlans()">' + (IMP.open ? 'إخفاء' : 'استيراد') + '</button></div>';
   if (!IMP.open) return h + '</div>';
   h += '<label class="btn secondary block" style="margin-top:10px;cursor:pointer">📂 اختار الملفات (JSON + صور المساقط لو عايز)<input type="file" multiple accept=".json,application/json,.txt,image/*" style="display:none" onchange="impFiles(this)"></label>' +
     (IMP.file ? '<div class="muted" style="margin-top:4px"><span>الملف</span>: <b dir="ltr">' + esc(IMP.file) + '</b>' + (IMP.imgs.length ? ' · <span>صور</span>: ' + IMP.imgs.length : '') + '</div>' : '') +
     '<div class="muted" style="margin-top:8px">أو الصق هنا:</div>' +
     '<textarea id="impText" dir="ltr" style="min-height:120px;margin-top:4px;font-family:Consolas,monospace;font-size:12px" placeholder="{ &quot;building&quot;: &quot;B01&quot;, &quot;levels&quot;: [ ... ], &quot;rows&quot;: [ ... ] }" oninput="IMP.text=this.value;IMP.preview=null;IMP.file=\'\';IMP.imgs=[]">' + esc(IMP.text) + '</textarea>' +
-    '<div class="row" style="margin-top:8px"><button class="btn ghost small" onclick="copyRegisterForClaude()">📋 نسخ السجل الحالي لـ Claude</button><div class="grow"></div>' +
+    '<div class="row" style="margin-top:8px"><button class="btn ghost small" onclick="copyRegisterForClaude()">📋 نسخ السجل الحالي للتكويد</button><div class="grow"></div>' +
     '<button class="btn secondary" onclick="previewImport()">معاينة</button></div>';
   var pv = IMP.preview;
   if (pv) {
@@ -1021,7 +1021,7 @@ function renderImportCard() {
     pv.results.forEach(function (r) { cnt[r.status]++; if (r.pending) cnt.pending++; if (r.proposed) cnt.proposed++; });
     var kinds = {}; pv.results.forEach(function (r) { kinds[r.kind] = (kinds[r.kind] || 0) + 1; });
     h += '<div id="impKinds" style="margin-top:8px">' + Object.keys(KIND_AR).filter(function (k) { return kinds[k]; }).map(function (k) { return '<span class="chip"><span>' + KIND_AR[k] + '</span>: ' + kinds[k] + '</span>'; }).join('') + (cnt.proposed ? '<span class="chip warn"><span>مقترح</span>: ' + cnt.proposed + '</span>' : '') + '</div>';
-    h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '">' + cnt['جديد'] + ' جديد · ' + cnt['تحديث'] + ' تحديث · ' + cnt.pending + ' معلّق' + (pv.errors.length ? ' · ' + pv.errors.length + ' خطأ — صححهم في Claude والصق تاني' : '') + '</div>';
+    h += '<div class="alert ' + (pv.errors.length ? 'warn' : 'ok') + '">' + cnt['جديد'] + ' جديد · ' + cnt['تحديث'] + ' تحديث · ' + cnt.pending + ' معلّق' + (pv.errors.length ? ' · ' + pv.errors.length + ' خطأ — صححهم في نص التكويد والصق تاني' : '') + '</div>';
     h += '<div class="table-wrap" style="max-height:40vh"><table><tr><th>الكود</th><th>المرجع</th><th>الفئة</th><th>الحالة</th></tr>' + pv.results.map(function (r) {
       return '<tr><td class="code">' + esc(r.code || '—') + (r.proposed ? ' <span class="chip warn">مقترح</span>' : '') + '</td><td>' + esc(r.label) + (r.pending ? ' <span class="chip warn">⚠ ' + esc(r.pending) + '</span>' : '') + '</td><td>' + KIND_AR[r.kind] + '</td><td>' + r.status + '</td></tr>';
     }).join('') + '</table></div>';
@@ -1030,7 +1030,7 @@ function renderImportCard() {
   return h + '</div>';
 }
 function previewImport() {
-  if (!IMP.text.trim()) return alert('الصق رد Claude الأول');
+  if (!IMP.text.trim()) return alert('الصق نص التكويد الأول');
   busy('براجع الأكواد على القواعد…');
   api('previewImport', S.project.id, IMP.text).then(function (res) { IMP.preview = res; done(); renderPlans(); }).catch(fail);
 }
@@ -1070,7 +1070,7 @@ function copyRegisterForClaude() {
   var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
   var ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
   ta.remove();
-  if (ok) toast('اتنسخ السجل — الصقه في Claude علشان يكمل عليه');
+  if (ok) toast('اتنسخ السجل — ابعته للي بيعمل التكويد علشان يكمل عليه');
   else downloadJson();
 }
 
@@ -1253,7 +1253,7 @@ function renderCapture() {
   var c = S.capture;
   var h = '<div class="card"><h2>➕ عنصر مش موجود في التكويد</h2>';
   if (!c) {
-    h += '<div class="muted">لو لقيت في الموقع عنصر Claude ما كوّدوش: صوّره (من 1 لـ 4 صور) واختار بياناته، والآب يحسب الكود.</div>' +
+    h += '<div class="muted">لو لقيت في الموقع عنصر مش متكوّد: صوّره (من 1 لـ 4 صور) واختار بياناته، والآب يحسب الكود.</div>' +
       '<label class="btn block" style="margin-top:10px">التقط / اختار صور<input type="file" accept="image/*" capture="environment" multiple class="hide" onchange="pickPhotos(this)"></label>' +
       '<button class="btn ghost block" style="margin-top:8px" onclick="manualCapture()">تكويد يدوي من غير صور</button>';
     return h + '</div>';
