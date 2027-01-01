@@ -173,9 +173,9 @@
  * المسار الخفيف: شاشة الاختيار، والحضور والانصراف. مفيش هنا أي قاعدة ولا حساب للحضور:
  * الشاشة والبصمة والكاميرا من attend-me.js، والدخول من accounts.js، نفس الملفات اللي التطبيق الكامل بيستخدمها.
  */
-var FILES = ['base.js?v=62', 'icons.js?v=62', 'config.js?v=62', 'attend-core.js?v=62', 'attend-me.js?v=62', 'sb.js?v=62', 'accounts.js?v=62', 'refresh.js?v=62'];
+var FILES = ['base.js?v=64', 'icons.js?v=64', 'config.js?v=64', 'attend-core.js?v=64', 'attend-me.js?v=64', 'sb.js?v=64', 'accounts.js?v=64', 'refresh.js?v=64'];
 // الإجازات والسلف بينزلوا لما يتفتحوا بس، والتقرير الطبي لما يتفتح بس، علشان البصمة تفضل خفيفة
-var LEAVE = ['sector.js?v=62', 'attend-leaves.js?v=62'], REPORT = ['xlsx.js?v=62', 'photos.js?v=62'], ADVANCE = ['attend-adv.js?v=62'];
+var LEAVE = ['sector.js?v=64', 'attend-leaves.js?v=64'], REPORT = ['xlsx.js?v=64', 'photos.js?v=64'], ADVANCE = ['attend-adv.js?v=64'];
 var ATT_LITE = 1; // الحضور هنا بيطلب النهارده بس (attOnce في attend-me.js)
 var V = FILES[0].split('v=')[1], EN = document.documentElement.lang === 'en', DEMO = /[?&]mock=1/.test(location.search);
 if (EN) FILES.unshift('i18n.js?v=' + V); // الترجمة للي مختار الإنجليزي بس
