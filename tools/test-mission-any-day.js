@@ -107,21 +107,49 @@ function suite(E, tag) {
     same(nums(m), nums(o)); assert.strictEqual(noAny(m.sheet), JSON.stringify(o.sheet)); assert.strictEqual(row(m, SAT).off, 'free');
     ['2027-01-16', '2027-01-23'].forEach(function (d) { assert.strictEqual(row(m, d).off, 'free'); });
   });
+  var JAN1 = '2027-01-01';
+  ok(tag + 'جمعة 1/1 (قرار الإدارة): مأمورية اتطلبت النهارده أو لحد 7 أيام بعدها = يوم زيادة واحد مدفوع', function () {
+    [[JAN1, '20:00'], ['2027-01-02', '00:30'], ['2027-01-08', '09:00']].forEach(function (w) {
+      var st = mem(), r = E.attHandle(st, ME, 'leaveRequest', { leave: { type: 'mission', from: JAN1, to: JAN1, note: 'مأمورية وهمية' } }, { date: w[0], time: w[1], mins: 0, iso: '' }, EX);
+      assert.strictEqual(r.days, 1, w[0]); assert.strictEqual(st.leaves()[0].requested, w[0] + ' ' + w[1]);
+      same(nums(month(E, st)), base, 'قبل الموافقة ما يتغيّرش حاجة');
+      decide(E, st, r.id, 'approved', w[0]); var m = month(E, st);
+      same(nums(m), plus(base, { extra: 1, extraDays: 1, mission: 1 }), w[0]);
+      assert.ok(row(m, JAN1).note.join(' ').indexOf('مأمورية في يوم إجازة: يوم زيادة') >= 0); assert.strictEqual(row(m, JAN1).absent, false);
+    });
+    assert.throws(function () { E.attHandle(mem(), ME, 'leaveRequest', { leave: { type: 'mission', from: JAN1, to: JAN1, note: 'x' } }, at('2027-01-09'), EX); }, /7 أيام/, 'بعد 7 أيام: القاعدة العادية');
+  });
+  ok(tag + 'جمعة 1/1: مأمورية من الخميس 31/12 للسبت 2/1 اتطلبت 1/1 = 3 أيام، والجمعة يوم زيادة', function () {
+    var st = mem({ skip: ['2027-01-02'] }), r = E.attHandle(st, ME, 'leaveRequest', { leave: { type: 'mission', from: '2026-12-31', to: '2027-01-02', note: 'x' } }, at(JAN1), EX);
+    assert.strictEqual(r.days, 3); decide(E, st, r.id, 'approved', JAN1);
+    var x = nums(month(E, st)); assert.strictEqual(x.extra, base.extra + 1); assert.strictEqual(x.mission, 2); assert.strictEqual(x.absent, base.absent); assert.strictEqual(x.salary, base.salary);
+  });
+  ok(tag + 'مأموريات متوافق عليها اتطلبت في ديسمبر (لحد 31/12 23:59) وبتغطي 1/1: زي الأول بالظبط، من غير يوم زيادة', function () {
+    [['2026-12-20 10:00', JAN1, JAN1], ['2026-12-31 23:59', '2026-12-31', '2027-01-02'], ['2026-12-28 09:00', '2026-12-30', '2027-01-03']].forEach(function (c, i) {
+      var st = mem({ skip: ['2027-01-02', '2027-01-03'] });
+      st.saveLeave({ id: 'LDEC' + i, email: ME, name: 'موظف', type: 'mission', from: c[1], to: c[2], days: E.attWorkDays(c[1], c[2], {}).length, salaryDays: 0, half: '', note: 'x', status: 'approved', requested: c[0], by: '', decided: c[0], reply: '' });
+      var m = month(E, st); assert.strictEqual(JSON.stringify(m), JSON.stringify(month(O, st)), c[0]);
+      assert.strictEqual(nums(m).extra, nums(month(E, mem({ skip: ['2027-01-02', '2027-01-03'] }))).extra, 'مفيش يوم زيادة ' + c[0]);
+      assert.strictEqual(E.attMissionAny(st.leaves()[0]), false);
+    });
+  });
 }
 
 ok('attLeaveDays: المأمورية بكل أيامها من ATT_MISSION_ANY_FROM، والباقي أيام عمل بس', function () {
   var st = { holidays: [{ from: HOL, to: HOL, title: 'عيد' }] }, NEW = '2027-01-05 10:00';
-  assert.strictEqual(C.ATT_MISSION_ANY_FROM, '2027-01-02');
+  assert.strictEqual(C.ATT_MISSION_ANY_FROM, '2027-01-01');
   assert.strictEqual(C.attLeaveDays({ type: 'mission', from: '2027-01-07', to: '2027-01-09', requested: NEW }, st).length, 3);
-  assert.strictEqual(C.attLeaveDays({ type: 'mission', from: '2027-01-07', to: '2027-01-09', requested: '2027-01-01 23:59' }, st).length, 2, 'اتطلبت قبل النشر: أيام العمل بس');
+  assert.strictEqual(C.attLeaveDays({ type: 'mission', from: '2027-01-07', to: '2027-01-09', requested: '2026-12-31 23:59' }, st).length, 2, 'اتطلبت قبل 1/1: أيام العمل بس');
   assert.strictEqual(C.attLeaveDays({ type: 'mission', from: '2027-01-07', to: '2027-01-09' }, st).length, 2, 'من غير تاريخ طلب: القديم');
-  assert.strictEqual(C.attLeaveDays({ type: 'mission', from: '2027-01-01', to: '2027-01-01', requested: NEW }, st).length, 0, 'يوم قبل النشر: القديم');
+  assert.strictEqual(C.attLeaveDays({ type: 'mission', from: '2026-12-25', to: '2026-12-25', requested: NEW }, st).length, 0, 'جمعة قبل 1/1: القديم');
+  assert.strictEqual(C.attLeaveDays({ type: 'mission', from: '2027-01-01', to: '2027-01-01', requested: NEW }, st).length, 1, 'جمعة 1/1 بتتحسب');
   assert.strictEqual(C.attLeaveDays({ type: 'annual', from: '2027-01-07', to: '2027-01-09' }, st).length, 2);
   assert.strictEqual(C.attLeaveDays({ type: 'mission', from: HOL, to: HOL, requested: NEW }, st).length, 1);
   assert.strictEqual(C.attLeaveDays({ type: 'mission', from: '2026-12-24', to: '2026-12-26', requested: NEW }, st).length, 2, 'قبل التاريخ: زي القديم');
   assert.throws(function () { C.attCheckLeave({ emp: { email: ME, name: 'x', active: true }, leave: { type: 'mission', from: '2026-12-25', to: '2026-12-25', note: 'x' }, settings: {}, leaves: [], now: at('2026-12-25'), byAdmin: true }); }, /إجازات أسبوعية/);
   var chk = function (from, to, now) { return C.attCheckLeave({ emp: { email: ME, name: 'x', active: true }, leave: { type: 'mission', from: from, to: to, note: 'x' }, settings: {}, leaves: [], now: at(now), byAdmin: true }); };
-  assert.throws(function () { chk('2027-01-01', '2027-01-01', '2027-01-02'); }, /إجازات أسبوعية/, 'جمعة قبل يوم النشر: زي القديم');
+  assert.throws(function () { chk('2026-12-25', '2026-12-25', '2027-01-01'); }, /إجازات أسبوعية/, 'جمعة قبل 1/1: زي القديم');
+  assert.strictEqual(chk('2027-01-01', '2027-01-01', '2027-01-02').days, 1, 'جمعة 1/1 اتطلبت 2/1: يوم');
   // 95 يوم بالتقويم و82 يوم عمل: الحد (90) بأيام العمل زي الأول، والأيام بكل الأيام من يوم النشر
   var long = chk('2027-01-02', '2027-04-06', '2027-01-02'); assert.strictEqual(C.attWorkDays('2027-01-02', '2027-04-06', {}).length, 82); assert.strictEqual(long.days, 95);
   assert.throws(function () { chk('2027-01-02', '2027-04-25', '2027-01-02'); }, /طويلة/, 'أكتر من 90 يوم عمل (وأقل من 120 يوم بالتقويم)');
