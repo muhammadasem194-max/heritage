@@ -24,8 +24,11 @@ function vTabPerm(p) {
   if (!l.length) return h + vSec('فريق المشروع', vEmpty('مفيش حد متعيّن على المشروع غير المدير.'), canProj() ? vBtn('التعيين', 'go(\'assign\')', 'edit', 'secondary') : '');
   h += vSec('أدوار الفريق', '<p class="muted" style="margin-top:0">كل دور ليه صلاحيات جاهزة. تغيير الدور بيرجّع صلاحيات الشخص للجاهزة بتاعة الدور الجديد.</p>' + l.map(function (x) {
     var cur = vPRole(pid, x.id), ks = ed ? Object.keys(VPR) : eng ? vTohOpts(pid, x.id) : Object.keys(VPR);
-    return vPRow(esc(x.n), esc(x.job), '<select class="vprs"' + (ed || eng && ks.length > 1 ? '' : ' disabled') + ' onchange="vRoleSet(' + q(pid) + ',' + q(x.id) + ',this.value,this)">' + ks.map(function (k) { return '<option value="' + k + '"' + (k === vPRole(pid, x.id) ? ' selected' : '') + '>' + VPR[k].n + '</option>'; }).join('') + '</select>');
+    return vPRow(esc(x.n), esc(x.job), '<select class="vprs" data-srch="0"' + (ed || eng && ks.length > 1 ? '' : ' disabled') + ' onchange="vRoleSet(' + q(pid) + ',' + q(x.id) + ',this.value,this)">' + ks.map(function (k) { return '<option value="' + k + '"' + (k === vPRole(pid, x.id) ? ' selected' : '') + '>' + VPR[k].n + '</option>'; }).join('') + '</select>');
   }).join(''));
+  var no = l.filter(function (x) { return vPrNone(pid, x.id); }); l = l.filter(function (x) { return no.indexOf(x) < 0; });
+  if (no.length) h += '<div class="alert info" style="margin-bottom:12px"><span>من غير صلاحيات في المشروع، فمش في الكروت اللي تحت:</span> <span class="nt">' + no.map(function (x) { return esc(x.n); }).join('، ') + '</span></div>';
+  if (!l.length) return h;
   h += '<div class="vprg">' + VTAB.map(function (t) {
     return vSec(t[1], l.map(function (x) {
       var r = vPRole(pid, x.id);
@@ -69,7 +72,7 @@ V.P.pdef = function () {
   if (!vR.head()) return vDeny(); V.title = 'الصلاحيات الجاهزة'; V.crumb = [['الرئيسية', 'home'], ['الصلاحيات الجاهزة']];
   var q = function (s) { return '\'' + s + '\''; };
   return vHero('الصلاحيات الجاهزة', 'أي مشروع جديد بياخد الصلاحيات دي أول ما يتعمل. المشاريع الموجودة ما بتتغيرش، وصلاحياتها بتتعدّل من تبويب «الصلاحيات» جوه كل مشروع.', vBtn('رجّع الأساسية', 'vRDefReset()', 'refresh', 'light')) +
-    '<div class="vprg">' + Object.keys(VPR).map(function (k) {
+    '<div class="vprg">' + Object.keys(VPR).filter(function (k) { return !VPR[k].none; }).map(function (k) {
       var a = vRDef(k);
       return vSec(VPR[k].n, VTAB.map(function (t) {
         if (t[0] === 'boq' && !VPR[k].a.boq) return vPRow(t[1], '', '<span class="muted vprl">' + ic('lock') + ' للمكتب الفني بس</span>');
@@ -100,7 +103,7 @@ function vLvOf(pid, p, k, val) {
   // الصلاحيات اللي على المشروع بتشتغل للي في إدارات المشروعات والإدارة الهندسية بس (in_sector على السيرفر)
   // reg: بيسجّل في المستندات والحصر (زي v36_tab). قسم العطاءات لأ
   var sec = vPpSec(p), n = sec && vAcc(pid, p.id)[k] || 0, up = function (x) { n = Math.max(n, x); }, eng = p.deps.some(function (x) { return isEng(x.id); }), reg = has('engineering') || has('eng_heritage') || has('eng_arch'), proc = has('procurement'), fin = has(vFinOn() ? 'finance' : 'procurement');
-  if (val != null && sec && !(k === 'boq' && !VPR[vPRole(pid, p.id)].a.boq)) n = val;
+  if (val != null && sec && !vPrNone(pid, p.id) && !(k === 'boq' && !VPR[vPRole(pid, p.id)].a.boq)) n = val;
   if (k === 'req') return n;
   if (k === 'rec') { if (proc && !vR.pcNew()) up(1); return n; } // على النظام الجديد: مستواه في المشتريات مش معروف هنا (vPpPc)
   if (k === 'buy') { if (proc || fin) up(2); return n; }
@@ -152,7 +155,7 @@ V.P.pperm = function () {
     var k = t[0], lv = sc.map(function (x) { return vLvOf(x.id, p, k); }), same = lv.every(function (x) { return x === lv[0]; }), can = {}, off = 0;
     sc.forEach(function (x) { var o = vPpOpts(x.id, p, k); if (o.length < 2) return off++; o.forEach(function (v) { can[v] = 1; }); });
     var opts = Object.keys(can).map(Number), now = same ? vPpTxt(k, lv[0]) : 'مختلف حسب المشروع', ch = s.ch[k];
-    if (!opts.length) return vPRow(t[1], !vPpSec(p) ? 'مش في إدارات المشروعات' : k === 'boq' && same && !lv[0] ? 'للمكتب الفني بس' : 'بحكم وظيفته', '<span class="muted vprl">' + ic('lock') + ' ' + now + '</span>');
+    if (!opts.length) return vPRow(t[1], !vPpSec(p) ? 'مش في إدارات المشروعات' : sc.every(function (x) { return vPrNone(x.id, p.id); }) ? 'دوره في المشروع من غير صلاحيات' : k === 'boq' && same && !lv[0] ? 'للمكتب الفني بس' : 'بحكم وظيفته', '<span class="muted vprl">' + ic('lock') + ' ' + now + '</span>');
     var cur = ch != null ? ch : same ? lv[0] : '';
     return vPRow(t[1], (ch != null ? 'دلوقتي: ' + now : '') + (off ? (ch != null ? ' · ' : '') + 'في ' + off + ' من مشاريعه وظيفته هي اللي بتحدد' : ''),
       '<select class="vprs" id="pp_k_' + k + '" onchange="vPpSet(\'' + k + '\',this.value)">' + (cur === '' || opts.indexOf(cur) < 0 ? '<option value="" selected>' + now + '</option>' : '') + opts.map(function (v) { return '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + vPpTxt(k, v) + '</option>'; }).join('') + '</select>');
