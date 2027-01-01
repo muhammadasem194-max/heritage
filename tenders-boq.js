@@ -393,8 +393,8 @@ function tnScnSave() {
     .then(function () { if (me()) vClose(); TN.scn = null; }, function (e) { if (!me()) return; if (tnAuth(e)) return vClose(); if (e.scn) return tnScnPaste(id, s.txt); b.disabled = false; b.removeAttribute('data-busy'); });
 }
 function tnSteps(id, c, t, w) {
-  var l = tnAll(c, 'step'), ok = l.filter(function (x) { return x.data.done; }).length, add = w ? '<span class="vacts">' + vBtn('سيناريو جديد', 'tnScnOpen(\'' + id + '\')', 'projects', 'secondary') + vBtn('إضافة خطوة', 'tnStepForm(\'' + id + '\')', 'plus', 'ghost') + '</span>' : '';
-  if (!l.length) return w ? vSec('السيناريو من الدحيح', tnScnBox(id, c)) : vSec('خطوات المعاينة', vEmpty('لسه مفيش خطوات.'));
+  var l = tnAll(c, 'step'), ok = l.filter(function (x) { return x.data.done; }).length, one = w ? vBtn('إضافة خطوة', 'tnStepForm(\'' + id + '\')', 'plus', 'ghost') : '', add = w ? '<span class="vacts">' + vBtn('سيناريو جديد', 'tnScnOpen(\'' + id + '\')', 'projects', 'secondary') + one + '</span>' : '';
+  if (!l.length) return w ? vSec('السيناريو من الدحيح', tnScnBox(id, c), one) : vSec('خطوات المعاينة', vEmpty('لسه مفيش خطوات.'));
   var on = tnS().on;
   return vSec('خطوات المعاينة', '<div class="vpw" style="margin-bottom:10px">' + vPct(ok / l.length * 100) + '<span><b class="vn">' + ok + '</b> / <b class="vn">' + l.length + '</b></span></div>' + l.map(function (x, i) {
     var a = '\'' + id + '\',\'' + x.id + '\'', b = x.data.boq && c.items[x.data.boq], k = on.order ? 'order' : x.id;
