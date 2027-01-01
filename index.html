@@ -318,6 +318,8 @@ window.addEventListener('error', function (e) {
   .emp-row select { width: 46%; flex: none; }
   .emp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .emp-two input[type=date] { -webkit-appearance: none; appearance: none; width: 100%; }
+  /* Safari على الآيفون بيحسب خانة التاريخ content-box غصب عن border-box، فبتطلع بره الشاشة. none بتوقف ده، و min-height علشان الخانة الفاضية ما تقصرش. الشرط ده آيفون وآيباد بس */
+  @supports (-webkit-touch-callout: none) { .tnf input[type=date] { -webkit-appearance: none; appearance: none; min-height: 46px; } }
   /* صور لسه بتترفع */
   .up-pics { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
   .up-pics.strip { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
