@@ -93,6 +93,8 @@ window.addEventListener('error', function (e) {
   label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
   input, select, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--card); color: var(--ink); }
   input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+  /* خانات التاريخ والوقت على الآيفون والآيباد: Safari بيديها عرض من جواها وبيحسبها content-box، فخانتين جنب بعض بيركبوا على بعض أو بيطلعوا بره الكارت. none بتخليها تمشي على width زي أي خانة، و min-height علشان الفاضية ما تقصرش. :where علشان أي قاعدة خاصة بشاشة تفضل هي اللي تكسب */
+  @supports (-webkit-touch-callout: none) { input:where([type=date], [type=time], [type=datetime-local], [type=month]) { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 46px; } input:where([type=date], [type=time], [type=datetime-local], [type=month])::-webkit-date-and-time-value { text-align: start; } }
   ::placeholder { color: var(--muted); opacity: .85; }
   textarea { min-height: 60px; resize: vertical; }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; font: inherit; font-weight: 600; border: 1px solid transparent; border-radius: 15px; padding: 10px 16px; cursor: pointer; background: var(--accent); color: var(--on-accent); text-decoration: none; }
@@ -318,8 +320,6 @@ window.addEventListener('error', function (e) {
   .emp-row select { width: 46%; flex: none; }
   .emp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .emp-two input[type=date] { -webkit-appearance: none; appearance: none; width: 100%; }
-  /* Safari على الآيفون بيحسب خانة التاريخ content-box غصب عن border-box، فبتطلع بره الشاشة. none بتوقف ده، و min-height علشان الخانة الفاضية ما تقصرش. الشرط ده آيفون وآيباد بس */
-  @supports (-webkit-touch-callout: none) { .tnf input[type=date] { -webkit-appearance: none; appearance: none; min-height: 46px; } }
   /* صور لسه بتترفع */
   .up-pics { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
   .up-pics.strip { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
