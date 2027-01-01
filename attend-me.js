@@ -5,7 +5,7 @@
 
 // ================= الاتصال =================
 var ATT = {
-  call: function (action, p, again, busyN) {
+  call: function (action, p, again, busyN, t0) { // t0: أول مرة البصمة دي اتبعتت، علشان الانتظار كله ليه حد واحد
     p = p || {};
     var sent = Date.now(), meN = ME_N;
     if (MOCK) return new Promise(function (res) { setTimeout(res, 150); }).then(function () { // ?dev=… في التجريبي = جهاز تاني
@@ -19,6 +19,12 @@ var ATT = {
     return getTok.then(function (t) {
       var body = JSON.stringify(Object.assign({}, p, { action: action, token: t.token, via: t.via, dev: attDevId(), devName: attDevName() }));
       sent = Date.now();
+      if (action === 'punch') {
+        if (t0 == null) t0 = attTick();
+        var rest = PUNCH_KEEP - (attTick() - t0);
+        if (rest < 20000) throw new Error('مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.'); // الوقت خلص والسيرفر رافض اللي قبلها: ما اتبعتتش
+        return attPunchSend(url, body, p, rest);
+      }
       return fetch(url, { method: 'POST', body: body, redirect: 'follow' })
         .then(function (r) { return r.text(); }, function () { throw new Error('مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.'); });
     }).then(function (t) {
@@ -26,22 +32,138 @@ var ATT = {
         // السيرفر ما عرفش حساب الشركة: نجدد الجلسة لوحدنا ونجرب تاني، من غير ما نطلّع الموظف بره
         if (!j.ok && j.code === 'AUTH' && SB.signedIn()) {
           if (again) throw new Error('السيرفر مش قادر يتأكد من حسابك دلوقتي. إنت لسه داخل — جرّب تاني بعد شوية.');
-          return SB.renew().then(function () { return ATT.call(action, p, true); });
+          return SB.renew().then(function () { return ATT.call(action, p, true, busyN, t0); });
         }
         // زحمة على السيرفر: مفيش حاجة اتكتبت، فبنستنى شوية ونعيد لوحدنا (السيرفر القديم بيرد برسالة جوجل)
         if (!j.ok && (j.code === 'BUSY' || /lock timeout|مهلة التأمين/i.test(j.error))) {
           busyN = busyN || 0;
-          if (busyN >= 2) throw new Error('السيرفر عليه زحمة دلوقتي، وما اتسجّلش حاجة. جرّب تاني بعد نص دقيقة.');
+          if (busyN >= 2 || t0 != null && attTick() - t0 > PUNCH_KEEP - PUNCH_WAIT) throw new Error('السيرفر عليه زحمة دلوقتي، وما اتسجّلش حاجة. جرّب تاني بعد نص دقيقة.');
           if (action === 'punch') busy('السيرفر عليه زحمة. بعيد المحاولة لوحدي، ما تقفلش التطبيق…');
-          return new Promise(function (res) { setTimeout(res, 2000 + Math.random() * 4000); }).then(function () { return ATT.call(action, p, again, busyN + 1); });
+          return new Promise(function (res) { setTimeout(res, 2000 + Math.random() * 4000); }).then(function () { return ATT.call(action, p, again, busyN + 1, t0); });
         }
+        // بصم تاني بعد بصمة ما اتأكدتش (حتى لو التطبيق اتقفل واتفتح)، والسيرفر بيقول إنها متسجّلة: بنسأله عنها قبل ما نقول «ما اتسجّلش»
+        var old = !j.ok && action === 'punch' && /مسجّل حضور بالفعل|مفيش تسجيل حضور مفتوح/.test(j.error) ? attDoubt() : null;
+        if (old && old.type === p.type) return attPunchFind(old).catch(function () { return null; }).then(function (r) {
+          if (r && r.rec) { attDoubtSet(null); return r.rec; }
+          throw r && !r.turn ? new Error(j.error) : attUnsure(old, r);
+        });
         if (!j.ok && j.code === 'DEVICE') { attDropMe(); devGate(true); throw new Error(j.error); }
         if (!j.ok) throw new Error((j.code === 'AUTH' ? 'AUTH: ' : '') + j.error);
-        if (action === 'me') attKeepMe(j.data, meN);
+        if (action === 'me') { attKeepMe(j.data, meN); attDoubtSee(j.data); }
         return attClock(j.data, sent);
       });
   }
 };
+
+// ---------- بصمة من غير رد ----------
+// الرد ممكن يضيع والبصمة متسجّلة. فبنسأل السيرفر (me) قبل ما نقول أي حاجة، وعمرنا ما بنبعتها تاني لوحدنا: وقتها هو وقت وصولها للسيرفر.
+// لو الموظف بصم تاني، السيرفر بيراجع آخر بصمة جوه القفل وبيرفض نفس النوع مرتين.
+// WAIT: بعدها بنبدأ نسأل والطلب الأصلي لسه ماشي. KEEP: الطلب الأصلي ما بيتقفلش قبلها، وهي حد الانتظار كله لو اتعاد بسبب زحمة. EVERY: بين الأسئلة، مش أسرع علشان زحمة الصبح. GAPS: مواعيد الأسئلة لو الطلب نفسه وقع.
+var PUNCH_WAIT = 40000, PUNCH_KEEP = 105000, PUNCH_ASK = 15000, PUNCH_EVERY = 20000, PUNCH_GAPS = [1500, 6000, 12000];
+/**
+ * البصمة اللي لسه من غير رد أكيد، محفوظة على الموبايل نص ساعة باسم الحساب: {type, who, d, srv, shift, y, pos, told}. y: المعروض وقتها كان يوم إمبارح.
+ * بتتحفظ مع الإرسال وبتتمسح مع الرد. لو التطبيق اتقفل في النص بنعرف نسأل عنها. مش بتتبعت منها أي حاجة، ومن غيرها مفيش أي طلب زيادة.
+ */
+var DOUBT_KEY = 'hc_punch', DOUBT_KEEP = 1800000;
+function attWho() { return String((SB.session() || {}).email || A.me && A.me.email || '').toLowerCase(); }
+function attDoubtSet(o) { try { if (o) localStorage.setItem(DOUBT_KEY, JSON.stringify(Object.assign({}, o, { t: undefined }))); else localStorage.removeItem(DOUBT_KEY); } catch (e) { } }
+function attDoubt() {
+  var o = null; try { o = JSON.parse(localStorage.getItem(DOUBT_KEY)); } catch (e) { }
+  if (!o) return null;
+  var age = Date.now() - o.d;
+  if (!(age >= 0 && age <= DOUBT_KEEP)) { attDoubtSet(null); return null; }
+  return o.who === attWho() ? o : null;
+}
+/** بيبعت البصمة، وبيرجّع نص رد السيرفر. لو الرد اتأخر أو ضاع: بيدوّر عليها، والرد الأصلي لو وصل في أي وقت بيتاخد. */
+function attPunchSend(url, body, p, rest) {
+  var seen = (A.me && A.me.today || []).slice(-1)[0], was = attDoubt(), off = navigator.onLine === false, stop = new AbortController();
+  var at = { type: p.type, who: attWho(), t: attTick(), d: Date.now(), srv: ATT_CLOCK ? Date.now() + ATT_CLOCK.lo : 0, shift: A.me && A.me.shift || '', y: !!seen && !!A.me.now && seen.date < A.me.now.date, pos: [p.pos] };
+  attDoubtSet(was && was.type === at.type ? Object.assign({}, was, { pos: was.pos.concat(at.pos) }) : at);
+  return new Promise(function (ok, no) {
+    var over = false, dead = false, left = 0, run = 0, timer = setTimeout(ask, PUNCH_WAIT);
+    // اللي لسه ما وصلش لحد هنا ما يوصلش بعد ما نقول للموظف. وبعدها سؤال أخير، ممكن تكون وصلت في آخر لحظة
+    var limit = setTimeout(function () { dead = true; left = 1; stop.abort(); ask(); }, rest);
+    function end(f, v) { if (over) return; over = true; clearTimeout(timer); clearTimeout(limit); f(v); }
+    fetch(url, { method: 'POST', body: body, redirect: 'follow', signal: stop.signal }).then(function (r) { return r.text(); }).then(function (t) {
+      var j = JSON.parse(t); if (typeof j.ok !== 'boolean') throw 0;
+      if (!over) attDoubtSet(j.ok ? null : was);
+      end(ok, t);
+    }).catch(function () {
+      if (over || dead) return;
+      if (off && navigator.onLine === false) { attDoubtSet(was); return end(no, new Error('مفيش اتصال بالنت، أو سيرفر الحضور مش بيرد. جرّب تاني.')); } // مفيش نت من الأول: ما اتبعتتش
+      dead = true; left = PUNCH_GAPS.length; ask();
+    });
+    function ask() {
+      if (over) return;
+      var mine = ++run;
+      busy('الرد اتأخر. بتأكد من السيرفر إن البصمة وصلت، ما تقفلش التطبيق…');
+      (function look(n) {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          var last = dead && --left <= 0;
+          attPunchFind(at).catch(function () { return null; }).then(function (r) {
+            if (over) return;
+            if (r && r.rec) { attDoubtSet(null); return end(ok, JSON.stringify({ ok: true, data: r.rec })); }
+            if (mine !== run) return; // الطلب وقع أو اتقفل في النص: الأسئلة بدأت من جديد
+            if (last) return end(no, attUnsure(at, r));
+            look(n + 1);
+          });
+        }, dead || !n ? PUNCH_GAPS[n] : PUNCH_EVERY);
+      })(0);
+    }
+  });
+}
+/** رسالة البصمة اللي ما اتأكدتش. r: آخر رد من attPunchFind، أو null لو السيرفر ما ردّش. */
+function attUnsure(at, r) {
+  var s = new Date(at.srv || at.d), m = s.getHours() * 60 + s.getMinutes();
+  var turn = r ? r.turn : attTurned(at, m, m + (Date.now() - at.d) / 60000), o = r && turn && attDoubt();
+  if (o) attDoubtSet(Object.assign(o, { told: 1 }));
+  return Object.assign(new Error(turn ? r || at.type === 'in' ? ATT_TURN : 'النت ضعيف أو مقطوع، وما قدرناش نسأل السيرفر. ممكن تكون اتسجّلت. لما النت يرجع افتح الحضور: لو لسه مكتوب إنك حاضر، سجّل الانصراف. غير كده راجع الموارد البشرية.' : r ? 'السيرفر ردّ، والبصمة لسه مش ظاهرة عنده. سجّل تاني دلوقتي. لو الأولى كانت وصلت، مش هتتسجّل مرتين.'
+    : 'النت ضعيف أو مقطوع، وما قدرناش نسأل السيرفر. ممكن تكون اتسجّلت. ما تسجّلش تاني قبل ما تشوف حالتك: لما النت يرجع افتح الحضور، ولو لسه مش متسجّلة سجّل تاني.'), { unsure: true });
+}
+var ATT_TURN = 'ممكن تكون اتسجّلت، بس يوم الشغل اتبدّل ومش هينفع نتأكد من هنا. ما تسجّلهاش تاني، وراجع الموارد البشرية.';
+/**
+ * السيرفر بدّل اليوم المعروض بين from و to (بالدقايق)، فالبصمة ممكن تكون متسجّلة ومش ظاهرة؟ نفس حدود shiftToday في attend-core.js:
+ * المسائي 12 الضهر بس. الانصراف نص الليل و6 الصبح. الحضور نص الليل، بس من غير شيفت بيفضل ظاهر لحد 6 الصبح لأن يومه لسه مفتوح.
+ * يوم تغيير الشيفت: shift (من رد السيرفر دلوقتي) غير اللي وقت الإرسال = أي حد من التلاتة. وآخر ليلة مسائي (y) بتتقفل 12 الضهر.
+ */
+function attTurned(at, from, to, shift) {
+  var past = function (b) { return Math.floor((to - b) / 1440) > Math.floor((from - b) / 1440); };
+  if (shift != null && shift !== at.shift) return past(0) || past(ATT_OUT_LATE) || past(720);
+  if (at.y && past(720)) return true;
+  if (at.shift === 'night') return past(720);
+  return at.type === 'out' ? past(0) || past(ATT_OUT_LATE) : past(0) && (!!at.shift || (to % 1440 + 1440) % 1440 >= ATT_OUT_LATE);
+}
+/** البصمة at على السيرفر؟ {rec} موجودة، {turn: true} اليوم اتبدّل ومش ظاهرة، {} مش موجودة. بيفشل لو السيرفر ما ردّش أو لو ده حساب تاني. */
+function attPunchFind(at) {
+  var timer, late = new Promise(function (x, no) { timer = setTimeout(function () { no(new Error('late')); }, PUNCH_ASK); });
+  return Promise.race([ATT.call('me', { lite: 1 }), late]).then(function (me) {
+    clearTimeout(timer);
+    if (String(me.email).toLowerCase() !== at.who) throw new Error('who');
+    return attDoubtIn(at, me);
+  }, function (e) { clearTimeout(timer); throw e; });
+}
+/** بيدوّر على at في رد me: آخر بصمة، نفس النوع والموقع واليوم، ومن ساعة ما اتبعتت. الأوقات كلها بساعة السيرفر. */
+function attDoubtIn(at, me) {
+  var abs = function (r) { return Date.parse(r.date + 'T00:00:00Z') / 60000 + r.mins; }; // بصمة بعد نص الليل بتيجي بتاريخ إمبارح و+1440
+  var iso = Date.parse(me.now.iso) || 0, now = abs(me.now) + iso % 60000 / 60000;
+  // عدّى قد إيه من الإرسال: بوقت السيرفر أو ساعة الموبايل، الأقل فيهم (الساعة ممكن تتقدّم في النص). والعدّاد أقل حد، لأنه بيقف والموبايل نايم
+  var low = at.t == null ? 0 : attTick() - at.t, l = [Date.now() - at.d, at.srv && iso ? iso - at.srv : -1e9].filter(function (x) { return x >= low - 5000; });
+  var sent = now - (l.length ? Math.min.apply(null, l) : low) / 60000, from = Math.max(Math.floor(sent - 5 / 60), Math.floor(sent / 1440) * 1440);
+  var r = (me.today || []).slice(-1)[0];
+  var here = r && at.pos.some(function (p) { var n = attNearest(me.sites || [], +p.lat, +p.lng); return !!n && String(n.site.id) === String(r.siteId); });
+  if (r && r.type === at.type && here && abs(r) >= from && abs(r) <= now) return { rec: r };
+  if (at.type === 'out' && r && r.type === 'in' && abs(r) <= sent) return {}; // لسه حاضر من قبل الإرسال: الانصراف ما وصلش، وينفع يتسجّل
+  return attTurned(at, sent, now, me.shift || '') ? { turn: true } : {};
+}
+/** رد me وصل (بيتطلب أصلًا مع فتح الشاشة) وفيه بصمة محفوظة ما اتأكدتش: بنشوفها فيه، من غير طلب زيادة. */
+function attDoubtSee(me) {
+  var at = ATT_SENDING ? null : attDoubt();
+  if (!at || String(me.email).toLowerCase() !== at.who) return;
+  var r = attDoubtIn(at, me);
+  if (r.rec) { attDoubtSet(null); toast('✔ اتسجّل ' + (at.type === 'in' ? 'الحضور' : 'الانصراف') + ' ' + r.rec.time + ' — ' + r.rec.siteName, 5000); }
+  else if (r.turn && !at.told) { attDoubtSet(Object.assign(at, { told: 1 })); alert('البصمة لسه ما اتأكدتش:\n' + ATT_TURN); }
+}
 
 // ================= جهاز واحد لكل حساب =================
 /** رقم الجهاز ده: بيتعمل مرة واحدة ويفضل على الجهاز (تسجيل الخروج ما بيمسحوش). */
@@ -482,6 +604,7 @@ function attPunch(type, input) {
     ATT_SENDING = false; done();
     var msg = e && e.message || String(e);
     if (/^AUTH:/.test(msg)) return fail(e);
+    if (e && e.unsure) { A.next = null; A.stale = true; alert('البصمة لسه ما اتأكدتش:\n' + msg); return attAgain(); } // الشاشة بتتحدّث من السيرفر
     if (used) A.next = null; // اتطلب قبل ما البصمة تتبعت
     if (A.next) setTimeout(attSettle, 0); else if (A.stale && used) attAgain();
     if (e && e.why) attTellRefused(type, e);
