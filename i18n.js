@@ -1463,7 +1463,7 @@
     'الدحيح بيحدد خطوات المعاينة على أكواد الأماكن، والمهندس يتتبعها في الموقع.': 'El-Dahih sets the inspection steps on the place codes, and the engineer follows them on site.',
     'المستندات والمقايسة مش بيروحوا للدحيح لحد ما المالك يحدد يشوف إيه منهم. اربط الخطوات بالبنود من «تعديل» بعد ما تتسجل.': 'Documents and the BOQ are not sent to El-Dahih until the owner decides what it may see. Link steps to items from Edit after they are saved.',
     'الأماكن لسه ما اتكوّدتش، فالخطوات هتبقى عامة. الأحسن ترفع التكويد من «المعاينة» الأول.': 'Places are not coded yet, so the steps will be general. It is better to upload the coding from Inspection first.',
-    'فيه اسم العطاء وأكواد الأماكن بس.': 'It holds only the tender name and the place codes.',
+    'فيه رقم العطاء واسمه والجهة وميعاد التقديم، وأكواد الأماكن ونوعها. من غير مستندات ولا مقايسة.': 'It holds the tender number and name, the client, the submission date, and the place codes and types. No documents or BOQ.',
     'فيها لينك أو علامة < أو >. اطلب من الدحيح يشيلها.': 'has a link or a < or > sign. Ask El-Dahih to remove it.',
     'اقرا كل خطوة قبل ما تعتمد. التطبيق ما بيعرفش لو فيها سعر أو طلب غريب.': 'Read every step before you approve. The app cannot tell if one holds a price or an odd request.',
     'اعتمد السيناريو': 'Approve scenario',
