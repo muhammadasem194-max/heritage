@@ -1,9 +1,9 @@
 /**
  * node tools/test-punch-remind.js
  * تذكير البصمة في التطبيق: سطر «شغّل الإشعارات» في الحضور، والضغطة على الإشعار، وشاشة الإعداد. Chrome مخفي وبيانات وهمية، ومفيش أي اتصال حقيقي. SHOT=فولدر لصور الشاشة.
- * الأساس للمقارنة (نفس الطلبات والملفات ومكان الزرار): BASE، أو cf67769 (كل اللي نازل معاه من غير التذكير).
+ * الأساس للمقارنة (نفس الطلبات والملفات ومكان الزرار): BASE، أو f0ef54d (كل اللي نازل معاه من غير التذكير).
  */
-var assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm'), X = require('./chrome-lab.js'), wait = X.wait, SHOT = process.env.SHOT, BASE = process.env.BASE || 'cf67769', n = 0;
+var assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm'), X = require('./chrome-lab.js'), wait = X.wait, SHOT = process.env.SHOT, BASE = process.env.BASE || 'f0ef54d', n = 0;
 function eq(t, a, b) { assert.deepStrictEqual(a, b, t); n++; }
 var IDLE = 'document.getElementById("overlay").style.display!=="flex"', ROW = '!!document.getElementById("pushRow")', NOW = files(), OLD = files(BASE), CLEAN = process.env.V ? console.log : function () { };
 function files(rev) { return X.files(rev); }

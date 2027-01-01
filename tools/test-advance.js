@@ -3,7 +3,7 @@
  * السلف في مسار الحضور على 390×844 في Chrome مخفي ببروفايل مؤقت. السيرفر هنا في الذاكرة بنفس قواعد phase32c (المتجربة على Postgres في heritage-server: tests/my-advances.test.js). كل البيانات وهمية.
  * SHOT=<فولدر> بيحفظ صور الشاشات. OLD=<commit> نسخة المقارنة. NEW=<commit> يشغّل نفس الاختبار على commit قديم بدل ملفات الفولدر (لازم يفشل قبل الإصلاح).
  */
-var assert = require('assert'), cp = require('child_process'), path = require('path'), X = require('./chrome-lab.js'), wait = X.wait, OLD = process.env.OLD || 'd758f83', SHOT = process.env.SHOT, n = 0;
+var assert = require('assert'), cp = require('child_process'), path = require('path'), X = require('./chrome-lab.js'), wait = X.wait, OLD = process.env.OLD || 'ce11e81', SHOT = process.env.SHOT, n = 0;
 var EM = X.PROFILE.email, W = 'قيد المراجعة', FREE = '$("overlay").style.display!=="flex"', ATT = 'window.A&&A.me&&document.querySelector("#attBody input[type=file]")&&' + FREE, TAB = 'document.querySelector("#ltTabs button:nth-child(3)")', LIST = '$("advBody")&&ADV.list&&!ADV.r&&' + FREE;
 var ok = function (t, v) { assert.ok(v, t); n++; }, eq = function (t, a, b) { assert.deepStrictEqual(a, b, t); n++; };
 var MOVED = 'الطلب اتعدّل بعد ما فتحته. راجع البيانات الجديدة وبعدها اختار تاني.';

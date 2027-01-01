@@ -3,7 +3,7 @@
  * الأدوار الجديدة في المشروع (فرد أمن، مسؤول مخازن، بوفيه): الاختيار في التعيين، والقفل في كل شاشة صلاحيات، ونسخة v60 القديمة لما تلاقيهم.
  * Chrome مخفي ببيانات وهمية. قواعد القاعدة متجربة لوحدها في supabase/phaseNN_test.sql.
  */
-var assert = require('assert'), path = require('path'), X = require('./chrome-lab.js'), OLD = '3ab55bc', SHOT = process.env.SHOT, n = 0;
+var assert = require('assert'), path = require('path'), X = require('./chrome-lab.js'), OLD = '50029cb', SHOT = process.env.SHOT, n = 0;
 var SIX = ['مدير مكتب فني بالموقع', 'مهندس مكتب فني', 'مهندس تنفيذ بالموقع', 'أخصائي ترميم', 'مشرف ترميم', 'مشرف موقع'], NEW = ['فرد أمن', 'مسؤول مخازن', 'بوفيه'], KEYS = ['toh', 'toe', 'sup', 'spec', 'fore', 'svr', 'guard', 'store', 'buffet'];
 var DEP = { head: ['projects', 'admin'], gd: ['projects', 'employee'], st: ['projects', 'employee'], bf: ['projects', 'employee'], fr: ['restoration', 'employee'], nw: ['projects', 'employee'] };
 var NM = { head: 'رئيس تجربة', gd: 'موظف أول', st: 'موظف تاني', bf: 'موظف تالت', fr: 'مشرف تجربة', nw: 'موظف جديد' }, PRJ = [{ id: 'PX', name: 'مشروع أ' }, { id: 'PY', name: 'مشروع ب' }];
