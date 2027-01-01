@@ -173,9 +173,9 @@
  * المسار الخفيف: شاشة الاختيار، والحضور والانصراف. مفيش هنا أي قاعدة ولا حساب للحضور:
  * الشاشة والبصمة والكاميرا من attend-me.js، والدخول من accounts.js، نفس الملفات اللي التطبيق الكامل بيستخدمها.
  */
-var FILES = ['base.js?v=61', 'icons.js?v=61', 'config.js?v=61', 'attend-core.js?v=61', 'attend-me.js?v=61', 'sb.js?v=61', 'accounts.js?v=61', 'refresh.js?v=61'];
+var FILES = ['base.js?v=60', 'icons.js?v=60', 'config.js?v=60', 'attend-core.js?v=60', 'attend-me.js?v=60', 'sb.js?v=60', 'accounts.js?v=60', 'refresh.js?v=60'];
 // الإجازات بتنزل لما تتفتح بس، والتقرير الطبي لما يتفتح بس، علشان البصمة تفضل خفيفة
-var LEAVE = ['sector.js?v=61', 'attend-leaves.js?v=61'], REPORT = ['xlsx.js?v=61', 'photos.js?v=61'];
+var LEAVE = ['sector.js?v=60', 'attend-leaves.js?v=60'], REPORT = ['xlsx.js?v=60', 'photos.js?v=60'];
 var ATT_LITE = 1; // الحضور هنا بيطلب النهارده بس (attOnce في attend-me.js)
 var V = FILES[0].split('v=')[1], EN = document.documentElement.lang === 'en', DEMO = /[?&]mock=1/.test(location.search);
 if (EN) FILES.unshift('i18n.js?v=' + V); // الترجمة للي مختار الإنجليزي بس
