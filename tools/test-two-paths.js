@@ -348,7 +348,7 @@ T.leaves = async function () {
       L.me = Object.assign({}, X.ME, { balance: BAL, leaves: [ONE] }, boss ? { leaveApprover: true, pendingLeaves: 1 } : {});
       await L.go(url); await L.until(light ? CHOICE : HOME); var out = {};
       if (light) {
-        await wait(1200); L.hits.length = 0; await L.ev('openAttend();0'); await L.until(READY); assert.ok(!await L.ev('!!window.LV')); assert.ok(await L.ev('$("ltTabs").textContent') === 'الحضور والانصرافالإجازات' + (boss ? ' (1)' : ''));
+        await wait(1200); L.hits.length = 0; await L.ev('openAttend();0'); await L.until(READY); assert.ok(!await L.ev('!!window.LV')); assert.ok(await L.ev('$("ltTabs").textContent') === 'الحضور والانصرافالإجازات' + (boss ? ' (1)' : '') + 'السلف');
         await L.ev('$("ltTabs").children[1].click()');
       } else await L.ev('go("leaves");0');
       await L.until('$("lvBody")&&$("lvBody").innerHTML&&$("overlay").style.display!=="flex"'); out.mine = await L.ev('$("lvBody").innerHTML');

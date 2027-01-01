@@ -7,7 +7,7 @@
 var VER = '60', LIGHT = 'heritage-v' + VER, APP = 'heritage-app-v' + VER, NET_WAIT = 4000;
 // ملفات النسخة دي اللي الصفحة نزّلتها قبل ما طقم التطبيق يكمل: بتتحفظ هنا (بعد فحص البصمة)، والطقم بياخدها من هنا بدل ما يطلبها من النت تاني
 var PART = APP + '-part';
-var LIGHT_JS = ['base.js', 'icons.js', 'config.js', 'attend-core.js', 'attend-me.js', 'sb.js', 'accounts.js', 'refresh.js', 'push.js', 'sector.js', 'attend-leaves.js', 'xlsx.js', 'photos.js'];
+var LIGHT_JS = ['base.js', 'icons.js', 'config.js', 'attend-core.js', 'attend-me.js', 'sb.js', 'accounts.js', 'refresh.js', 'push.js', 'sector.js', 'attend-leaves.js', 'attend-adv.js', 'xlsx.js', 'photos.js'];
 var LIGHT_FILES = ['light.html', 'logo.svg'].concat(LIGHT_JS.map(ver));
 var APP_JS = ['i18n.js', 'coding.js', 'drive.js', 'attend.js', 'chat.js', 'upload.js', 'pdf.js', 'plan.js', 'boq.js', 'labor.js', 'safety.js', 'posts.js', 'sheets.js', 'payroll.js', 'projrep.js', 'ui.js', 'v36-core.js', 'v36-ui.js', 'v36-hr.js', 'v36-proj.js', 'v36-proc.js', 'v36-perm.js', 'v36-ext.js', 'v36-org.js', 'tenders.js'];
 var APP_FILES = ['index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'hero1.jpg', 'lh-top.jpg', 'lh-mark.jpg', 'logo-dark.svg'].concat(APP_JS.map(ver));

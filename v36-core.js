@@ -287,7 +287,6 @@ function vTabLv0(pid, k) {
   if (viewsAllProjects()) up(vR.adm('techoffice') ? VPR.toh.a[k] : vR.adm('engineering') && k !== 'plan' && k !== 'team' && k !== 'photos' ? 2 : 1);
   return n;
 }
-var VROLE = { mgr: 'مدير المشروع', head: 'رئيس قطاع المشروعات', proc: 'مدير المشتريات', fin: 'المدير المالي', hr: 'مدير الموارد البشرية', sup: 'عضو مجلس إدارة بس' };
 /** دورة الاعتماد المؤقتة. المستخدم بيغيّرها من «دورة الاعتماد». */
 var VFLOW = [['req', 'اعتماد طلب الاحتياج', 'mgr'], ['po', 'اعتماد أمر الشراء', 'fin'], ['rec', 'اعتماد استلام المواد', 'mgr'], ['inv', 'اعتماد فاتورة المورد', 'fin'], ['exp', 'اعتماد المصروف', 'fin'], ['bud', 'اعتماد ميزانية المشروع', 'head'], ['doc', 'اعتماد المستند الفني', 'mgr'], ['log', 'اعتماد تقرير الموقع اليومي', 'mgr'], ['mov', 'اعتماد كمية منفذة', 'mgr'], ['adv', 'الموافقة الأولى على السلفة', 'hr'], ['adv2', 'الاعتماد النهائي للسلفة', 'fin'], ['pays', 'اعتماد كشف المرتبات', 'fin']].filter(function (x) { return !vOff(x[0]); });
 /** لو الإدارة المالية مقفولة: اعتمادات المرتبات والسلف بتروح للموارد البشرية، والباقي للمشتريات. */
@@ -310,7 +309,6 @@ function vNote() { }
 // ================= أشكال صغيرة =================
 var VST = { 'معتمد': 'ok', 'مكتمل': 'ok', 'نشط': 'ok', 'مغلق': 'ok', 'مدفوعة': 'ok', 'تم الصرف': 'ok', 'استلام كامل': 'ok', 'مسلمة': 'ok', 'ساري': 'ok', 'قيد التنفيذ': 'run', 'قيد المعالجة': 'run', 'استلام جزئي': 'run', 'مدفوعة جزئيًا': 'run', 'موافقة أولى': 'run', 'قيد المراجعة': 'wait', 'قيد التجهيز': 'wait', 'تحت الصيانة': 'wait', 'متوسطة': 'wait', 'قرب يخلص': 'wait', 'مرفوض': 'bad', 'ملغى': 'bad', 'متوقف': 'bad', 'مفتوح': 'bad', 'عالية': 'bad', 'منتهي': 'bad', 'متأخر': 'bad' };
 function vB(s) { return s ? '<span class="vb ' + (VST[s] || '') + '">' + esc(s) + '</span>' : ''; }
-function vMoney(n) { return '<span class="nt vn" dir="ltr">' + (Math.round(n * 100) / 100).toLocaleString('en-US') + '</span> <small>ج.م</small>'; }
 function vN(n) { return '<span class="nt vn" dir="ltr">' + (Math.round((+n || 0) * 100) / 100).toLocaleString('en-US') + '</span>'; }
 function vDate(d) { return d ? '<span class="nt vn" dir="ltr">' + String(d).slice(0, 10).split('-').reverse().join('/') + '</span>' : '—'; }
 /** المسار ده ينفع يتفتح للحساب ده؟ لو لأ، اللينك بيظهر كلام عادي بدل ما يودّي لصفحة مقفولة. */
@@ -363,7 +361,6 @@ function vCsv(name, heads, rows) {
   saveFile(xlsxBlob([{ name: 'البيانات', heads: [0], rows: [heads.map(function (h) { return vText(String(h)); })].concat(rows.map(function (r) { return r.map(function (c) { var t = vText(String(c == null ? '' : c)), n = t.replace(/,/g, '').replace(/ ج\.م$/, ''); return /^-?\d+(\.\d+)?$/.test(n) && n.length < 12 && !/^0\d/.test(n) ? +n : t; }); })), widths: heads.map(function () { return 20; }) }]), safeFile(name) + '.xlsx');
   toast('✔ الملف اتحمّل', 2500);
 }
-function vNum(s) { s = String(s == null ? '' : s).replace(/[٠-٩]/g, function (c) { return c.charCodeAt(0) - 0x660; }).replace(/[,\s٬]/g, '').replace('٫', '.'); return s === '' ? null : /^-?\d+(\.\d+)?$/.test(s) ? +s : NaN; }
 function vNorm(s) { return boqNorm(String(s || '')).toLowerCase(); }
 function vSum(l, f) { return l.reduce(function (a, x) { return a + (+f(x) || 0); }, 0); }
 
@@ -497,7 +494,7 @@ function vDetail(c, id) {
   if (!vSees(c, r)) return vDeny();
   var st = t.steps ? t.steps(r).filter(function (s) { return s.can; }) : [], ed = t.edit ? t.edit(r) : true, price = vR.price(r.project), why = t.wait ? t.wait(r) : '';
   return '<section class="card vdh"><div class="vdh-i">' + ic(t.ic) + '</div><div class="grow"><div class="vdh-c"><span class="code">' + esc(r.id) + '</span> ' + vB(r.status) + (t.badge ? t.badge(r) : '') + '</div><h2 class="nt">' + esc(t.name(r)) + '</h2><div class="muted">' + t.one + (r.project ? ' · <span class="nt">' + esc(vProjName(r.project)) + '</span>' : '') + '</div></div><div class="vacts no-print">' +
-    st.map(function (s, i) { return vBtn(s.l, 'vStep(\'' + c + '\',\'' + jsArgP(id) + '\',\'' + s.id + '\')', s.ic || 'check', s.bad ? 'ghost danger' : i ? 'secondary' : ''); }).join('') + (ed ? vBtn('تعديل', 'vForm(\'' + c + '\',\'' + jsArgP(id) + '\')', 'edit', 'ghost') : '') + (t.print !== false ? vBtn('طباعة', 'vPrint(\'' + c + '\',\'' + jsArgP(id) + '\')', 'print', 'ghost') : '') + (t.del && t.del(r) ? vBtn('حذف', 'vDel(\'' + c + '\',\'' + jsArgP(id) + '\')', 'trash', 'ghost danger') : '') + '</div></section>' +
+    st.map(function (s, i) { return vBtn(s.l, 'vStep(\'' + c + '\',\'' + jsArgP(id) + '\',\'' + s.id + '\'' + (t.stepRpc ? ',' + r._v : '') + ')', s.ic || 'check', s.bad ? 'ghost danger' : i ? 'secondary' : ''); }).join('') + (ed ? vBtn('تعديل', 'vForm(\'' + c + '\',\'' + jsArgP(id) + '\')', 'edit', 'ghost') : '') + (t.print !== false ? vBtn('طباعة', 'vPrint(\'' + c + '\',\'' + jsArgP(id) + '\')', 'print', 'ghost') : '') + (t.del && t.del(r) ? vBtn('حذف', 'vDel(\'' + c + '\',\'' + jsArgP(id) + '\')', 'trash', 'ghost danger') : '') + '</div></section>' +
     (why ? '<div class="alert warn">' + why + '</div>' : '') + (r.reply ? '<div class="alert ' + (r.status === 'مرفوض' ? 'err' : 'ok') + '">ملاحظة الاعتماد: <span class="nt">' + esc(r.reply) + '</span></div>' : '') +
     vSec('البيانات', vKV(t.fields.filter(function (f) { return f.t !== 'lines' && !f.noshow && (!f.price || price) && (!f.show || f.show(r)); }).map(function (f) { return [f.l, vShow(f, r)]; }).concat([r.by ? ['سجّله', vPerson(r.by) ? '<span class="nt">' + esc(vPName(r.by)) + '</span>' : esc(r.by)] : null]))) +
     t.fields.filter(function (f) { return f.t === 'lines'; }).map(function (f) { return vSec(f.l, vLinesShow(f, r, price)); }).join('') + (t.extra ? t.extra(r) : '') + vTrail(c, id);
@@ -535,7 +532,8 @@ function vDel(c, id) {
 }
 
 // ---------- خطوات الاعتماد ----------
-function vStep(c, id, sid) {
+/** ver: نسخة السجل المرسومة قدّام اللي بيوافق (الأنواع اللي ليها stepRpc)، مش اللي اتحمّلت بعدها في الخلفية. */
+function vStep(c, id, sid, ver) {
   var t = V.T[c], r = vGet(c, id), s = t.steps(r).filter(function (x) { return x.id === sid && x.can; })[0];
   if (!s) return toast('الخطوة دي مش متاحة دلوقتي.', 3000);
   if (s.self !== false && r.by === vMe() && !vR.sup()) return toast('اللي سجّل الطلب ما يعتمدوش بنفسه. الاعتماد عند: ' + (s.who || 'المسؤول'), 4500);
@@ -543,7 +541,7 @@ function vStep(c, id, sid) {
   var err = s.check && s.check(r); if (err) return toast(err, 5000);
   vAsk(s, t, r).then(function (note) {
     if (note === null) return;
-    vDo(vRpc('v36_step', { p_kind: c, p_id: id, p_step: s.id, p_note: note || '' }), function () {
+    vDo(t.stepRpc ? t.stepRpc(id, s.id, ver, note || '') : vRpc('v36_step', { p_kind: c, p_id: id, p_step: s.id, p_note: note || '' }), function () {
       if (PROF) loadProfile().then(function () { drawNav(); }).catch(function () { });
       toast('✔ ' + (s.did || s.l)); vRR();
     });

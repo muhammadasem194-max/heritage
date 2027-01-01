@@ -36,8 +36,6 @@ function vSalary(p) {
   if (p.k === 'wrk') return +p.x.wage || 0;
   var x = vPayOf(p); return x ? +x.salary || 0 : 0;
 }
-function vAdvInst(a) { return Math.round(a.amount / Math.max(1, a.months || 1) * 100) / 100; }
-function vAdvLeft(a) { return Math.max(0, Math.round((a.amount - vSum(a.posted || [], function (x) { return x.v; })) * 100) / 100); }
 /** قسط السلفة المستحق في شهر (صفر لو اترحّل أو لسه ما بدأش). */
 function vAdvDue(a, m) { return a.status !== 'تم الصرف' || a.start > m || (a.posted || []).some(function (x) { return x.m === m; }) ? 0 : Math.min(vAdvInst(a), vAdvLeft(a)); }
 function vProjsOf(p) { return p.projs.map(function (x) { return vLink('p/' + x.id, '<span class="nt">' + esc(vProjName(x.id)) + '</span>') + (x.role === 'manager' ? ' <small>(مدير المشروع)</small>' : ''); }).join('، '); }
@@ -156,10 +154,12 @@ V.T.asset = { one: 'عهدة', many: 'العهد', pre: 'AST', ic: 'box', home: 
 V.T.adv = { one: 'سلفة', many: 'السلف', pre: 'ADV', ic: 'receipt', home: VHOME_HR, nameL: 'صاحب السلفة', name: function (r) { return vPName(r.person); }, about: 'الموظف يطلب، الموارد البشرية توافق، والمالية تعتمد وتصرف. القسط بيترحّل على كشف المرتبات كل شهر.',
   page: function () { return vR.advV(); }, see: function (r) { return vR.advV() || r.person === vMe(); }, cols: ['amount', 'months', 'left', 'date', 'status'], filters: ['status'],
   edit: function (r) { return r.status === 'قيد المراجعة' && (r.by === vMe() || vR.hr()); }, del: function (r) { return r.status === 'قيد المراجعة' && (r.by === vMe() || vR.hr()); }, first: function () { return 'قيد المراجعة'; }, total: function (r) { return vAdvLeft(r); }, totalL: 'المتبقي',
-  help: 'السلفة بتتسدد على أقساط شهرية لحد 24 شهر.',
-  fields: [{ k: 'person', l: 'صاحب السلفة', t: 'person', req: true, list: function () { return vR.hr() ? vPeople().filter(function (p) { return p.on; }) : [vPerson(vMe())]; }, def: function () { return vMe(); } }, { k: 'amount', l: 'المبلغ', t: 'money', req: true, pos: true }, { k: 'months', l: 'يتسدد على كام شهر', t: 'num', req: true, pos: true, def: function () { return 1; } }, { k: 'start', l: 'أول شهر خصم', t: 'month', req: true, def: function () { return vMonth(); } }, { k: 'date', l: 'تاريخ الطلب', t: 'date', req: true }, { k: 'reason', l: 'السبب', t: 'area', req: true },
-    { k: 'inst', l: 'القسط الشهري', t: 'money', calc: vAdvInst }, { k: 'left', l: 'المتبقي', t: 'money', calc: vAdvLeft }, { k: 'status', l: 'الحالة', t: 'st', ro: true }],
-  check: function (r) { return r.months > 24 || r.months % 1 ? 'عدد الشهور رقم صحيح لحد 24.' : ''; }, told: function (r) { vNote(vWho('adv'), 'طلب سلفة جديد: ' + vPName(r.person), '', 'adv/' + r.id); },
+  help: ADV_HELP,
+  fields: [{ k: 'person', l: 'صاحب السلفة', t: 'person', req: true, list: function () { return vR.hr() ? vPeople().filter(function (p) { return p.on; }) : [vPerson(vMe())]; }, def: function () { return vMe(); } }].concat(ADV_F, [ // المبلغ والشهور وأول شهر والتاريخ والسبب: attend-adv.js
+    { k: 'inst', l: 'القسط الشهري', t: 'money', calc: vAdvInst }, { k: 'left', l: 'المتبقي', t: 'money', calc: vAdvLeft }, { k: 'status', l: 'الحالة', t: 'st', ro: true }]),
+  // السيرفر بيرفض لو الطلب اتعدّل بعد النسخة دي. 404 = القاعدة من غير phase32c: الطريقة القديمة
+  stepRpc: function (id, s, ver, note) { return vRpc('adv_step', { p_id: id, p_step: s, p_ver: ver, p_note: note }).catch(function (e) { if (e.status !== 404) throw e; return vRpc('v36_step', { p_kind: 'adv', p_id: id, p_step: s, p_note: note }); }); },
+  check: function (r, old) { return advCheck(r, old, vR.hr()); }, told: function (r) { vNote(vWho('adv'), 'طلب سلفة جديد: ' + vPName(r.person), '', 'adv/' + r.id); },
   wait: function (r) { return r.status === 'قيد المراجعة' ? 'مستني موافقة: <b>' + VROLE[vFlow('adv')] + '</b>' : r.status === 'موافقة أولى' ? 'مستني الاعتماد النهائي: <b>' + VROLE[vFlow('adv2')] + '</b>' : ''; },
   steps: function (r) { var a = r.status === 'قيد المراجعة' && vMay('adv'), b = r.status === 'موافقة أولى' && vMay('adv2'); return [{ id: 'ok1', l: 'موافقة', did: 'موافقة الموارد البشرية', to: 'موافقة أولى', can: a, next: 'adv2', who: VROLE[vFlow('adv')] }, { id: 'ok2', l: 'اعتماد نهائي', did: 'اعتماد نهائي', to: 'معتمد', can: b, who: VROLE[vFlow('adv2')] }, { id: 'no', l: 'رفض', did: 'اترفضت', to: 'مرفوض', bad: true, ic: 'x', can: a || b }, { id: 'paid', l: 'تسجيل الصرف', did: 'اتصرفت', to: 'تم الصرف', ic: 'wallet', self: false, can: r.status === 'معتمد' && vR.finH(), act: function (x) { x.paid = today(); } }]; },
   extra: function (r) { return vSec('الأقساط اللي اتخصمت', vTable(['الشهر', 'المبلغ'], (r.posted || []).map(function (x) { return { c: [esc(shMonthAr(x.m)), vMoney(x.v)] }; }))); } };

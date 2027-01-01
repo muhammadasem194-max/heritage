@@ -542,6 +542,7 @@ html.night{--side-bg:#261e19;--side-ink:#dccdbd;--side-on:#4a382d;--side-line:#4
 <script src="attend-core.js?v=60"></script>
 <script src="attend-me.js?v=60"></script>
 <script src="attend-leaves.js?v=60"></script>
+<script src="attend-adv.js?v=60"></script>
 <script src="attend.js?v=60"></script>
 <script src="sb.js?v=60"></script>
 <script src="accounts.js?v=60"></script>
@@ -2025,7 +2026,7 @@ function recOk(v) { return v === 'safety' || v === 'labor' && myLabor().length >
 function toLight() {
   var g = (/[?&]go=([^&]*)/.exec(location.search) || [])[1] || '';
   localStorage.removeItem('hc_ui'); try { sessionStorage.removeItem('v36_p'); } catch (e) { }
-  busy(); location.replace('./?lt=' + (g === 'leaves' || g === 'att' ? g : g && !recOk(g) || location.hash ? 'no' : 'home'));
+  busy(); location.replace('./?lt=' + (g === 'leaves' || g === 'att' ? g : /^x(:|%3A)adv(\/|%2F)/i.test(g) ? 'adv' : g && !recOk(g) || location.hash ? 'no' : 'home'));
 }
 function start() {
   if (window.NOFILE) return; // رسالة الاتصال ظاهرة
