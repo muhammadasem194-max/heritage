@@ -26,9 +26,21 @@ var LEAVE_CHIP = { pending: 'stage-during', approved: 'stage-after', rejected: '
 function openLeaves() { S.view = 'leaves'; LV.tab = S.from === 'hr' ? 'req' : 'mine'; LV.form = false; LV.add = false; LV.data = null; LV.q = LV.dept = LV.proj = ''; render(); }
 function lvTab(t) { LV.tab = t; LV.form = false; LV.add = false; renderLeaves(); }
 function lvRR() { var y = window.scrollY; renderLeaves(); window.scrollTo(0, y); }
-function lvDays(from, to) {
+/** أيام الطلب: المأمورية بكل أيامها (أي يوم)، وأي نوع تاني بأيام العمل بس. */
+function lvDays(from, to, type) {
   if (!attValidDate(from) || !attValidDate(to) || to < from) return 0;
-  return attWorkDays(from, to, A.me.settings).length;
+  return attLeaveDays({ type: type, from: from, to: to }, A.me.settings).length;
+}
+/** أيام الإجازة الأسبوعية والرسمية اللي في المأمورية: بتتحسب أيام زيادة مدفوعة. */
+function lvMisOff(l, settings) {
+  if (l.type !== 'mission' || !attValidDate(l.from) || !attValidDate(l.to) || l.to < l.from) return 0;
+  var st = attStFor(settings, l.email);
+  return attLeaveDays(l, st).length - attWorkDays(l.from, l.to, st).length;
+}
+/** سطر في كارت الموافقة: المأمورية فيها أيام إجازة هتتحسب أيام زيادة مدفوعة. */
+function lvMisOffHtml(l) {
+  var n = lvMisOff(l, A.me.settings);
+  return n ? '<div class="muted">⚠ المأمورية دي فيها ' + n + ' يوم إجازة أسبوعية أو رسمية، ولو اتوافق عليها هيتحسبوا أيام زيادة مدفوعة.</div>' : '';
 }
 function fmtRange(l) { return (l.from === l.to ? fmtDayAr(l.from) : fmtDayAr(l.from) + ' ← ' + fmtDayAr(l.to)) + (LEAVE_HALF[l.half] ? ' · نص يوم (' + LEAVE_HALF[l.half] + ')' : attIsQuarter(l) ? ' · ربع يوم (' + LEAVE_QUARTER_AR + ')' : ''); }
 function renderLeaves() {
@@ -105,9 +117,10 @@ function lvHalfOpts() {
   $('lv_to').disabled = !!el.value;
 }
 function lvCount() {
-  var n = lvDays($('lv_from').value, $('lv_to').value), el = $('lv_count');
+  var t = $('lv_type') ? $('lv_type').value : '', n = lvDays($('lv_from').value, $('lv_to').value, t), el = $('lv_count');
   if (el && n && $('lv_half') && LEAVE_HOURS[$('lv_half').value]) { el.innerHTML = '<b>إذن تأخير ' + LEAVE_HOURS[$('lv_half').value] + '</b> <span>(التأخير لحد المدة دي ما بيتحسبش)</span>'; return; }
   if (el && n && $('lv_half') && $('lv_half').value) { el.innerHTML = '<b>نص يوم</b> (بيتحسب 0.5 يوم)'; return; }
+  if (el && n && t === 'mission') { var mo = lvMisOff({ type: t, from: $('lv_from').value, to: $('lv_to').value }, A.me.settings); el.innerHTML = '<b>' + n + '</b> يوم مأمورية' + (mo ? ' <span>(منهم ' + mo + ' يوم إجازة أسبوعية أو رسمية بيتحسب يوم زيادة)</span>' : ''); return; }
   if (el) el.innerHTML = n ? '<b>' + n + '</b> يوم عمل (من غير أيام الإجازة الأسبوعية)' : '<span style="color:var(--err)">الفترة دي ما فيهاش أيام عمل، أو التاريخ غلط.</span>';
 }
 /** نص يوم: يوم واحد بس، فـ «لحد» بيبقى نفس «من». */
@@ -134,7 +147,7 @@ function lvType() {
   $('lv_rule').textContent = t === 'annual' ? 'الإجازة الاعتيادية لازم تتطلب قبلها بـ 3 أيام على الأقل. أول يوم متاح: ' + fmtDayAr(first)
     : t === 'sick' ? 'لازم ترفع التقرير الطبي مع الطلب. تقدر تبعته لحد 30 يوم من بداية الإجازة.'
     : t === 'excuse' ? 'لو اتأخرت لظرف طارئ: اختار المدة واليوم واكتب السبب. لو اتوافق عليه، التأخير لحد المدة دي ما بيتحسبش من مرات فترة السماح ولا مخالفة، ومش بيتخصم من رصيدك. والتأخير اللي بعد المدة بيتحسب عادي.'
-    : t === 'mission' ? 'لو طالع مأمورية شغل ومش رايح موقع: اختار اليوم (أو الأيام) واكتب المأمورية فين وليه. اطلبها قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام. لو اتوافق عليها، اليوم ما بيتحسبش غياب ولا بيتخصم من رصيدك، ولو رحت موقع بعدها التأخير ما بيتحسبش. ولو عندك نص يوم إجازة في نفس اليوم، المأمورية بتتحسب في النص التاني.' : '';
+    : t === 'mission' ? 'لو طالع مأمورية شغل ومش رايح موقع: اختار اليوم (أو الأيام)، في أي يوم حتى الجمعة أو الإجازة الرسمية، واكتب المأمورية فين وليه. اطلبها قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام. لو اتوافق عليها، اليوم ما بيتحسبش غياب ولا بيتخصم من رصيدك، ولو رحت موقع بعدها التأخير ما بيتحسبش. ولو عندك نص يوم إجازة في نفس اليوم، المأمورية بتتحسب في النص التاني. والمأمورية في يوم إجازة أسبوعية أو رسمية بتتحسب يوم زيادة مدفوع.' : '';
   lvCount();
 }
 function lvPick(input) {
@@ -173,7 +186,7 @@ function lvReport(id, from) {
 function lvSubmit(forAdmin) {
   var l = { type: $('lv_type').value, from: $('lv_from').value, to: $('lv_to').value, note: $('lv_note').value, half: $('lv_half').value };
   if (l.half) l.to = l.from;
-  if (!lvDays(l.from, l.to)) return alert('اختار فترة فيها أيام عمل.');
+  if (!lvDays(l.from, l.to, l.type)) return alert('اختار فترة فيها أيام عمل.');
   var rule = forAdmin ? '' : attLeaveRule(l, A.me.now.date, A.me.settings, !!LV.report);
   if (!rule && l.type === 'excuse' && !attExcuseHours(l)) rule = LEAVE_HOURS_MSG;
   if (rule) return alert(rule);
@@ -235,6 +248,7 @@ function lvReqList() {
       staffLine(l.email) + '<div class="muted">' + fmtRange(l) + ' · اتطلب ' + esc(l.requested) + '</div>' + (l.note ? '<div>' + esc(l.note) + '</div>' : '') +
       lvStageHtml(l) + lvRepHtml(l) +
       (b && (l.type === 'annual' || l.type === 'casual') ? '<div class="muted">رصيده المتبقي بعد الطلب ده: ' + b.remaining + ' يوم</div>' : '') +
+      lvMisOffHtml(l) +
       '<div class="row" style="margin-top:8px"><button class="btn grow" onclick="lvDecide(\'' + jsArg(l.id) + '\',\'approved\')">✔ ' + (l.chain && l.chain.split(',').slice(-1)[0] === l.stage ? 'موافقة نهائية' : LV_STAGE_OK[l.stage] || 'موافقة نهائية') + '</button>' +
       '<button class="btn ghost grow" onclick="lvDecide(\'' + jsArg(l.id) + '\',\'rejected\')">✕ رفض</button></div></div>';
   });
