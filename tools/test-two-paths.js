@@ -51,8 +51,9 @@ T.punch = async function () {
   var run = function (set, url, open) {
     return withLab({ set: set }, async function (L) {
       await L.go(url); await L.until(url || set !== NEW ? HOME : CHOICE); await L.ev(open); await L.until(READY);
-      var html = await L.ev('$("attBody").innerHTML'); await L.ev(PUNCH); await L.until('$("toast").textContent.indexOf("اتسجّل")>=0'); await L.until(READY); clean(L);
-      return { html: html, after: await L.ev('$("attBody").innerHTML'), body: L.posts.filter(function (b) { return JSON.parse(b).action === 'punch'; }), acts: acts(L) };
+      var HTML = '(function(){var c=$("attBody").cloneNode(true),r=c.querySelector("#pushRow");if(r)r.remove();return c.innerHTML})()'; // سطر الإشعارات في الخفيف بس، واختباره في test-punch-remind.js
+      var html = await L.ev(HTML); await L.ev(PUNCH); await L.until('$("toast").textContent.indexOf("اتسجّل")>=0'); await L.until(READY); clean(L);
+      return { html: html, after: await L.ev(HTML), body: L.posts.filter(function (b) { return JSON.parse(b).action === 'punch'; }), acts: acts(L) };
     });
   }, NEW = X.files();
   var r = await Promise.all([run(X.files(OLD), '', 'go("att")'), run(NEW, '?app=1', 'go("att")'), run(NEW, '', 'openAttend();0')]);

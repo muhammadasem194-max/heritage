@@ -104,9 +104,10 @@ self.addEventListener('push', function (e) {
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
   var view = String((e.notification.data || {}).view || '').replace(/[^a-zA-Z0-9:\/_-]/g, '');
+  var url = view === 'att' ? './light.html?lt=att' : './' + (view ? '?go=' + encodeURIComponent(view) : ''); // تذكير البصمة: شاشة الحضور الخفيفة على طول، مش التطبيق الكامل
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (cs) {
     var c = cs.filter(function (x) { return x.url.indexOf(self.registration.scope) === 0; })[0];
-    if (!c) return self.clients.openWindow('./' + (view ? '?go=' + encodeURIComponent(view) : ''));
+    if (!c) return self.clients.openWindow(url);
     c.postMessage({ go: view });
     return c.focus();
   }));
