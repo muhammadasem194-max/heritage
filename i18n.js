@@ -785,6 +785,12 @@
     'العنصر المعماري (اختياري — لو مختارتش هيتسجل على الفراغ كله):': 'Architectural element (optional — if you do not choose, it is recorded on the whole space):',
     'العنصر موجود — الصور هتتضاف عليه': 'The element exists — the photos will be added to it',
     'الفترة دي ما فيهاش أيام عمل، أو التاريخ غلط.': 'This period has no working days, or the date is wrong.',
+    // ===== المأمورية في أي يوم =====
+    'يوم مأمورية': 'mission days',
+    'يوم إجازة أسبوعية أو رسمية بيتحسب يوم زيادة': 'are weekly days off or official holidays, paid as extra days',
+    'المأمورية دي فيها': 'This mission includes',
+    'يوم إجازة أسبوعية أو رسمية، ولو اتوافق عليها هيتحسبوا أيام زيادة مدفوعة.': 'weekly days off or official holidays. If it is approved, they are paid as extra days.',
+    'لو طالع مأمورية شغل ومش رايح موقع: اختار اليوم (أو الأيام)، في أي يوم حتى الجمعة أو الإجازة الرسمية، واكتب المأمورية فين وليه. اطلبها قبلها أو في نفس اليوم، أو بعدها بحد أقصى 7 أيام. لو اتوافق عليها، اليوم ما بيتحسبش غياب ولا بيتخصم من رصيدك، ولو رحت موقع بعدها التأخير ما بيتحسبش. ولو عندك نص يوم إجازة في نفس اليوم، المأمورية بتتحسب في النص التاني. والمأمورية في يوم إجازة أسبوعية أو رسمية (أو سبت إجازتك في خطة السبت المعتمدة) بتتحسب يوم زيادة مدفوع.': 'If you are going on a work mission and not to a site: choose the day (or days), any day including Friday or an official holiday, and write where the mission is and why. Request it before, on the same day, or at most 7 days after. If it is approved, the day is not counted as an absence and is not taken from your balance, and if you go to a site afterwards, lateness is not counted. If you have a half-day leave on the same day, the mission counts for the other half. A mission on a weekly day off or an official holiday (or your day-off Saturday in the approved Saturday plan) is paid as an extra day.',
     'الفراغ المجاور (الناحية التانية)': 'Adjacent space (other side)', 'الفراغ ده متقسم لزونات — اختار الزون الأول.': 'This space is divided into zones — choose the zone first.',
     'الفراغات المعتمدة (': 'Approved spaces (',
     'الفراغات دي لسه ملهاش رسم على المسقط. اطلب من اللي بيعمل التكويد يضيف poly لكل فراغ واستورد تاني، وساعتها المهندس هيدوس على الفراغ من المسقط.': 'These spaces have no drawing on the plan yet. Ask whoever does the coding to add poly for each space and import again; then the engineer can tap the space on the plan.',
