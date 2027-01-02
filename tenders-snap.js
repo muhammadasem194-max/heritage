@@ -1,7 +1,7 @@
 /**
  * الدراسات والعطاءات: نسخة العطاء على الموبايل علشان المعاينة تكمّل لو التطبيق اتقفل واتفتح من غير نت.
  * بتتخزّن للعطاءات اللي الحساب ده بيسجّل فيها بس، وفيها اللي المعاينة محتاجاه: الموقع والأماكن والخطوات والتلف والصور (أرقامها، مش الملفات) والأسئلة وأسماء الفريق.
- * من غير بنود المقايسة ولا المستندات ولا ملاحظة العطاء ولا أي سعر. بتتمسح مع الخروج (save في sb.js)، ومع دخول حساب تاني، وبعد 7 أيام من غير نت، ولو العطاء اتقفل على الحساب.
+ * من غير بنود المقايسة ولا المستندات ولا ملاحظة العطاء ولا أي سعر. بتتمسح مع الخروج (save في sb.js)، ومع دخول حساب تاني، ولو العطاء اتقفل على الحساب أو صاحبه اتشال من الفريق (من العطاء نفسه أو من أول قايمة توصل). وكل عطاء ليه مدته: 7 أيام من آخر مرة هو نفسه اتحمّل.
  * الشغل اللي لسه ما اترفعش مش هنا: ده في tenders-out.js وبيفضل باسم صاحبه.
  * c.kept = وقت النسخة، ومعناها إن العطاء المعروض منها ولسه ما اتسحبش من السيرفر. PROF.off = بيانات الحساب نفسها منها.
  */
@@ -31,6 +31,17 @@ function tnzPut(put) {
     };
   }).catch(tnQuiet).then(function () { if (tnzMail() !== mail) tnzWipe(); }); // خرج في نفس اللحظة
 }
+/** قايمة العطاءات وصلت كاملة من السيرفر: نسخة أي عطاء مش فيها، أو الحساب مش من فريقه، بتتمسح. اللي مستني الرفع في مخزن تاني (tenders-out.js) وما بيتلمسش.
+ *  from = وقت طلب القايمة: عطاء اتخزّن بعدها (لسه مضاف للفريق) ما بيتمسحش بقايمة أقدم منه. */
+TNX.listed = function (l, from) {
+  var me = vMe(), mine = {}; if (MOCK || !me || !window.indexedDB || PROF.off || !l.every(function (t) { return t && t.id; })) return Promise.resolve(); l.forEach(function (t) { if (t.mine) mine['t:' + t.id] = 1; });
+  return tnzTx('readwrite', function (k) {
+    var q = k.get('me'); q.onsuccess = function () {
+      if (!q.result || q.result.id !== me) return; var g = k.openCursor(); g.onsuccess = function () { var c = g.result; if (!c) return; if (String(c.key).indexOf('t:') === 0 && !mine[c.key] && !(c.value.at > from)) c.delete(); c.continue(); };
+    };
+  }).catch(tnQuiet);
+};
+function tnzOld(at) { var d = (Date.now() - at) / 864e5; return !(d < TNZ_DAYS && d > -1); }
 /** كل اللي على الموبايل للحساب ده: {me، t: {رقم: نسخة}، dt}. أو null. */
 function tnzRead() {
   var mail = tnzMail(); if (MOCK || !mail || !window.indexedDB) return Promise.resolve(null);
@@ -38,8 +49,9 @@ function tnzRead() {
     var o = { t: {} }, q = k.openCursor(); set(o);
     q.onsuccess = function () { var c = q.result; if (!c) return; if (String(c.key).indexOf('t:') === 0) o.t[c.key.slice(2)] = c.value; else o[c.key] = c.value; c.continue(); };
   }).then(function (o) {
-    if (!o.me) return null; var days = (Date.now() - o.me.at) / 864e5;
-    if (o.me.email !== mail || PROF && PROF.id !== o.me.id || !(days < TNZ_DAYS && days > -1)) { tnzWipe(); return null; } return o;
+    if (!o.me) return null; if (o.me.email !== mail || PROF && PROF.id !== o.me.id || tnzOld(o.me.at)) { tnzWipe(); return null; }
+    var old = Object.keys(o.t).filter(function (x) { return tnzOld(o.t[x].at); }); old.forEach(function (x) { delete o.t[x]; });
+    return old.length ? tnzTx('readwrite', function (k) { old.forEach(function (x) { k.delete('t:' + x); }); }).catch(tnQuiet).then(function () { return o; }) : o;
   }, function () { return null; });
 }
 /** اللي بيتخزّن من العطاء. أي خانة مش مكتوبة هنا ما بتتخزّنش. */

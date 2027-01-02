@@ -36,11 +36,11 @@ function tnMgr() { return !!PROF && PROF.departments.some(function (d) { return 
 var TN_LIST_MS = 25000; // طلب علّق ومارجعش كان بيفضل ماسك القايمة، وكل إعادة بتستناه
 /** المهلة بتفك الانتظار بس. الرد اللي يوصل بعدها بيتاخد برضه، لو لسه نفس الحساب وما وصلش رد لطلب أحدث منه: نت بطيء ما يخفيش القسم. */
 function tnListGet() {
-  var s = tnS(), n, p; if (s.run) return s.run; n = s.ln = (s.ln || 0) + 1;
+  var s = tnS(), n, p; if (s.run) return s.run; var from = Date.now(); n = s.ln = (s.ln || 0) + 1;
   return s.run = p = tnTime(vRpc('tn_list').then(function (l) {
     if (!l || !Array.isArray(l.list)) throw tnE('السيرفر رد رد مش مفهوم. جرّب تاني.'); // رد غير متوقع مش معناه «مفيش عطاءات»: القديم بيفضل
     if (s !== TN || s.me !== vMe() || n < (s.lg || 0)) return l;
-    var had = JSON.stringify(s.l), nav = !s.l; s.lg = n; s.l = l; s.err = ''; if (s.run === p) { s.run = null; s.at = Date.now(); } else if (s.at && !s.run) s.at = Date.now();
+    var had = JSON.stringify(s.l), nav = !s.l; s.lg = n; s.l = l; s.err = ''; if (TNX.listed) TNX.listed(l.list, from); if (s.run === p) { s.run = null; s.at = Date.now(); } else if (s.at && !s.run) s.at = Date.now();
     if (nav) drawNav(); if (had !== JSON.stringify(l)) tnDraw(); return l;
   }), TN_LIST_MS).then(function (l) { if (s.run === p) s.run = null; return l; }, function (e) { if (s.run === p) s.run = null; s.err = e.message; s.at = Date.now(); if (s === TN) tnDraw(); if (!s.l && TNX.backList && !tnAuth(e)) TNX.backList(); throw e; });
 }
@@ -55,7 +55,7 @@ function tnPull(id) {
   if (c.run) return c.run.catch(function () { }).then(function () { return tnPull(id); });
   if (!c.d && TNX.back) setTimeout(function () { if (c.run && !c.d) TNX.back(id); }, 8000);
   return c.run = step().then(function (r) {
-    if (box) c.items = box; var ch = c.new || c.kept || JSON.stringify(c.d) !== JSON.stringify(r); c.new = false; c.kept = 0; c.d = r; c.err = ''; c.at = Date.now(); c.run = null; c.hist = null; if (ch && TNX.saved) TNX.saved(id, c); return ch;
+    if (box) c.items = box; var ch = c.new || c.kept || JSON.stringify(c.d) !== JSON.stringify(r); c.new = false; c.kept = 0; c.d = r; c.err = ''; c.at = Date.now(); c.run = null; c.hist = null; if (TNX.saved && (ch || Date.now() - (c.snap || 0) > 36e5)) { c.snap = Date.now(); TNX.saved(id, c); } return ch;
   }, function (e) {
     c.run = null; c.err = e.message; c.at = Date.now(); if (box) c.seq = 0;
     if (/مش مفتوح لحسابك/.test(e.message)) { c.d = null; c.items = {}; c.seq = 0; c.kept = 0; e.shut = c.shut = true; if (TNX.saved) TNX.saved(id, null); } else if (!c.d && TNX.back && !tnAuth(e)) TNX.back(id); throw e;
