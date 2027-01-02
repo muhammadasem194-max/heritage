@@ -198,7 +198,7 @@ function tnkFixBar(id) {
 /** خطوات السيناريو المربوطة بالمكان، وباللي جواه لو فراغ. */
 function tnkNeed(c, m, p) { return tnAll(c, 'step').filter(function (s) { var x = s.data.place; return x === p.id || x && m[x] && (m[x].parent === p.id || m[x].data.zof === p.id); }); }
 function tnkNeeds(id, c, m, p, w) {
-  var l = tnkNeed(c, m, p), on = tnS().on; if (!l.length) return '';
+  if (tnlOn(c)) return tnlNeeds(id, c, m, p, w); var l = tnkNeed(c, m, p), on = tnS().on; if (!l.length) return '';
   return vSec('المطلوب هنا', l.map(function (s) {
     var x = m[s.data.place]; return '<div class="vpr tns' + (s.data.done ? ' done' : '') + '"' + (on[s.id] ? ' data-busy' : '') + '><input type="checkbox" aria-label="خلصت"' + (s.data.done ? ' checked' : '') + (w && !on[s.id] ? '' : ' disabled') + ' onchange="tnStepDone(\'' + id + '\',\'' + s.id + '\',this.checked)"><span class="grow"><b class="nt">' + esc(s.data.title) + '</b>' + (s.data.shot ? '<small><span>صوّر:</span> <span class="nt">' + esc(s.data.shot) + '</span></small>' : '') + '<small>' + tniBoq(c, s.data) + '</small>' + (s.data.note ? '<small class="nt">' + esc(s.data.note) + '</small>' : '') + '</span>' + (x && x.id !== p.id ? '<span class="vacts">' + vBtn(tniCode(x), 'vgo(\'tender/' + id + '/ins/' + x.id + '\')', '', 'ghost') + '</span>' : '') + '</div>';
   }).join(''), '<em class="vcnt">' + l.filter(function (s) { return !s.data.done; }).length + '</em>');

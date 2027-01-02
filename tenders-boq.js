@@ -417,11 +417,11 @@ function tnStepDone(id, rid, on) {
 }
 /** بتبدّل مكانها مع اللي جنبها، والترتيب اللي بيتحفظ هو اللي على الشاشة. أي ترتيب قديم ردّه ضاع بيتحسم الأول، وإلا خطوتين ياخدوا نفس الرقم. */
 function tnStepMove(id, rid, by) {
-  var c = tnCur(id), l = tnAll(c, 'step'), i = l.map(function (x) { return x.id; }).indexOf(rid), o = l.slice(); if (!l[i + by]) return; o[i] = l[i + by]; o[i + by] = l[i]; var ids = o.map(function (x) { return x.id; });
+  var c = tnCur(id), all = function (c) { return tnAll(c, 'step').filter(function (x) { return !tnlOn(c) || !tnlHead(tniAll(id), x); }); }, l = all(c), i = l.map(function (x) { return x.id; }).indexOf(rid), o = l.slice(); if (!l[i + by]) return; o[i] = l[i + by]; o[i + by] = l[i]; var ids = o.map(function (x) { return x.id; });
   tnDo(id, 'order', function () {
     return tnLook(id, ids).then(function () { return tnPull(id); }).then(function () {
       var now = o.map(function (x) { return c.items[x.id]; }), so = now.map(tnSort).sort(function (a, b) { return a - b; }); if (so.some(function (x, k) { return k && x === so[k - 1]; })) so = so.map(function (x, k) { return k + 1; });
       return tnPush(id, o.map(function (x, k) { var y = now[k], p = c.last[x.id]; if (p && p.ver === y.ver) x = y; /* تعديلنا إحنا وصل ورده ضاع: الترتيب ما يرجّعش الكلام القديم */ return now[k].del || tnSort(now[k]) === so[k] ? null : { id: x.id, kind: 'step', base: x.ver, data: Object.assign({}, x.data, { sort: so[k] }) }; }).filter(Boolean));
     });
-  }, '', function (c) { return tnAll(c, 'step').map(function (x) { return x.id; }).join() === ids.join(); }).catch(tnQuiet);
+  }, '', function (c) { return all(c).map(function (x) { return x.id; }).join() === ids.join(); }).catch(tnQuiet);
 }

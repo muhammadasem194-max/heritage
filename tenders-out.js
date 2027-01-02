@@ -99,7 +99,7 @@ function tnoDrop(r) { TNO.l = TNO.l.filter(function (x) { return x !== r; }); de
 /** اللي ينفع يتبعت: اللي جوه مكان أو على صورة لسه ما وصلوش بيستنى، والتعديل بيستنى اللي قبله. ميعاد المحاولة (next) بيتشاف بره. */
 function tnoCan() {
   var l = tnoMine(), un = {}; l.forEach(function (r) { if (!r.done && !r.fin) un[r.id] = 1; });
-  return l.filter(function (r) { return !r.stop && (r.done || r.fin || !un[r.parent] && !un[(r.data || {}).gen] && !l.some(function (x) { return x !== r && !x.done && !x.fin && (x.op === r.prev || x.op === r.after && !x.stop); })); });
+  return l.filter(function (r) { return !r.stop && (r.done || r.fin || !un[r.parent] && !un[(r.data || {}).gen] && !un[(r.data || {}).place] && !l.some(function (x) { return x !== r && !x.done && !x.fin && (x.op === r.prev || x.op === r.after && !x.stop); })); });
 }
 function tnoNext() { var now = Date.now(); return tnoCan().filter(function (r) { return r.next <= now; })[0]; }
 function tnoLater(ms) { clearTimeout(TNO.timer); TNO.timer = setTimeout(tnoRun, ms); }
