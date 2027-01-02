@@ -108,6 +108,16 @@ window.addEventListener('error', function (e) {
   .tabs button.on { background: var(--accent); color: var(--on-accent); }
   .list-item { display: flex; align-items: center; gap: 10px; padding: 13px; border: 1px solid var(--line); border-radius: 17px; margin-bottom: 8px; background: var(--card); cursor: pointer; }
   .list-item:hover { border-color: var(--accent-2); }
+  /* الإيميل والكلام الإنجليزي الطويل بيتكسر جوه الكارت بدل ما يطلع بره (word-break لـ Safari أقدم من iOS 15.4). الزراير بتفضل زي ما هي */
+  .grow, .muted, .entry, .login-box, .vkv dd { overflow-wrap: anywhere; word-break: break-word; }
+  button, .btn { overflow-wrap: normal; word-break: normal; }
+  /* الموبايل: كارت فيه شارات (زي الموظف: آخر يوم والجهاز)، الشارات في سطر لوحدها تحت الاسم والإيميل.
+     Safari أقدم من 15.4 (من غير :has): الشارات بتنزل سطر جديد لما ما يبقاش فيه مكان */
+  @media (max-width: 700px) {
+    .list-item { flex-wrap: wrap; row-gap: 6px; }
+    .list-item:has(> .chip) > .grow { flex-basis: 100%; min-width: 0; }
+    .vt td { overflow-wrap: anywhere; word-break: break-word; } .vt td > * { min-width: 0; }
+  }
   .code { font-family: 'Consolas', 'Courier New', monospace; font-weight: 700; direction: ltr; unicode-bidi: embed; letter-spacing: .3px; }
   .chip { display: inline-block; padding: 3px 10px; border-radius: 99px; background: var(--chip); color: var(--ink); font-size: 12px; margin: 2px; }
   .chip.warn { background: var(--warn-bg); color: var(--warn); }

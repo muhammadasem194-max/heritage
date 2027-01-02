@@ -50,6 +50,9 @@
   .muted { color: var(--muted); font-size: 13px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .grow { flex: 1; min-width: 120px; }
+  /* الإيميل والكلام الإنجليزي الطويل بيتكسر جوه الكارت بدل ما يطلع بره (word-break لـ Safari أقدم من iOS 15.4). الزراير بتفضل زي ما هي */
+  .grow, .muted, .entry, .login-box, .vkv dd { overflow-wrap: anywhere; word-break: break-word; }
+  button, .btn { overflow-wrap: normal; word-break: normal; }
   label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
   input, select, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--card); color: var(--ink); }
   input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
