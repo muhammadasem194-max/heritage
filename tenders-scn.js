@@ -83,7 +83,7 @@ function tnlCard(id, c, m, x, s, i, w, full, on, only) {
     (d.shot ? '<div class="sl-w"><b>صوّر:</b> <span class="nt tnt">' + esc(d.shot) + '</span></div>' : '') + (d.note ? '<div class="sl-w"><b>ملاحظة:</b> <span class="nt tnt">' + esc(d.note) + '</span></div>' : '') + (b ? '<div class="sl-w muted">' + tniBoq(c, d) + '</div>' : '') +
     (solo ? tnlWhy(c, m, s) : pts.filter(tnlWhyAny).map(function (q) { return tnlWhy(c, m, q, tnlName(q)); }).join('')) + (solo ? '' : '<div class="sl-g">' + pts.filter(function (q) { return !only || tnlOpenYet(x, q); }).map(function (q) { return tnlTile(id, x, q); }).join('') + '</div>') +
     '<div class="sl-a"><label class="sl-o"><input type="checkbox" aria-label="خلصت"' + (d.done ? ' checked' : '') + (w && !on[k] ? '' : ' disabled') + ' onchange="tnlDone(' + a + ',this.checked)"><span>خلصت</span></label><span class="vacts">' + (n ? '<button class="btn small ghost" onclick="tnlOpen(' + a + ')">' + ic('image') + '<span>الصور:</span> <b class="vn">' + n + '</b></button>' : '') + (solo && w ? vBtn('صوّر', 'tnlOpen(' + a + ')', 'camera', mm ? 'pri' : 'ghost') : '') + '</span></div>' +
-    (full ? '<div class="vacts sl-e">' + (i ? tnIcon('up', 'لفوق', 'tnStepMove(' + a + ',-1)', k) : '') + (i < x.heads.length - 1 ? tnIcon('down', 'لتحت', 'tnStepMove(' + a + ',1)', k) : '') + tnIcon('edit', 'تعديل', 'tnStepForm(' + a + ')', k) + tnIcon('trash', 'مسح', 'tnlDel(' + a + ')', k) + '</div>' : '') + '</section>';
+    (full ? '<div class="vacts sl-e">' + vBtn('قسّم الخطوة', 'tnlSplit(' + a + ')', 'layers', 'ghost') + (i ? tnIcon('up', 'لفوق', 'tnStepMove(' + a + ',-1)', k) : '') + (i < x.heads.length - 1 ? tnIcon('down', 'لتحت', 'tnStepMove(' + a + ',1)', k) : '') + tnIcon('edit', 'تعديل', 'tnStepForm(' + a + ')', k) + tnIcon('trash', 'مسح', 'tnlDel(' + a + ')', k) + '</div>' : '') + '</section>';
 }
 function tnlTile(id, x, p) { var z = tnlState(x, p), st = z.st, n = z.n, need = z.need; return '<button class="sl-t ' + st + '" onclick="tnlOpen(\'' + id + '\',\'' + p.id + '\')"><b class="nt" dir="auto">' + esc(tnlName(p)) + '</b><small>' + (st === 'no' ? 'ماينفعش' : z.two && n && z.left.length === 1 ? ['ناقص بره', 'ناقص جوه'][z.left[0]] : z.two && z.left.length ? 'ناقص' : n ? ic('camera') + '<span class="vn">' + n + (need > 1 ? '/' + need : '') + '</span>' : 'ناقص') + '</small></button>'; }
 /** مسح خطوة: اللي تحتها بيتمسح معاها، إلا اللي عليه صور. الصور نفسها ما بتتمسحش. */
@@ -238,6 +238,80 @@ function tnlOpenYet(x, s) { var st = tnlIs(x, s); return st === 'miss' || !st &&
   var k = tnoKick; tnoKick = function () { tnlLeftGo(); return k.apply(this, arguments); };
   var d = tnoDraw; tnoDraw = function (t) { d(t); var z = TN.sh, e = $('sl_pics'); if (e && z && z.id && tnCur(z.id)) { var m = tniAll(z.id); e.innerHTML = tnlPics(z.id, m, tnlIdx(m), z); tniLoad(z.id); } };
 })();
+// ================= قسمة الخطوة على العناصر =================
+var TNL_TY = { 'باب': 'D', 'شباك': 'O', 'حائط': 'W', 'سقف': 'C', 'أرضية': 'F', 'عمود': 'P', 'سلم': 'S', 'عنصر تاني': 'X' }, TNL_MAX = 300;
+var TNL_ASK = '- items (اختياري): لو الخطوة فيها كذا عنصر، قسّمها. type: باب أو شباك أو حائط أو سقف أو أرضية أو عمود أو سلم أو عنصر تاني. وfrom وto لمدى أرقام (زي C1 لحد C17)، أو name لعنصر واحد باسمه في الطرح. place: كود العنصر أو فراغه من القايمة فوق، أو سيبها. need: أقل عدد صور، لو مطلوب أكتر من المعتاد بس. الباب والشباك محسوب لهم وش خارجي ووش داخلي لوحدهم. ' + TNL_MAX + ' عنصر بالكتير في الرد كله.';
+/** عناصر خطوة واحدة من الرد أو من الفورم. no: بتوقف برسالة. كل عنصر: {el، lab، need، place: مكانه هو، loc: الفراغ}. ما بنخمنش: أي حاجة مش مفهومة بتوقف الرد. */
+function tnlItems(c, list, no) {
+  var str = function (v) { return v == null ? '' : typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim() : no('عناصرها مكتوبة بشكل غلط.'); }, out = [], seen = {}; if (!Array.isArray(list)) no('عناصرها مكتوبة بشكل غلط.'); if (list.length && !tnlOn(c)) no('فيها عناصر (items)، والسيرفر لسه ما بيقبلهاش.');
+  list.forEach(function (x) {
+    if (!x || typeof x !== 'object') no('عناصرها مكتوبة بشكل غلط.'); var ty = str(x.type), el = TNL_TY[ty] || TNL_TY[Object.keys(TNL_TY).filter(function (k) { return tnlNorm(k) === tnlNorm(ty); })[0]], a = str(x.from), b = str(x.to), nm = str(x.name), pc = str(x.place).replace(/^\[|\]$/g, ''), need = str(x.need), l = [], o = { el: el };
+    if (!el) no('نوع عنصر مش معروف: ' + ty); if (need && !/^([1-9]|1[0-9]|20)$/.test(need)) no('عدد الصور لازم من 1 لحد 20.'); if (need) o.need = +need; if (tnScnLink([a, b, nm].join(' '))) no('فيها لينك أو علامة < أو >. اطلب من الإدارة تشيلها.');
+    if (a || b) {
+      var p = /^(.*?)(\d{1,4})$/.exec(a), q = /^(.*?)(\d{1,4})$/.exec(b); if (nm) no('العنصر ليه مدى واسم مع بعض.'); if (!p || !q || p[1] !== q[1] || +p[2] > +q[2]) no('مدى مش مفهوم: من ' + (a || '؟') + ' لحد ' + (b || '؟')); if (+q[2] - +p[2] >= TNL_MAX) no('المدى أكبر من ' + TNL_MAX + ' عنصر.');
+      for (var i = +p[2]; i <= +q[2]; i++) l.push(p[1] + String(i).padStart(p[2].length, '0'));
+    } else l = [nm];
+    if (pc) { var z = tnScnPl(c).filter(function (y) { return y.code === pc; }); if (z.length !== 1) no('كود مكانها مش موجود في التكويد:' + ' ' + pc); z = z[0]; if (tnlPlEl(z) === el) { if (l.length > 1) no('كود عنصر واحد على مدى أرقام: ' + pc); o.place = z.id; if (!l[0]) l = [z.data.name || z.code]; } else if (z.data.type === 'space') o.loc = z.id; else no('الكود نوعه مختلف عن العنصر: ' + pc); }
+    l.forEach(function (n) { if (!n) no('عنصر من غير اسم ولا أرقام.'); if (n.length > 60) no('اسم العنصر أطول من المسموح'); var k = el + tnlNorm(n); if (seen[k]) no('عنصر متكرر: ' + n); seen[k] = 1; out.push(Object.assign({ lab: n, id: tnId(), pid: tnId() }, o)); });
+  });
+  if (out.length > TNL_MAX) no('عناصرها أكتر من ' + TNL_MAX + '.'); return out;
+}
+/** مكان العنصر لو اسمه أو كوده هو اسم العنصر بالظبط، وواحد بس. */
+function tnlMatch(m, it, loc) {
+  if (it.place && m[it.place]) return it.place; var n = tnlNorm(it.lab), l = it.el === 'S' ? tniKids(m, 'place', undefined, tnlSt) : loc ? tnlSurf(m, loc, it.el) : tniKids(m, 'place', undefined, function (p) { return p.data.type === 'surface' && p.data.s === it.el; });
+  l = l.filter(function (p) { return tnlNorm(p.data.name) === n || p.code === it.lab; }); return l.length === 1 ? l[0].id : '';
+}
+function tnlKid(h, it, j, place) { var d = { title: tniSurf(it.el) + ' ' + it.lab, el: it.el, lab: it.lab, grp: h.id, place: place || '', sort: tnSort(h) + (j + 1) / 1000, done: false }; if (it.need) d.need = it.need; if (h.data.boq) d.boq = h.data.boq; else d.noboq = true; return d; }
+/** كل اللي هيحصل لو السيناريو اتعتمد: أماكن جديدة، وخطوات جديدة أو بتتحدّث بنفس رقمها، واللي هيتشال، واللي هيفضل.
+ *  نفس المكان ونفس العنصر بيفضل بنفس الرقم (واحد لواحد، ونفس العنوان الأول)، فصوره ما بتتوهش. خطوة عليها صور أو سبب أو خلصت ما بتتشالش. */
+function tnlPlan(s, c) {
+  var m = tniAll(s.id), x = tnlIdx(m), top = Math.max.apply(null, [0].concat(tnAll(c, 'step').map(tnSort))), R = { pl: [], rows: [], drop: [], keep: [], upd: 0, n: [] }, used = {}, mk = {};
+  s.rd.forEach(function (d, i) {
+    var at = s.at[i] || '', q = m[d.place], loc = at || (q && q.data.type === 'space' ? q.id : ''), h = { id: s.ids[i], data: Object.assign({ sort: top + i + 1, grp: '' }, d) }, k = { ok: 0, add: 0, pick: 0, none: 0 }; delete h.data.items; if (at && !d.place) h.data.place = at; R.rows.push({ n: h, head: true, kids: !!d.items }); R.n.push(k);
+    (d.items || []).forEach(function (it, j) {
+      var l = it.loc || loc, p = tnlMatch(m, it, l), w = l + it.el + tnlNorm(it.lab); if (p) k.ok++; else if (!l) k.none++; else if (it.el === 'S' || tnlSurf(m, l, it.el).some(function (y) { return y.data.ref; })) { p = it.el === 'S' ? '' : l; k.pick++; } else { k.add++; p = mk[w]; if (!p) { p = mk[w] = it.pid; R.pl.push({ id: p, kind: 'place', base: 0, parent: l, data: { type: 'surface', s: it.el, name: it.lab } }); } }
+      R.rows.push({ n: { id: it.id, data: tnlKid(h, it, j, p) }, of: h });
+    });
+  });
+  var olds = tniKids(m, 'step').filter(function (o) { return c.items[o.id] && !c.items[o.id].del; }), el = function (o) { return tnlEl(m, o); }, lab = function (o) { return tnlNorm(o.data.lab); }, ti = function (o) { return tnlNorm(o.data.title); }, pl = function (o) { return o.data.place || ''; }, own = function (o) { var p = m[pl(o)]; return !!p && !!el(o) && tnlPlEl(p) === el(o); };
+  var fit = function (r, o) { return !used[o.id] && (r.kids ? !tnlHead(m, o) : !x.pts[o.id]); }, near = function (a, b) { return pl(a) === pl(b) || !pl(a) || !pl(b) || (m[pl(b)] || {}).parent === pl(a) || (m[pl(a)] || {}).parent === pl(b); };
+  // الأدق الأول: نفس العنوان ونفس المكان، وبعده نفس العنصر بالاسم، وبعده نفس المكان ونفس النوع
+  [function (a, b) { return ti(a) === ti(b) && pl(a) === pl(b) && el(a) === el(b); }, function (a, b) { return !!lab(a) && lab(a) === lab(b) && el(a) === el(b) && near(a, b); }, function (a, b) { return ti(a) === ti(b) && near(a, b); }, function (a, b) { return own(a) && pl(a) === pl(b) && el(a) === el(b) && (!lab(a) || !lab(b)); }, function (a, b, r) { return r.kids && !!pl(a) && pl(a) === pl(b) && !!x.pts[b.id]; }].forEach(function (t) {
+    R.rows.forEach(function (r) { if (r.old) return; var o = olds.filter(function (o) { return fit(r, o) && t(r.n, o, r); })[0]; if (o) { r.old = o; used[o.id] = 1; } });
+  });
+  R.rows.forEach(function (r) { if (r.old) { r.n.id = r.old.id; R.upd++; } }); R.rows.forEach(function (r) { if (r.of) r.n.data.grp = r.of.id; });
+  // رابط البند اللي اتعمل بالإيد، والمكان الأدق، وعلامة خلصت والسبب: بيفضلوا
+  R.rows.forEach(function (r) { if (!r.old) return; var o = r.old.data, d = r.n.data; if (d.noboq && o.boq) { delete d.noboq; d.boq = o.boq; } var b = d.noboq ? { boq: null } : { noboq: null }; if (own(r.old) && tnlPlEl(m[d.place]) !== el(r.old) && el(r.n) === el(r.old)) d.place = o.place; if (!d.place && o.place) d.place = o.place; r.n.data = Object.assign({}, o, b, { shot: '', need: 0 }, d, { done: !!o.done }); if (!r.of) { if (r.kids) r.n.data.el = r.n.data.lab = ''; } Object.keys(r.n.data).forEach(function (k) { if (r.n.data[k] === null) delete r.n.data[k]; }); });
+  olds.forEach(function (o) { if (used[o.id]) return; var kids = x.pts[o.id] || []; (o.data.done || tnlN(x, o) || tnlWhyAny(o) || tnlHead(m, o) && tnlHead(m, o).data.done || kids.some(function (q) { return !used[q.id] && q.data.done; }) ? R.keep : R.drop).push(o); }); return R;
+}
+function tnlOps(s, c) {
+  var R = tnlPlan(s, c), ok = {}; s.drop.forEach(function (x) { ok[x[0]] = x[1]; }); return [R.pl.concat(R.rows.map(function (r) { return { id: r.n.id, kind: 'step', base: r.old ? c.items[r.old.id].ver : 0, data: r.n.data }; })),
+    R.drop.filter(function (o) { return ok[o.id] === c.items[o.id].ver; }).map(function (o) { return { id: o.id, kind: 'step', base: c.items[o.id].ver, del: true }; })]; // خطوة حد علّم عليها أو عدّلها بعد المراجعة ما بتتشالش
+}
+function tnlReview(id, l, txt) { TN.scn = { id: id, txt: txt, rd: l, ids: l.map(function () { return tnId(); }), at: {}, l: [], drop: [], ops: null }; tnlReviewShow(); }
+function tnlReviewAt(i, v) { TN.scn.at[i] = v; tnlReviewShow(); }
+function tnlReviewShow() {
+  var s = TN.scn, id = s.id, c = tnCur(id), m = tniAll(id), R = tnlPlan(s, c), y = document.querySelector('#vm .vm-c'), top = y && $('sl_rev') ? y.scrollTop : 0, n = function (k, t, v) { return v ? '<div class="alert ' + k + '"><span>' + t + '</span> <b class="vn">' + v + '</b></div>' : ''; }; s.drop = R.drop.map(function (o) { return [o.id, c.items[o.id].ver]; });
+  var sp = tniKids(m, 'place', null, tniIs('space')).filter(function (p) { return c.items[p.id]; }), all = s.rd.reduce(function (a, d) { return a + (d.items ? d.items.length : 0); }, 0);
+  vModal('راجع خطوات السيناريو', '<div id="sl_rev">' + n('warn', 'خطوات هتتشال، ومفيش عليها صور:', R.drop.length) + n('', 'خطوات متسجلة هتتحدّث بنفس صورها:', R.upd) + n('', 'خطوات هتفضل علشان خلصت أو عليها صور أو سبب:', R.keep.length) + n('', 'عناصر للتصوير في السيناريو ده:', all) + '<div class="alert warn">اقرا كل خطوة قبل ما تعتمد. التطبيق ما بيعرفش لو فيها سعر أو طلب غريب.</div>' +
+    s.rd.map(function (d, i) {
+      var b = d.boq && c.items[d.boq], it = d.items || [], k = R.n[i], g = {}; it.forEach(function (x) { (g[x.el] = g[x.el] || []).push(x.lab + (x.need ? ' ×' + x.need : '')); }); var cnt = function (t, v, w) { return v ? '<span class="vb ' + w + '"><span>' + t + '</span> <b class="vn">' + v + '</b></span> ' : ''; }, ask = it.some(function (x) { return !x.loc && !x.place && x.el !== 'S'; }) && !(m[d.place] && m[d.place].data.type === 'space') && sp.length;
+      return '<div class="vpr"><b class="tnn vn">' + (i + 1) + '</b><span class="grow"><b class="nt">' + esc(d.title) + '</b><small>' + (b ? '<span>بند</span> <span class="nt">' + esc((b.data.no || '') + ' — ' + boqShort(b.data.title)) + '</span>' : 'مالوش بند') + '</small>' + (d.place ? '<small>' + tniCode(c.items[d.place]) + '</small>' : '') + (d.shot ? '<small><span>صوّر:</span> <span class="nt">' + esc(d.shot) + '</span></small>' : '') + (d.note ? '<small class="nt" style="white-space:pre-wrap">' + esc(d.note) + '</small>' : '') +
+        Object.keys(g).map(function (e) { return '<div class="sl-w"><b>' + tniSurf(e) + '</b> <b class="vn">' + g[e].length + '</b>: <span class="nt" dir="auto">' + esc(g[e].join('، ')) + '</span></div>'; }).join('') + (it.length ? '<div class="sl-v">' + cnt('مكانها متسجل:', k.ok, 'ok') + cnt('هتتسجل في المكان:', k.add, 'ok') + cnt('المهندس يختار كودها:', k.pick, 'wait') + cnt('من غير مكان:', k.none, 'wait') + '</div>' : '') +
+        (ask ? '<label for="sl_at' + i + '">مكان العناصر دي</label><select id="sl_at' + i + '" onchange="tnlReviewAt(' + i + ',this.value)"><option value="">المهندس يحدده قبل أول صورة</option>' + sp.map(function (p) { return '<option class="nt" value="' + p.id + '"' + (s.at[i] === p.id ? ' selected' : '') + '>' + esc(tnlLabel(p)) + '</option>'; }).join('') + '</select>' : '') + '</span></div>';
+    }).join('') + '</div>', '<button class="btn" id="tn_scn_go" onclick="tnScnSave()">' + ic('check') + '<span>اعتمد السيناريو</span></button>');
+  V.fm = { dirty: true }; y = document.querySelector('#vm .vm-c'); if (y) y.scrollTop = top;
+}
+/** «قسّم الخطوة»: خطوة متسجلة بتتقسم على عناصرها من غير سيناريو جديد. */
+function tnlSplit(id, rid, back) {
+  var c = tnCur(id), h = c.items[rid], v = back ? back.v : { el: h.data.el || 'D' };
+  tnForm('قسّم الخطوة', [{ k: 'el', l: 'نوع العنصر', t: 'sel', req: 1, opt: TNL_EL.map(function (k) { return [k, tniSurf(k)]; }) }, { k: 'from', l: 'من', max: 60, hint: 'زي: C1' }, { k: 'to', l: 'لحد', max: 60, hint: 'زي: C17' }, { k: 'one', l: 'أو عنصر واحد باسمه', max: 60 }, { k: 'need', l: 'أقل عدد صور لكل واحد', t: 'num', max: 2, hint: 'سيبها فاضية للمعتاد: الباب والشباك من بره ومن جوه، وغيرهم صورة.' }], v, function (o) {
+    var m = tniAll(id), x = tnlIdx(m), q = m[h.data.place], loc = q && q.data.type === 'space' ? q.id : '', had = {}, l = tnlItems(c, [{ type: tniSurf(o.el), from: o.from, to: o.to, name: o.one, need: o.need }], function (t) { throw new Error(t); }); (x.pts[rid] || []).forEach(function (p) { had[p.data.el + tnlNorm(p.data.lab)] = 1; });
+    l = l.filter(function (i) { return !had[i.el + tnlNorm(i.lab)]; }); if (!l.length) throw new Error('العناصر دي متسجلة تحت الخطوة قبل كده.'); var n = (x.pts[rid] || []).length;
+    return tnPush(id, l.map(function (i, j) { return { id: i.id, kind: 'step', base: 0, data: tnlKid(h, i, n + j, tnlMatch(m, i, loc) || (i.el === 'S' ? '' : loc)) }; })).then(function (r) { return tnPull(id).catch(tnQuiet).then(function () { return tnSaid(id, r) || '✔ الخطوة اتقسمت على ' + l.length; }); });
+  }, '', { k: 'split', id: id, a: [id, rid], st: {} });
+}
+TNX.open.split = tnlSplit;
 Object.assign(TN_F, { grp: 'الخطوة الأم', el: 'نوع العنصر', lab: 'اسم العنصر', need: 'أقل عدد صور', no_out: 'ماينفعش: الوش الخارجي', no_in: 'ماينفعش: الوش الداخلي', no_by: 'كاتب السبب', no_at: 'وقت السبب', step: 'الخطوة', face: 'الوش أو الجزء' });
 TNX.lab = function (kind, k) { return kind === 'step' && k === 'no' ? 'ماينفعش يتصور' : ''; };
 // الصفحة ورا الشاشة المفتوحة ما بتترسمش، فبتترسم أول ما تتقفل

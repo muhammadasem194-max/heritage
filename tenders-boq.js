@@ -324,8 +324,8 @@ function tnScnAsk(id, c) {
     '', TN_SCN_BOQ ? 'بنود المقايسة (الكود، وبعده البند):' : '', !TN_SCN_BOQ ? 'خلي boq في كل خطوة "-".' : tnItems(c).length ? l.map(function (b, i) { return b.data.section ? '' : '[' + tnScnKey(b) + '] ' + one(b.data.no) + ' — ' + one(b.data.title) + (b.data.unit ? ' (' + one(b.data.unit) + ')' : '') + (p[i].name ? ' — باب: ' + one(p[i].name) : ''); }) : 'المقايسة لسه ما اتسجلتش، فخلي boq في كل خطوة "-".',
     tnScnPl(c).length ? ['', 'أكواد الأماكن من اللوحات:'].concat(tnScnPl(c).map(function (p) { return '[' + p.code + '] ' + tniKind(p) + (TN_SCN_BOQ && p.data.name ? ' — ' + one(p.data.name) : ''); })) : ['', 'الأماكن لسه ما اتكوّدتش، فخلي place في كل خطوة "".'],
     TN_SCN_BOQ && old.length ? ['', 'خطوات خلصت في الموقع، ما تكررهاش:'].concat(old.map(function (x) { return '- ' + one(x.data.title); })) : [],
-    '', 'المطلوب: خطوات بترتيب المشي في الموقع، يتتبعها مهندس المعاينة واحدة واحدة.', '- title: يعمل إيه وفين، في سطر واحد (200 حرف بالكتير).', '- note: يقيس ويصوّر ويسأل عن إيه' + (TN_SCN_BOQ ? '، والمستند ورقم الصفحة اللي الخطوة جاية منه' : '') + ' (1500 حرف بالكتير).', '- place: كود المكان من القايمة فوق، أو "" لو الخطوة مش في مكان بعينه.', '- shot: المطلوب تصويره في المكان ده بالظبط (1500 حرف بالكتير).', TN_SCN_BOQ ? '- boq: كود البند من القايمة فوق، أو "-" لو الخطوة مالهاش بند.' : '', '- 100 خطوة بالكتير، ومن غير أي أسعار ولا لينكات ولا علامات < >.' + (TN_SCN_BOQ ? ' لو ملف ما اتفتحش قول لي اسمه وما تخمنش اللي فيه.' : ''),
-    '', 'ردّ بالنص ده بس علشان يتحط في التطبيق:', '{"tender":"' + id + '","steps":[{"title":"...","place":"...","boq":"...","shot":"...","note":"..."}]}').reduce(function (a, x) { return a.concat(x); }, []).filter(function (x, i, a) { return x || a[i - 1]; }).join('\n');
+    '', 'المطلوب: خطوات بترتيب المشي في الموقع، يتتبعها مهندس المعاينة واحدة واحدة.', '- title: يعمل إيه وفين، في سطر واحد (200 حرف بالكتير).', '- note: يقيس ويصوّر ويسأل عن إيه' + (TN_SCN_BOQ ? '، والمستند ورقم الصفحة اللي الخطوة جاية منه' : '') + ' (1500 حرف بالكتير).', '- place: كود المكان من القايمة فوق، أو "" لو الخطوة مش في مكان بعينه.', '- shot: المطلوب تصويره في المكان ده بالظبط (1500 حرف بالكتير).', tnlOn(c) ? TNL_ASK : '', TN_SCN_BOQ ? '- boq: كود البند من القايمة فوق، أو "-" لو الخطوة مالهاش بند.' : '', '- 100 خطوة بالكتير، ومن غير أي أسعار ولا لينكات ولا علامات < >.' + (TN_SCN_BOQ ? ' لو ملف ما اتفتحش قول لي اسمه وما تخمنش اللي فيه.' : ''),
+    '', 'ردّ بالنص ده بس علشان يتحط في التطبيق:', '{"tender":"' + id + '","steps":[{"title":"...","place":"...","boq":"...","shot":"...","note":"..."' + (tnlOn(c) ? ',"items":[{"type":"باب","from":"C1","to":"C17"},{"type":"شباك","name":"W2","place":"..."}]' : '') + '}]}').reduce(function (a, x) { return a.concat(x); }, []).filter(function (x, i, a) { return x || a[i - 1]; }).join('\n');
 }
 /** الأماكن اللي ليها كود لوحة ووصلت السيرفر. */
 function tnScnPl(c) { return tnAll(c, 'place').filter(function (p) { return p.data.ref && p.code; }).sort(function (a, b) { return a.code.localeCompare(b.code, 'en', { numeric: true }); }); }
@@ -366,11 +366,12 @@ function tnScnRead(id, c, txt) {
     if (tnScnLink([t, n, sh].join(' '))) no('فيها لينك أو علامة < أو >. اطلب من الإدارة تشيلها.');
     if (b === '-') d.noboq = true; else { var m = its.filter(function (x) { return tnScnKey(x) === b; }); if (m.length !== 1) no('بندها مش موجود في المقايسة.'); d.boq = m[0].id; }
     if (pc) { var q = pls.filter(function (x) { return x.code === pc; }); if (q.length !== 1) no('كود مكانها مش موجود في التكويد:' + ' ' + pc); d.place = q[0].id; } if (sh) d.shot = sh;
+    if (s.items != null) { var it = tnlItems(c, s.items, no); if (it.length) d.items = it; }
     return d;
   });
 }
 function tnScnCheck(id) {
-  var c = tnCur(id), l; if (!tnScnMay(c)) return tnErr(TN_SCN_NO); try { l = tnScnRead(id, c, $('tn_scn').value); } catch (e) { return tnErr(e.message); }
+  var c = tnCur(id), l; if (!tnScnMay(c)) return tnErr(TN_SCN_NO); try { l = tnScnRead(id, c, $('tn_scn').value); } catch (e) { return tnErr(e.message); } if (tnlOn(c)) return tnlReview(id, l, $('tn_scn').value);
   var old = tnAll(c, 'step'), go = old.filter(function (x) { return !x.data.done; });
   TN.scn = { id: id, txt: $('tn_scn').value, l: l.map(function (d) { return { id: tnId(), data: d }; }), drop: go.map(function (x) { return [x.id, x.ver]; }), ops: null };
   vModal('راجع خطوات السيناريو', (go.length ? '<div class="alert warn"><span>خطوات لسه ما خلصتش هتتشال ويحل محلها السيناريو ده:</span> <b class="vn">' + go.length + '</b></div>' : '') + (old.length > go.length ? '<div class="alert">الخطوات اللي خلصت هتفضل زي ما هي.</div>' : '') + '<div class="alert warn">اقرا كل خطوة قبل ما تعتمد. التطبيق ما بيعرفش لو فيها سعر أو طلب غريب.</div>' +
@@ -384,12 +385,12 @@ function tnScnSave() {
   tnDo(id, 'scn', function () {
     // الصلاحية من السيرفر دلوقتي، مش من وقت ما الشاشة اتفتحت: ممكن اعتماده يتلغي وهو بيراجع
     return tnPull(id).then(function () {
-      if (!tnScnMay(c)) throw tnE(TN_SCN_NO, 'scn'); if (s.ops) return;
+      if (!tnScnMay(c)) throw tnE(TN_SCN_NO, 'scn'); if (s.ops) return; if (s.rd) { s.ops = tnlOps(s, c); return; }
       var top = Math.max.apply(null, [0].concat(tnAll(c, 'step').map(tnSort)));
       s.ops = [s.l.map(function (x, i) { return { id: x.id, kind: 'step', base: 0, data: Object.assign({ sort: top + i + 1 }, x.data) }; }),
         s.drop.filter(function (x) { var i = c.items[x[0]]; return i && !i.del && i.ver === x[1]; }).map(function (x) { return { id: x[0], kind: 'step', base: x[1], del: true }; })]; // خطوة حد علّم عليها أو عدّلها بعد المراجعة ما بتتشالش
     }).then(function () { return tnPush(id, s.ops[0]); }).then(function (r) { return s.ops[1].length ? tnPush(id, s.ops[1]).then(function (r2) { return r.concat(r2); }) : r; });
-  }, '✔ السيناريو اتسجل', function (c) { return !!s.ops && s.ops[0].every(function (o) { return c.items[o.id]; }) && s.ops[1].every(function (o) { return !c.items[o.id] || c.items[o.id].del; }); })
+  }, '✔ السيناريو اتسجل', function (c) { return !!s.ops && s.ops[0].every(function (o) { return c.items[o.id] && (!o.base || c.items[o.id].ver > o.base); }) && s.ops[1].every(function (o) { return !c.items[o.id] || c.items[o.id].del; }); })
     .then(function () { if (me()) vClose(); TN.scn = null; }, function (e) { if (!me()) return; if (tnAuth(e)) return vClose(); if (e.scn) return tnScnPaste(id, s.txt); b.disabled = false; b.removeAttribute('data-busy'); });
 }
 function tnSteps(id, c, t, w) {
