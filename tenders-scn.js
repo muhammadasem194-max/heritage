@@ -42,15 +42,46 @@ function tnlTab(id, c, t, w) {
   var m = tniAll(id), x = tnlIdx(m), on = tnS().on, full = w && !c.kept, one = full ? vBtn('إضافة خطوة', 'tnStepForm(\'' + id + '\')', 'plus', 'ghost') : '', h = tnoBar(id);
   if (!x.heads.length) return h + (full ? vSec('سيناريو المعاينة', tnScnBox(id, c), one) : vSec('خطوات المعاينة', vEmpty('لسه مفيش خطوات.'))) + tnlFree(id, w);
   h += vSec('خطوات المعاينة', tnlTop(id, c, m, x), full ? '<span class="vacts">' + vBtn('سيناريو جديد', 'tnScnOpen(\'' + id + '\')', 'projects', 'secondary') + one + '</span>' : '');
-  return h + x.heads.map(function (s, i) { return tnlCard(id, c, m, x, s, i, w, full, on); }).join('') + tnlFree(id, w);
+  var only = tnlOnly(id), l = x.heads.map(function (s, i) { return only && !tnlPts(x, s).some(function (p) { return tnlOpenYet(x, p); }) ? '' : tnlCard(id, c, m, x, s, i, w, full, on, only); }).join('');
+  return h + (l || vEmpty('مفيش حاجة ناقصة.')) + tnlFree(id, w, true);
 }
-function tnlTop(id, c, m, x) { var l = x.heads, ok = l.filter(function (s) { return s.data.done; }).length; return '<div class="vpw">' + vPct(ok / l.length * 100) + '<span><b class="vn">' + ok + '</b> / <b class="vn">' + l.length + '</b></span></div>'; }
-function tnlFree(id, w) { return w ? '<div class="sl-f">' + vBtn('صورة بره الخطوات', 'tnlOpen(\'' + id + '\',\'\')', 'camera', 'secondary') + '</div>' : ''; }
-function tnlCard(id, c, m, x, s, i, w, full, on) {
+/** العدد على أماكن التصوير، مش على الخطوات الأم: خطوة تحتها 17 باب = 17. */
+function tnlCount(x) { var o = { ok: 0, miss: 0, no: 0, l: [] }; x.heads.forEach(function (h) { tnlPts(x, h).forEach(function (s) { var k = tnlIs(x, s); if (k) o[k]++; if (k === 'miss') o.l.push(s); }); }); o.all = o.ok + o.miss + o.no; return o; }
+function tnlTop(id, c, m, x) {
+  var l = x.heads, ok = l.filter(function (s) { return s.data.done; }).length, n = tnlCount(x), last = tniKids(m, 'photo').filter(function (p) { return p.file; }).map(function (p) { return p.data.at || ''; }).sort().pop(), box = function (k, v, t) { return '<div class="' + k + '"><b class="vn">' + v + '</b><span>' + t + '</span></div>'; };
+  return (n.all ? '<div class="sl-k">' + box('ok', n.ok, 'اتصوّر') + box(n.miss ? 'bad' : '', n.miss, 'ناقص') + box('', n.no, 'ماينفعش يتصور') + '</div><div class="vpw" style="margin:10px 0 2px">' + vPct((n.ok + n.no) / n.all * 100) + '<span><b class="vn">' + (n.ok + n.no) + '</b> / <b class="vn">' + n.all + '</b></span></div>' : '') +
+    '<div class="muted"><span>خطوات اتعلّم عليها خلصت:</span> <b class="vn">' + ok + '</b> / <b class="vn">' + l.length + '</b>' + (last ? '<br><span>آخر صورة وصلت السيرفر اتصوّرت:</span> ' + tnzAt(last) : '') + (n.all ? '<br><span>العدد من اللي وصل السيرفر ومن الموبايل ده. الصور اللي على موبايلات تانية مش محسوبة لحد ما تترفع.</span>' : '') + '</div>' + tnlLeftBar(id, c) +
+    '<label class="sl-o"><input type="checkbox" id="sl_only"' + (tnlOnly(id) ? ' checked' : '') + ' onchange="TN.slo=TN.slo||{};TN.slo[\'' + id + '\']=this.checked;tnDraw()"><span>الناقص بس</span></label>';
+}
+function tnlOnly(id) { return !!(TN.slo && TN.slo[id]); }
+
+// ---------- «خلصنا الموقع» ----------
+/** إشعار للمديرين بالناقص، وما بيمنعش حد يمشي. بيتكتب على الموبايل باسم صاحبه، وبيتبعت لما النت يبقى موجود، ورقمه ثابت فما بيتكررش. */
+function tnlLefts() { try { return JSON.parse(localStorage.getItem('tn_left_' + vMe()) || '[]'); } catch (e) { return []; } }
+function tnlLeftPut(l) { var k = 'tn_left_' + vMe(); if (l.length) localStorage.setItem(k, JSON.stringify(l)); else localStorage.removeItem(k); }
+function tnlLeftBar(id, c) {
+  var q = tnlLefts().filter(function (x) { return x.t === id; })[0], d = c.d.left, n = function (t, v) { return v ? ' · <span>' + t + '</span> <b class="vn">' + v + '</b>' : ''; };
+  return (q ? '<div class="alert warn" style="margin:8px 0 0">«خلصنا الموقع» لسه على الموبايل، وهتتبعت للمديرين لما النت يرجع.</div>' : '') + (d ? '<div class="alert" style="margin:8px 0 0"><span>آخر «خلصنا الموقع»:</span> <span class="nt">' + esc(d.by) + '</span> · ' + tnzAt(d.at) + n('ناقص', d.miss) + n('كان لسه على الموبايل:', d.pend) + '</div>' : '');
+}
+function tnlLeftAsk(id) {
+  var m = tniAll(id), x = tnlIdx(m), n = tnlCount(x), pend = tnoMine(id).length, l = n.l.map(tnlName).join('، ').slice(0, 300), q = function (t, v) { return v ? '\n' + t + ' ' + v : ''; };
+  askBox({ icon: 'pin', title: 'خلصنا الموقع؟', text: (n.miss ? 'أماكن ناقصة: ' + n.miss + '\n' + l : 'مفيش أماكن ناقصة في السيناريو.') + q('حاجات لسه على الموبايل:', pend) + '\nالمديرين هيوصلهم إشعار بالناقص. تقدر تمشي وتكمّل بعدين عادي.', ok: 'خلصنا الموقع', cancel: 'رجوع' }).then(function (y) {
+    if (!y) return; tnlLeftPut(tnlLefts().filter(function (r) { return r.t !== id; }).concat([{ op: tnId(), t: id, at: new Date().toISOString(), miss: n.miss, pend: pend, list: l }])); toast(navigator.onLine === false ? 'محفوظ على الموبايل، وهيتبعت للمديرين لما النت يرجع.' : 'بيتبعت للمديرين…', 4000); tnDraw(id); tnlLeftGo();
+  });
+}
+function tnlLeftGo() {
+  var me = vMe(), r = tnlLefts()[0]; if (!r || TN.lrun || navigator.onLine === false || !signedIn() || !PROF || PROF.off || PROF.status !== 'active') return; TN.lrun = true; var s = TN;
+  var drop = function () { if (vMe() === me) tnlLeftPut(tnlLefts().filter(function (x) { return x.op !== r.op; })); };
+  return tnTime(tnRpc('tn_left', { p_tender: r.t, p_op: r.op, p_at: r.at, p_miss: r.miss, p_pend: r.pend, p_list: r.list }).then(tnTrue), 30000).then(function () { drop(); s.lrun = false; toast('✔ المديرين وصلهم إنكم خلصتوا الموقع', 4000); tnPull(r.t).catch(tnQuiet).then(function () { tnDraw(r.t); }); return tnlLeftGo(); }, function (e) {
+    s.lrun = false; if (tnAuth(e) || e.lost || tnoNet(e)) return; drop(); toast('«خلصنا الموقع» ما وصلتش. ' + e.message, 6000); tnDraw(r.t); return tnlLeftGo();
+  });
+}
+function tnlFree(id, w, left) { return w ? '<div class="sl-f">' + vBtn('صورة بره الخطوات', 'tnlOpen(\'' + id + '\',\'\')', 'camera', 'secondary') + (left ? vBtn('خلصنا الموقع', 'tnlLeftAsk(\'' + id + '\')', 'pin', 'pri') : '') + '</div>' : ''; }
+function tnlCard(id, c, m, x, s, i, w, full, on, only) {
   var d = s.data, a = '\'' + id + '\',\'' + s.id + '\'', pts = tnlPts(x, s), solo = !x.pts[s.id], mm = pts.filter(function (p) { return tnlIs(x, p) === 'miss'; }).length, want = pts.some(function (p) { return tnlIs(x, p); }), p = d.place && m[d.place], k = on.order ? 'order' : s.id, b = d.boq || !d.noboq, n = tnlN(x, s);
   return '<section class="card sl-s' + (d.done ? ' done' : '') + '" data-step="' + s.id + '"' + (on[s.id] ? ' data-busy' : '') + '><div class="sl-h"><b class="tnn vn">' + (i + 1) + '</b><span class="grow"><b class="nt">' + esc(d.title) + '</b><small>' + (p ? tniCode(p) + ' <span class="nt">' + esc(p.data.name || '') + '</span>' : d.el || d.shot ? '<span class="vb wait">لسه من غير مكان</span>' : '') + tniState(s) + '</small></span>' + (want ? '<span class="vb ' + (mm ? 'bad' : 'ok') + '">' + (mm ? '<span>ناقص</span> <b class="vn">' + mm + '</b>' : 'كامل') + '</span>' : '') + '</div>' +
     (d.shot ? '<div class="sl-w"><b>صوّر:</b> <span class="nt tnt">' + esc(d.shot) + '</span></div>' : '') + (d.note ? '<div class="sl-w"><b>ملاحظة:</b> <span class="nt tnt">' + esc(d.note) + '</span></div>' : '') + (b ? '<div class="sl-w muted">' + tniBoq(c, d) + '</div>' : '') +
-    (solo ? tnlWhy(c, m, s) : pts.filter(tnlWhyAny).map(function (q) { return tnlWhy(c, m, q, tnlName(q)); }).join('')) + (solo ? '' : '<div class="sl-g">' + pts.map(function (q) { return tnlTile(id, x, q); }).join('') + '</div>') +
+    (solo ? tnlWhy(c, m, s) : pts.filter(tnlWhyAny).map(function (q) { return tnlWhy(c, m, q, tnlName(q)); }).join('')) + (solo ? '' : '<div class="sl-g">' + pts.filter(function (q) { return !only || tnlOpenYet(x, q); }).map(function (q) { return tnlTile(id, x, q); }).join('') + '</div>') +
     '<div class="sl-a"><label class="sl-o"><input type="checkbox" aria-label="خلصت"' + (d.done ? ' checked' : '') + (w && !on[k] ? '' : ' disabled') + ' onchange="tnlDone(' + a + ',this.checked)"><span>خلصت</span></label><span class="vacts">' + (n ? '<button class="btn small ghost" onclick="tnlOpen(' + a + ')">' + ic('image') + '<span>الصور:</span> <b class="vn">' + n + '</b></button>' : '') + (solo && w ? vBtn('صوّر', 'tnlOpen(' + a + ')', 'camera', mm ? 'pri' : 'ghost') : '') + '</span></div>' +
     (full ? '<div class="vacts sl-e">' + (i ? tnIcon('up', 'لفوق', 'tnStepMove(' + a + ',-1)', k) : '') + (i < x.heads.length - 1 ? tnIcon('down', 'لتحت', 'tnStepMove(' + a + ',1)', k) : '') + tnIcon('edit', 'تعديل', 'tnStepForm(' + a + ')', k) + tnIcon('trash', 'مسح', 'tnlDel(' + a + ')', k) + '</div>' : '') + '</section>';
 }
@@ -204,6 +235,7 @@ function tnlOpenYet(x, s) { var st = tnlIs(x, s); return st === 'miss' || !st &&
     x[3] = function (c) { return tnlOn(c) ? tnAll(c, 'step').filter(function (s) { return !tnlHead(c.items, s) || tnlHead(c.items, s).del; }).length : n(c); };
   });
   // صورة اترفعت والشاشة مفتوحة: حالتها بتتغيّر من غير ما الاختيارات تتمسح
+  var k = tnoKick; tnoKick = function () { tnlLeftGo(); return k.apply(this, arguments); };
   var d = tnoDraw; tnoDraw = function (t) { d(t); var z = TN.sh, e = $('sl_pics'); if (e && z && z.id && tnCur(z.id)) { var m = tniAll(z.id); e.innerHTML = tnlPics(z.id, m, tnlIdx(m), z); tniLoad(z.id); } };
 })();
 Object.assign(TN_F, { grp: 'الخطوة الأم', el: 'نوع العنصر', lab: 'اسم العنصر', need: 'أقل عدد صور', no_out: 'ماينفعش: الوش الخارجي', no_in: 'ماينفعش: الوش الداخلي', no_by: 'كاتب السبب', no_at: 'وقت السبب', step: 'الخطوة', face: 'الوش أو الجزء' });

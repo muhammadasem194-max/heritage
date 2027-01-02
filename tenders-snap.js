@@ -44,7 +44,7 @@ function tnzRead() {
 }
 /** اللي بيتخزّن من العطاء. أي خانة مش مكتوبة هنا ما بتتخزّنش. */
 function tnzPick(id, c) {
-  var t = c.d.tender, d = { tender: { id: t.id, no: t.no, name: t.name, client: t.client, due: t.due, status: t.status, ver: t.ver }, can: c.d.can, team: c.d.team, conflicts: [], held: [] }; if (c.d.link) d.link = c.d.link;
+  var t = c.d.tender, d = { tender: { id: t.id, no: t.no, name: t.name, client: t.client, due: t.due, status: t.status, ver: t.ver }, can: c.d.can, team: c.d.team, conflicts: [], held: [] }; if (c.d.link) d.link = c.d.link; if (c.d.left) d.left = c.d.left;
   return { id: id, at: Date.now(), d: d, items: Object.keys(c.items).map(function (k) { return c.items[k]; }).filter(function (i) { return !i.del && TNZ_KIND.indexOf(i.kind) >= 0; }) };
 }
 /** بعد كل سحب فيه جديد. العطاء اللي بيتفرّج عليه من غير تسجيل ما بيتخزّنش. */

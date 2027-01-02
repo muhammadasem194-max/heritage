@@ -154,13 +154,14 @@ function tniMiss(id, c, m) {
   add('تلفيات من غير صورة قريبة', tniKids(m, 'damage').filter(function (d) { return !ph(d); }).map(function (d) { return P + 'ins/' + d.parent; }));
   add('صور ما وصلتش السيرفر', tniKids(m, 'photo').filter(function (p) { return !p.file; }).map(function () { return P + 'ins'; }), 1);
   add('أسئلة لسه مفتوحة', qs.filter(function (q) { return !q.data.closed; }).map(function (q) { return P + 'ins' + (q.parent && m[q.parent] && m[q.parent].kind === 'place' ? '/' + q.parent : ''); }));
+  if (tnlOn(c)) add('أماكن ناقصة صور في السيناريو', tnlCount(tnlIdx(m)).l.map(function () { return P + 'steps'; }));
   add('خطوات سيناريو لسه ما خلصتش', st.filter(function (s) { return !s.data.done; }).map(function () { return P + 'steps'; }));
   return no;
 }
 /** قبل ما تمشي: الناقص من المعاينة، من السجلات نفسها. */
 function tniLeave(id, c, m) {
-  var no = tniMiss(id, c, m);
-  return vSec('قبل ما تمشي', no.length ? '<div class="vdocs">' + no.map(function (x) { return '<div>' + ic('warn') + '<span class="grow"><b>' + x[0] + '</b>' + (x[1] ? ' <b class="vn">' + x[1] + '</b>' : '') + '</span>' + (x[2] === V.p ? '' : vBtn('فتح', 'vgo(\'' + x[2] + '\')', '', 'ghost')) + '</div>'; }).join('') + '</div>' : '<div class="vdocs"><div class="ok">' + ic('check') + '<span class="grow"><b>مفيش حاجة ناقصة من اللي بنراجعه هنا.</b></span></div></div>');
+  var no = tniMiss(id, c, m), on = tnlOn(c);
+  return vSec('قبل ما تمشي', (on ? tnlLeftBar(id, c) : '') + (no.length ? '<div class="vdocs">' + no.map(function (x) { return '<div>' + ic('warn') + '<span class="grow"><b>' + x[0] + '</b>' + (x[1] ? ' <b class="vn">' + x[1] + '</b>' : '') + '</span>' + (x[2] === V.p ? '' : vBtn('فتح', 'vgo(\'' + x[2] + '\')', '', 'ghost')) + '</div>'; }).join('') + '</div>' : '<div class="vdocs"><div class="ok">' + ic('check') + '<span class="grow"><b>مفيش حاجة ناقصة من اللي بنراجعه هنا.</b></span></div></div>'), on && c.d.can.write ? vBtn('خلصنا الموقع', 'tnlLeftAsk(\'' + id + '\')', 'pin', 'pri') : '');
 }
 
 // ================= قايمة التلفيات (كتابة بس) =================
