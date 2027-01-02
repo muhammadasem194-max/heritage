@@ -11,7 +11,7 @@ Object.assign(TN_F, { lat: 'خط العرض', lng: 'خط الطول', acc: 'ال
 TNX.val = function (c, k, v) { return k === 'place' || k === 'zof' ? c.items[v] && c.items[v].code || null : k === 'gen' ? 'صورة عامة' : k === 'x' || k === 'y' ? Math.round(v * 100) + '%' : k === 'dir' ? TNI_DIR[v] : k === 's' ? tniSurf(v) : k === 'lv' ? tniLv(v) : null; };
 
 /** السطح بالاسم. أي كود مش معروف بيتعرض زي ما هو. */
-function tniSurf(v) { return TNI_S[v] || { O: 'شباك', D: 'باب' }[v] || String(v == null ? '' : v); }
+function tniSurf(v) { return TNI_S[v] || { P: 'عمود', S: 'سلم', X: 'عنصر تاني' }[v] || String(v == null ? '' : v); }
 function tniLv(v) { v = String(v == null ? '' : v); return !v ? '' : v === 'ST' ? 'سلم' : !/^(\d+|RF|B\d*|M\d*)$/.test(v) ? v : v === '0' ? 'الأرضي' : v === 'RF' ? 'السطح' : v[0] === 'B' ? 'بدروم ' + v.slice(1) : v[0] === 'M' ? 'ميزانين ' + v.slice(1) : 'الدور ' + v; }
 /** سجلات العطاء ومعاها اللي لسه على الموبايل. wait = الشغلانة اللي مستنية. */
 function tniAll(id) {
@@ -216,16 +216,17 @@ function tniGps(b) {
   var F = TN.f; b.disabled = true; b.querySelector('span').textContent = 'بحدد المكان…';
   attGetPos().then(function (p) { if (!tnOpenF(F)) return; $('tn_pos').value = [p.lat, p.lng, p.acc].join(); V.fm.dirty = true; tniPosSay(); F.keepNow(); }, function (e) { if (tnOpenF(F)) tnErr(e.message); }).then(function () { if (tnOpenF(F)) { b.disabled = false; b.querySelector('span').textContent = 'هات مكاني دلوقتي'; } });
 }
-function tniOpts(type, v) {
-  var o = type === 'facade' ? Object.keys(TNI_DIR).map(function (k) { return [k, TNI_DIR[k]]; }) : type === 'surface' ? Object.keys(TNI_S).map(function (k) { return [k, TNI_S[k]]; }) : ['B2', 'B1', '0', 'M1', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'RF'].map(function (k) { return [k, tniLv(k)]; });
+/** link: القاعدة phase35، فالعمود والعنصر التاني (أسطح) والسلم (فراغ بدور ST) بيتقبلوا. */
+function tniOpts(type, v, link) {
+  var o = type === 'facade' ? Object.keys(TNI_DIR).map(function (k) { return [k, TNI_DIR[k]]; }) : type === 'surface' ? Object.keys(TNI_S).concat(link ? ['P', 'X'] : []).map(function (k) { return [k, tniSurf(k)]; }) : ['B2', 'B1', '0', 'M1', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'RF'].concat(link ? ['ST'] : []).map(function (k) { return [k, tniLv(k)]; });
   if (v && !o.some(function (x) { return x[0] === String(v); })) o.push([v, type === 'surface' ? tniSurf(v) : tniLv(v)]); return [['', '— اختار —']].concat(o);
 }
 var TNI_K = { facade: ['dir', 'الاتجاه', 'واجهة'], space: ['lv', 'الدور', 'فراغ'], surface: ['s', 'السطح', 'سطح'] };
 /** مكان جديد أو تعديل اسمه وملاحظته. تغيير الاتجاه أو الدور من «تصحيح الكود»، علشان السيرفر يعدّل كل الأكواد اللي جواه. */
 function tniForm(id, type, parent, rid, back) {
   var old = tniOld(id, rid), k = TNI_K[type], st = tniSt(old, back), v = back ? back.v : old ? old.data : {}, fresh = !old || !old.ver && !(old.wait && old.wait.tried);
-  tniOpen(old ? 'تعديل المكان' : k[2] === 'واجهة' ? 'واجهة جديدة' : k[2] === 'فراغ' ? 'فراغ جديد' : 'سطح جديد', (fresh ? [{ k: k[0], l: k[1], t: 'sel', req: 1, opt: tniOpts(type, v[k[0]]) }] : []).concat([{ k: 'name', l: 'الاسم', max: 120, hint: type === 'space' ? 'زي: صالة الاستقبال.' : '' }, { k: 'note', l: 'ملاحظة', t: 'area', max: 1000, hint: TNI_WARN }]), v, 'place', id, [id, type, parent || '', rid || ''], st, function (o) {
-    var d = Object.assign({}, old ? old.data : { type: type }, { name: o.name, note: o.note }); if (fresh) d[k[0]] = o[k[0]];
+  tniOpen(old ? 'تعديل المكان' : k[2] === 'واجهة' ? 'واجهة جديدة' : k[2] === 'فراغ' ? 'فراغ جديد' : 'سطح جديد', (fresh ? [{ k: k[0], l: k[1], t: 'sel', req: 1, opt: tniOpts(type, v[k[0]], tnlOn(tnCur(id))) }] : []).concat([{ k: 'name', l: 'الاسم', max: 120, hint: type === 'space' ? 'زي: صالة الاستقبال.' : '' }, { k: 'note', l: 'ملاحظة', t: 'area', max: 1000, hint: TNI_WARN }]), v, 'place', id, [id, type, parent || '', rid || ''], st, function (o) {
+    var d = Object.assign({}, old ? old.data : { type: type }, { name: o.name, note: o.note }); if (fresh) d[k[0]] = o[k[0]]; if (d.s === 'X' && !d.name) throw new Error('اكتب اسم العنصر الأول.');
     return tnoSave(id, 'place', st, parent || null, d).then(function (m) { if (!old && V.p.indexOf('tender/' + id + '/ins') === 0) setTimeout(function () { vgo('tender/' + id + '/ins/' + st.rid); }, 0); return m; });
   });
 }
@@ -233,7 +234,7 @@ TNX.open.place = tniForm;
 function tniMove(id, rid) {
   var i = tnCur(id).items[rid], k = TNI_K[i.data.type], v = {}; v[k[0]] = i.data[k[0]];
   if (tnoMine(id).some(function (r) { return r.id === rid || r.parent === rid; })) return toast('استنى لما شغل المكان ده يترفع الأول.', 5000);
-  tnForm('تصحيح الكود', [{ k: k[0], l: k[1], t: 'sel', req: 1, full: 1, opt: tniOpts(i.data.type, i.data[k[0]]) }], v, function (o) {
+  tnForm('تصحيح الكود', [{ k: k[0], l: k[1], t: 'sel', req: 1, full: 1, opt: tniOpts(i.data.type, i.data[k[0]], tnlOn(tnCur(id))) }], v, function (o) {
     if (String(o[k[0]]) === String(i.data[k[0]])) return 'مفيش تغيير.'; var d = {}; d[k[0]] = o[k[0]];
     return tnRpc('tn_recode', { p_item: rid, p_parent: i.parent, p_data: d, p_ver: i.ver }).then(function (r) { if (!r || r.id !== rid) throw tnE(TN_ODD, 'lost'); }).catch(function (e) { if (!e.lost) throw e; return tnPull(id).then(function () { var n = tnCur(id).items[rid]; if (n.data[k[0]] !== o[k[0]] || n.upd !== vMe()) throw e; }); })
       .then(function () { tnDrive('fix', id).catch(tnQuiet); return tnPull(id).catch(tnQuiet); }).then(function () { return '✔ الكود اتصحّح'; });
