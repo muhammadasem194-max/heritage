@@ -154,6 +154,7 @@ function tniMiss(id, c, m) {
   add('تلفيات من غير صورة قريبة', tniKids(m, 'damage').filter(function (d) { return !ph(d); }).map(function (d) { return P + 'ins/' + d.parent; }));
   add('صور ما وصلتش السيرفر', tniKids(m, 'photo').filter(function (p) { return !p.file; }).map(function () { return P + 'ins'; }), 1);
   add('أسئلة لسه مفتوحة', qs.filter(function (q) { return !q.data.closed; }).map(function (q) { return P + 'ins' + (q.parent && m[q.parent] && m[q.parent].kind === 'place' ? '/' + q.parent : ''); }));
+  if (tnlOn(c)) add('أماكن متسجلة مرتين بنفس الاسم', tnlTwins(m).map(go));
   if (tnlOn(c)) add('أماكن ناقصة صور في السيناريو', tnlCount(tnlIdx(m)).l.map(function () { return P + 'steps'; }));
   add('خطوات سيناريو لسه ما خلصتش', st.filter(function (s) { return !s.data.done; }).map(function () { return P + 'steps'; }));
   return no;

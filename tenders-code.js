@@ -196,7 +196,7 @@ function tnkFixBar(id) {
 
 // ================= المطلوب هنا =================
 /** خطوات السيناريو المربوطة بالمكان، وباللي جواه لو فراغ. */
-function tnkNeed(c, m, p) { return tnAll(c, 'step').filter(function (s) { var x = s.data.place; return x === p.id || x && m[x] && (m[x].parent === p.id || m[x].data.zof === p.id); }); }
+function tnkNeed(c, m, p) { return tnAll(c, 'step').filter(function (s) { var q = tnlOn(c) && tnlPl(m, s), x = q ? q.id : s.data.place; return x === p.id || x && m[x] && (m[x].parent === p.id || m[x].data.zof === p.id); }); }
 function tnkNeeds(id, c, m, p, w) {
   if (tnlOn(c)) return tnlNeeds(id, c, m, p, w); var l = tnkNeed(c, m, p), on = tnS().on; if (!l.length) return '';
   return vSec('المطلوب هنا', l.map(function (s) {

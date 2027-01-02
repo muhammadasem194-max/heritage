@@ -13,6 +13,10 @@ function tnlTwo(el) { return el === 'D' || el === 'O'; }
 function tnlSt(p) { return !!p && p.data.type === 'space' && p.data.lv === 'ST'; }
 function tnlPlEl(p) { return !p ? '' : p.data.type === 'surface' ? p.data.s : tnlSt(p) ? 'S' : ''; }
 function tnlEl(m, s) { return s.data.el || tnlPlEl(m[s.data.place]); }
+/** مكان الخطوة: المتسجل عليها، ولو ده الفراغ بس يبقى مكان آخر صورة ليها من نفس النوع (اتصورت من غير نت ولسه المكان ما اتكتبش على الخطوة). */
+function tnlPl(m, s) {
+  var p = m[s.data.place], el = s.data.el; if (!el || p && tnlPlEl(p) === el) return p; var l = tniKids(m, 'photo').filter(function (q) { return q.data.step === s.id && m[q.parent] && tnlPlEl(m[q.parent]) === el; }); return l.length ? m[l[l.length - 1].parent] : p;
+}
 function tnlOn(c) { return !!(c && c.d && c.d.link); }
 function tnlHead(m, s) { var h = s.data.grp && m[s.data.grp]; return h && h.kind === 'step' && h.id !== s.id ? h : null; }
 /** الخطوات الأم بترتيبها، وأماكن التصوير تحت كل واحدة، والصور على كل خطوة، والصور اللي على المكان من غير خطوة. m = tniAll */
@@ -91,8 +95,14 @@ function tnlDel(id, rid) {
   var m = tniAll(id), c = tnCur(id), x = tnlIdx(m), s = c.items[rid], pts = x.pts[rid] || [], keep = pts.filter(function (p) { return tnlN(x, p) || tnlWhyAny(p); }), n = s ? tnlN(x, s) : 0; if (!s) return;
   var l = [s].concat(pts.filter(function (p) { return keep.indexOf(p) < 0 && c.items[p.id]; }).map(function (p) { return c.items[p.id]; }));
   askBox({ icon: 'trash', title: 'مسح الخطوة؟', text: String(s.data.title).slice(0, 160) + (l.length > 1 ? '\nوأماكن التصوير اللي تحتها: ' + (l.length - 1) : '') + (keep.length ? '\nأماكن عليها صور وهتفضل: ' + keep.length : '') + (n ? '\nالصور هتفضل في مكانها: ' + n : ''), ok: 'امسح', cancel: 'رجوع', warn: true }).then(function (y) {
-    if (y) tnDo(id, l.map(function (i) { return i.id; }), function () { return tnPush(id, l.map(function (i) { return { id: i.id, kind: 'step', base: i.ver, del: true }; })); }, 'اتمسحت', function (c) { return l.every(function (i) { return !c.items[i.id] || c.items[i.id].del; }); }).catch(tnQuiet);
+    if (y) tnDo(id, l.map(function (i) { return i.id; }), function () { return tnlFlush(id).then(function () { return tnPush(id, l.filter(function (i) { return c.items[i.id] && !c.items[i.id].del; }).map(function (i) { return { id: i.id, kind: 'step', base: c.items[i.id].ver, del: true }; })); }); }, 'اتمسحت', function (c) { return l.every(function (i) { return !c.items[i.id] || c.items[i.id].del; }); }).catch(tnQuiet);
   });
+}
+
+/** شغل الخطوات اللي لسه على الموبايل بيوصل الأول، وإلا الترتيب أو المسح يبقى على نسخة قديمة. */
+function tnlFlush(id) {
+  var left = function () { return tnoMine(id).some(function (r) { return r.kind === 'step' && !r.stop; }); }, end = Date.now() + 15000; if (!left()) return Promise.resolve(); tnoKick(true);
+  return new Promise(function (ok, no) { (function see() { if (!left()) return ok(); if (Date.now() > end) return no(tnE('فيه تعديل على الخطوات لسه على الموبايل. استنى لما يترفع وجرّب تاني.')); setTimeout(see, 150); })(); });
 }
 
 // ================= الصورة تخص إيه =================
@@ -104,7 +114,7 @@ function tnlNorm(s) { return String(s == null ? '' : s).toLowerCase().replace(/[
 /** أسطح الفراغ (وأجزاؤه) من النوع ده. */
 function tnlSurf(m, sp, el) { return tniKids(m, 'place', undefined, function (p) { return p.data.type === 'surface' && p.data.s === el && (p.parent === sp || m[p.parent] && m[p.parent].data.zof === sp); }); }
 function tnlOpen(id, step) {
-  var m = tniAll(id), s = step && m[step], h = s && tnlHead(m, s), p = s && (m[s.data.place] || h && m[h.data.place]), top = tnlTopOf(m, p), last = TN.slp && TN.slp[id];
+  var m = tniAll(id), s = step && m[step], h = s && tnlHead(m, s), p = s && (tnlPl(m, s) || h && m[h.data.place]), top = tnlTopOf(m, p), last = TN.slp && TN.slp[id];
   TN.sh = { id: id, step: s ? step : '', sp: top ? top.id : last && m[last] ? last : '', el: p && p.data.type === 'surface' ? p.data.s : s && s.data.el || h && h.data.el || '', pl: p && p.data.type === 'surface' ? p.id : '' }; tnlFix(m, 'el'); tnlSheet();
 }
 /** السلم ومكانه لازم يمشوا مع بعض: k = الخانة اللي المستخدم غيّرها. */
@@ -200,9 +210,9 @@ function tnlShoot() {
 function tnlMore(z) { var m = tniAll(z.id), f = tnlFace(z, m, tnlIdx(m)); var o = z.dm && tndAny(z.dm) ? tndData(z.dm) : {}; if (f) o.face = f; return o; }
 /** بعد الصورة: المكان اللي اتعمل بيبقى هو المختار، والوش بيتنقل للي بعده. */
 function tnlAfter(z, at) { var m = tniAll(z.id), p = m[at], t = tnlTopOf(m, p); if (!p || !t) return; z.sp = t.id; z.pl = p === t ? '' : p.id; z.spn = z.nm = z.lv = z.face = ''; z.dm = null; TN.slp[z.id] = t.id; }
-/** أول صورة لعنصر لسه من غير مكان: مكانه بيتحفظ على الخطوة، فاللي بعده يلاقيه جاهز. */
+/** أول صورة لعنصر لسه من غير مكان: مكانه بيتحفظ على الخطوة لو فيه نت. من غير نت بنعرفه من الصورة نفسها (tnlPl)، علشان موبايلين ما يعملوش نسختين من نفس الخطوة. */
 function tnlBind(id, step, at) {
-  var m = tniAll(id), s = step && m[step], p = s && m[s.data.place], n = m[at]; if (!s || !s.data.el || !n || tnlPlEl(n) !== s.data.el || p && tnlPlEl(p) === s.data.el) return;
+  if (navigator.onLine === false || PROF.off) return; var m = tniAll(id), s = step && m[step], p = s && m[s.data.place], n = m[at]; if (!s || !s.data.el || !n || tnlPlEl(n) !== s.data.el || p && tnlPlEl(p) === s.data.el) return;
   return tnoSave(id, 'step', tniSt(s), null, Object.assign({}, s.data, { place: at }));
 }
 /** بيربط صور متصورة بخطوة (أو بيفك الربط لو step فاضي). الصورة اللي بتترفع في اللحظة دي بتستنى. */
@@ -215,9 +225,18 @@ function tnlTake() { var z = TN.sh, m = tniAll(z.id), l = tnlIdx(m).loose[tnlWhe
 function tnlInfo(id, p, w) {
   var c = tnCur(id); if (!tnlOn(c)) return ''; var m = tniAll(id), x = tnlIdx(m), s = m[p.data.step], fs = TNL_F[tnlPlEl(m[p.parent])], fc = p.data.face || '', n = function (h, q) { return (x.heads.indexOf(h) + 1) + '. ' + (q === h ? h.data.title : tnlName(q)); };
   if (!w) return '<div class="muted">' + (fc ? '<span>' + esc(fc) + '</span> · ' : '') + (p.data.dmg || p.data.dmgx ? tndChips(tndSel(p.data)) + ' · ' : '') + (s ? '<span>الخطوة:</span> <span class="nt">' + esc(n(tnlHead(m, s) || s, s)) + '</span>' : p.data.step ? 'خطوتها اتشالت' : '') + '</div>';
-  return (p.data.step && !s ? '<div class="alert warn">خطوتها اتشالت. الصورة في مكانها، واختار لها خطوة لو عايز.</div>' : '') + '<label for="sl_ps">الخطوة</label><select id="sl_ps" onchange="tnlPicSet(\'' + id + '\',\'' + p.id + '\',\'step\',this.value)"><option value="">من غير خطوة</option>' + x.heads.map(function (h) { return [h].concat(x.pts[h.id] || []).map(function (q) { return '<option class="nt" value="' + q.id + '"' + (s === q ? ' selected' : '') + '>' + esc((q === h ? '' : '— ') + n(h, q)) + '</option>'; }).join(''); }).join('') + '</select>' + (fs ? '<label for="sl_pf">الوش أو الجزء</label><select id="sl_pf" onchange="tnlPicSet(\'' + id + '\',\'' + p.id + '\',\'face\',this.value)"><option value="">— اختار —</option>' + fs.concat(fc && fs.indexOf(fc) < 0 ? [fc] : []).map(function (f) { return '<option value="' + esc(f) + '"' + (f === fc ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select>' : '') + '<label>التلف في الصورة دي</label>' + tndInfo(id, p, w);
+  return (p.data.step && !s ? '<div class="alert warn">خطوتها اتشالت. الصورة في مكانها، واختار لها خطوة لو عايز.</div>' : '') + '<label for="sl_ps">الخطوة</label><select id="sl_ps" onchange="tnlPicSet(\'' + id + '\',\'' + p.id + '\',\'step\',this.value)"><option value="">من غير خطوة</option>' + x.heads.map(function (h) { return [h].concat(x.pts[h.id] || []).map(function (q) { return '<option class="nt" value="' + q.id + '"' + (s === q ? ' selected' : '') + '>' + esc((q === h ? '' : '— ') + n(h, q)) + '</option>'; }).join(''); }).join('') + '</select>' + (fs ? '<label for="sl_pf">الوش أو الجزء</label><select id="sl_pf" onchange="tnlPicSet(\'' + id + '\',\'' + p.id + '\',\'face\',this.value)"><option value="">— اختار —</option>' + fs.concat(fc && fs.indexOf(fc) < 0 ? [fc] : []).map(function (f) { return '<option value="' + esc(f) + '"' + (f === fc ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select>' : '') + '<label>التلف في الصورة دي</label>' + tndInfo(id, p, w) + (!c.kept && !p.wait && m[p.parent] && m[p.parent].kind === 'place' ? '<div style="margin-top:8px">' + vBtn('انقلها لمكان تاني', 'tnlMoveForm(\'' + id + '\',\'' + p.id + '\')', 'refresh', 'ghost') + '</div>' : '');
 }
 function tnlPicSet(id, pid, k, v) { var p = tniAll(id)[pid], o = {}; o[k] = v; if (p) tnlLink(id, [p], o).then(function () { if ($('sl_ps')) tniShow(id, pid); }); }
+/** صورة اتسجلت على مكان غلط، أو نفس العنصر اتسجل مرتين من موبايلين. السيرفر هو اللي بينقل ويغيّر الكود واسم الملف، وبيرفض لو عليها علامة تلف. */
+function tnlMoveForm(id, pid) {
+  var i = tnCur(id).items[pid], m = tniAll(id), pl = tniKids(m, 'place').filter(function (p) { return p.code && !p.wait; });
+  tnForm('انقل الصورة', [{ k: 'to', l: 'المكان', t: 'sel', req: 1, full: 1, opt: [['', '— اختار —']].concat(pl.map(function (p) { return [p.id, tnlLabel(p), 1]; })) }], { to: i.parent }, function (o) {
+    if (o.to === i.parent) return 'مفيش تغيير.'; return tnRpc('tn_recode', { p_item: pid, p_parent: o.to, p_data: tnlPlEl(m[o.to]) === tnlPlEl(m[i.parent]) ? {} : { face: '' }, p_ver: i.ver }).then(function (r) { if (!r || r.id !== pid) throw tnE(TN_ODD, 'lost'); }).catch(function (e) { if (!e.lost) throw e; return tnPull(id).then(function () { if (tnCur(id).items[pid].parent !== o.to) throw e; }); }).then(function () { tnDrive('fix', id).catch(tnQuiet); return tnPull(id).catch(tnQuiet); }).then(function () { return '✔ الصورة اتنقلت'; });
+  }, 'الكود واسم الملف هيتغيّروا مع المكان.');
+}
+/** نفس العنصر بنفس الاسم مرتين في نفس المكان (موبايلين من غير نت). */
+function tnlTwins(m) { var by = {}; tniKids(m, 'place').forEach(function (p) { if (!p.data.name || p.data.ref) return; var k = [p.parent, p.data.type, p.data.s, p.data.lv, tnlNorm(p.data.name)].join('|'); (by[k] = by[k] || []).push(p); }); return Object.keys(by).filter(function (k) { return by[k].length > 1; }).map(function (k) { return by[k][1]; }); }
 /** المطلوب في صفحة المكان، بزرار تصوير لكل خطوة. */
 function tnlNeeds(id, c, m, p, w) {
   var l = tnkNeed(c, m, p), x = tnlIdx(m); if (!l.length) return '';
@@ -301,9 +320,14 @@ function tnlReviewShow() {
     }).join('') + '</div>', '<button class="btn" id="tn_scn_go" onclick="tnScnSave()">' + ic('check') + '<span>اعتمد السيناريو</span></button>');
   V.fm = { dirty: true }; y = document.querySelector('#vm .vm-c'); if (y) y.scrollTop = top;
 }
+/** اقتراح من كلام الخطوة: «أبواب المدخل C1 إلى C17». المستخدم بيراجعه في الفورم. */
+function tnlSay(d) {
+  var x = [d.title, d.shot].join(' '), q = /([A-Za-z]{0,6})(\d{1,4})\s*(?:إلى|الى|لحد|حتى|لغاية|-|–)\s*([A-Za-z]{0,6})(\d{1,4})/.exec(x), w = { D: /باب|أبواب|ابواب/, O: /شباك|شبابيك/, P: /عمود|أعمدة|اعمدة/, W: /حائط|حوائط|حيط/, C: /سقف|أسقف/, F: /أرضي/, S: /سلم|سلالم/ }, v = { el: d.el || Object.keys(w).filter(function (k) { return w[k].test(x); })[0] || 'D' };
+  if (q && q[1] && (!q[3] || q[3] === q[1]) && +q[4] > +q[2]) { v.from = q[1] + q[2]; v.to = q[1] + q[4]; } return v;
+}
 /** «قسّم الخطوة»: خطوة متسجلة بتتقسم على عناصرها من غير سيناريو جديد. */
 function tnlSplit(id, rid, back) {
-  var c = tnCur(id), h = c.items[rid], v = back ? back.v : { el: h.data.el || 'D' };
+  var c = tnCur(id), h = c.items[rid], v = back ? back.v : tnlSay(h.data);
   tnForm('قسّم الخطوة', [{ k: 'el', l: 'نوع العنصر', t: 'sel', req: 1, opt: TNL_EL.map(function (k) { return [k, tniSurf(k)]; }) }, { k: 'from', l: 'من', max: 60, hint: 'زي: C1' }, { k: 'to', l: 'لحد', max: 60, hint: 'زي: C17' }, { k: 'one', l: 'أو عنصر واحد باسمه', max: 60 }, { k: 'need', l: 'أقل عدد صور لكل واحد', t: 'num', max: 2, hint: 'سيبها فاضية للمعتاد: الباب والشباك من بره ومن جوه، وغيرهم صورة.' }], v, function (o) {
     var m = tniAll(id), x = tnlIdx(m), q = m[h.data.place], loc = q && q.data.type === 'space' ? q.id : '', had = {}, l = tnlItems(c, [{ type: tniSurf(o.el), from: o.from, to: o.to, name: o.one, need: o.need }], function (t) { throw new Error(t); }); (x.pts[rid] || []).forEach(function (p) { had[p.data.el + tnlNorm(p.data.lab)] = 1; });
     l = l.filter(function (i) { return !had[i.el + tnlNorm(i.lab)]; }); if (!l.length) throw new Error('العناصر دي متسجلة تحت الخطوة قبل كده.'); var n = (x.pts[rid] || []).length;

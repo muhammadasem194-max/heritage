@@ -384,7 +384,7 @@ function tnScnSave() {
   var s = TN.scn, id = s.id, c = tnCur(id), b = $('tn_scn_go'), me = function () { return TN.scn === s && $('tn_scn_go') === b; }; if (tnS().on.scn || b.disabled) return; b.disabled = true; b.setAttribute('data-busy', '');
   tnDo(id, 'scn', function () {
     // الصلاحية من السيرفر دلوقتي، مش من وقت ما الشاشة اتفتحت: ممكن اعتماده يتلغي وهو بيراجع
-    return tnPull(id).then(function () {
+    return (tnlOn(c) ? tnlFlush(id) : Promise.resolve()).then(function () { return tnPull(id); }).then(function () {
       if (!tnScnMay(c)) throw tnE(TN_SCN_NO, 'scn'); if (s.ops) return; if (s.rd) { s.ops = tnlOps(s, c); return; }
       var top = Math.max.apply(null, [0].concat(tnAll(c, 'step').map(tnSort)));
       s.ops = [s.l.map(function (x, i) { return { id: x.id, kind: 'step', base: 0, data: Object.assign({ sort: top + i + 1 }, x.data) }; }),
@@ -404,11 +404,12 @@ function tnSteps(id, c, t, w) {
   }).join(''), add);
 }
 function tnStepForm(id, rid, back) {
-  var c = tnCur(id), old = rid && c.items[rid], v = back ? back.v : old ? Object.assign({}, old.data, { boq: old.data.noboq ? '-' : old.data.boq }) : {}, st = tnSt(old, back && back.st), l = tnBoqs(c), p = tnPaths(l), opt = [['', '— اختار —'], ['-', 'مالوش بند']];
+  var c = tnCur(id), on = tnlOn(c), old = rid && (on ? tniAll(id) : c.items)[rid], v = back ? back.v : old ? Object.assign({}, old.data, { boq: old.data.noboq ? '-' : old.data.boq }) : {}, st = on ? tniSt(old, back) : tnSt(old, back && back.st), l = tnBoqs(c), p = tnPaths(l), opt = [['', '— اختار —'], ['-', 'مالوش بند']];
   l.forEach(function (b, i) { if (!b.data.section) opt.push([b.id, (b.data.no || '') + ' — ' + boqShort(b.data.title) + (p[i].name ? ' (' + boqShort(p[i].name) + ')' : ''), 1]); });
   var pl = tnAll(c, 'place').filter(function (p) { return p.code; }).sort(function (a, b) { return a.code.localeCompare(b.code, 'en', { numeric: true }); });
   tnForm(old ? 'تعديل الخطوة' : 'إضافة خطوة', [{ k: 'title', l: 'الخطوة', req: 1, full: 1 }].concat(pl.length ? [{ k: 'place', l: 'المكان', t: 'sel', full: 1, opt: [['', 'مش في مكان بعينه']].concat(pl.map(function (p) { return [p.id, p.code + (p.data.name ? ' — ' + p.data.name : ''), 1]; })) }, { k: 'shot', l: 'المطلوب تصويره', t: 'area' }] : [], [ { k: 'boq', l: 'بند المقايسة', t: 'sel', req: 1, full: 1, opt: opt, hint: opt.length < 3 ? 'المقايسة لسه فاضية. سجّل بنودها الأول، أو اختار «مالوش بند».' : '' }, { k: 'note', l: 'ملاحظة', t: 'area' }]), v, function (o) {
     var x = c.items[st.rid], d = { title: o.title, note: o.note, done: !!(x && x.data.done), sort: x ? tnSort(x) : Math.max.apply(null, [0].concat(tnAll(c, 'step').map(tnSort))) + 1 }; if (o.boq === '-') d.noboq = true; else d.boq = o.boq; if (pl.length) { d.place = o.place; d.shot = o.shot; }
+    if (on) { var cur = tniAll(id)[st.rid]; d = Object.assign({}, cur ? cur.data : {}, { sort: cur ? tnSort(cur) : d.sort }, d, { done: !!(cur && cur.data.done) }); if (d.noboq && o.boq !== '-') delete d.noboq; if (o.boq === '-') delete d.boq; return tnoSave(id, 'step', st, null, d); } // نفس طابور «خلصت» والصور، فتعديلين ورا بعض ما يبقوش نسختين
     return tnSave1(id, 'step', st, d).then(function (r) { return r.said; });
   }, '', { k: 'step', id: id, a: [id, rid || ''], st: st });
 }
@@ -420,9 +421,9 @@ function tnStepDone(id, rid, on) {
 function tnStepMove(id, rid, by) {
   var c = tnCur(id), all = function (c) { return tnAll(c, 'step').filter(function (x) { return !tnlOn(c) || !tnlHead(tniAll(id), x); }); }, l = all(c), i = l.map(function (x) { return x.id; }).indexOf(rid), o = l.slice(); if (!l[i + by]) return; o[i] = l[i + by]; o[i + by] = l[i]; var ids = o.map(function (x) { return x.id; });
   tnDo(id, 'order', function () {
-    return tnLook(id, ids).then(function () { return tnPull(id); }).then(function () {
+    return (tnlOn(c) ? tnlFlush(id) : Promise.resolve()).then(function () { return tnLook(id, ids); }).then(function () { return tnPull(id); }).then(function () {
       var now = o.map(function (x) { return c.items[x.id]; }), so = now.map(tnSort).sort(function (a, b) { return a - b; }); if (so.some(function (x, k) { return k && x === so[k - 1]; })) so = so.map(function (x, k) { return k + 1; });
-      return tnPush(id, o.map(function (x, k) { var y = now[k], p = c.last[x.id]; if (p && p.ver === y.ver) x = y; /* تعديلنا إحنا وصل ورده ضاع: الترتيب ما يرجّعش الكلام القديم */ return now[k].del || tnSort(now[k]) === so[k] ? null : { id: x.id, kind: 'step', base: x.ver, data: Object.assign({}, x.data, { sort: so[k] }) }; }).filter(Boolean));
+      return tnPush(id, o.map(function (x, k) { var y = now[k], p = c.last[x.id]; if (p && p.ver === y.ver || tnlOn(c) && y.upd === vMe()) x = y; /* تعديلنا إحنا وصل ورده ضاع: الترتيب ما يرجّعش الكلام القديم */ return now[k].del || tnSort(now[k]) === so[k] ? null : { id: x.id, kind: 'step', base: x.ver, data: Object.assign({}, x.data, { sort: so[k] }) }; }).filter(Boolean));
     });
   }, '', function (c) { return all(c).map(function (x) { return x.id; }).join() === ids.join(); }).catch(tnQuiet);
 }
