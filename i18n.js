@@ -1233,6 +1233,8 @@
     'أعمدة': 'Columns',
     'خطوتها لسه ما وصلتش': 'Its step has not arrived yet',
     'خطوتها لسه ما وصلتش السيرفر. الصورة في مكانها، وهتتربط لوحدها لما الخطوة توصل.': 'Its step has not reached the server yet. The photo is in its place, and will link on its own when the step arrives.',
+    'اختار الخطوة بتاعة المكان الجديد، علشان الصورة ما تفضلش محسوبة على القديم.': 'Choose the step for the new place, so the photo does not stay counted on the old one.',
+    'الصورة هتتحسب على الخطوة دي.': 'The photo will count on this step.',
     'مفيش نت. هيترفع لوحده لما النت يرجع.': 'No internet. It will upload by itself when the connection is back.',
     'الرفع وقف، وبيجرّب تاني لوحده.': 'The upload stopped and is retrying by itself.',
     'بيترفع دلوقتي.': 'Uploading now.',

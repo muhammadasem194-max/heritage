@@ -229,10 +229,19 @@ function tnlInfo(id, p, w) {
 }
 function tnlPicSet(id, pid, k, v) { var p = tniAll(id)[pid], o = {}; o[k] = v; if (p) tnlLink(id, [p], o).then(function () { if ($('sl_ps')) tniShow(id, pid); }); }
 /** صورة اتسجلت على مكان غلط، أو نفس العنصر اتسجل مرتين من موبايلين. السيرفر هو اللي بينقل ويغيّر الكود واسم الملف، وبيرفض لو عليها علامة تلف. */
+/** خطوة الصورة بعد النقل: خطوتها لو على المكان الجديد أو على نفس العنصر المتسجل مرتين، وإلا الخطوة الوحيدة اللي على المكان ده. '' = المستخدم يختار، '-' = من غير خطوة. */
+function tnlMoveStep(m, i, to) {
+  var x = tnlIdx(m), cur = m[i.data.step], p = m[to], was = m[i.parent]; if (to === i.parent) return cur ? cur.id : '-';
+  var l = []; x.heads.forEach(function (h) { tnlPts(x, h).forEach(function (s) { if (s.data.place === to || tnlPlEl(p) && (tnlPl(m, s) || {}).id === to) l.push(s.id); }); });
+  if (cur && (l.indexOf(cur.id) >= 0 || p && was && p.parent === was.parent && tnlPlEl(p) === tnlPlEl(was) && p.data.name && tnlNorm(p.data.name) === tnlNorm(was.data.name))) return cur.id;
+  return l.length === 1 ? l[0] : l.length || cur ? '' : '-';
+}
+function tnlMoveSay(id, pid) { var i = tnCur(id).items[pid], to = $('tn_to').value, v = to ? tnlMoveStep(tniAll(id), i, to) : ''; $('tn_st').value = v; $('tn_st_h').textContent = to && !v ? 'اختار الخطوة بتاعة المكان الجديد، علشان الصورة ما تفضلش محسوبة على القديم.' : 'الصورة هتتحسب على الخطوة دي.'; }
 function tnlMoveForm(id, pid) {
-  var i = tnCur(id).items[pid], m = tniAll(id), pl = tniKids(m, 'place').filter(function (p) { return p.code && !p.wait; });
-  tnForm('انقل الصورة', [{ k: 'to', l: 'المكان', t: 'sel', req: 1, full: 1, opt: [['', '— اختار —']].concat(pl.map(function (p) { return [p.id, tnlLabel(p), 1]; })) }], { to: i.parent }, function (o) {
-    if (o.to === i.parent) return 'مفيش تغيير.'; return tnRpc('tn_recode', { p_item: pid, p_parent: o.to, p_data: tnlPlEl(m[o.to]) === tnlPlEl(m[i.parent]) ? {} : { face: '' }, p_ver: i.ver }).then(function (r) { if (!r || r.id !== pid) throw tnE(TN_ODD, 'lost'); }).catch(function (e) { if (!e.lost) throw e; return tnPull(id).then(function () { if (tnCur(id).items[pid].parent !== o.to) throw e; }); }).then(function () { tnDrive('fix', id).catch(tnQuiet); return tnPull(id).catch(tnQuiet); }).then(function () { return '✔ الصورة اتنقلت'; });
+  var i = tnCur(id).items[pid], m = tniAll(id), x = tnlIdx(m), sl = [['', '— اختار —'], ['-', 'من غير خطوة']], pl = tniKids(m, 'place').filter(function (p) { return p.code && !p.wait; });
+  x.heads.forEach(function (h, n) { [h].concat(x.pts[h.id] || []).forEach(function (s) { sl.push([s.id, s === h ? (n + 1) + '. ' + h.data.title : '— ' + (n + 1) + '. ' + tnlName(s), 1]); }); });
+  tnForm('انقل الصورة', [{ k: 'to', l: 'المكان', t: 'sel', req: 1, full: 1, opt: [['', '— اختار —']].concat(pl.map(function (p) { return [p.id, tnlLabel(p), 1]; })), on: 'tnlMoveSay(\'' + id + '\',\'' + pid + '\')' }, { k: 'st', l: 'الخطوة', t: 'sel', req: 1, full: 1, opt: sl, hint: 'الصورة هتتحسب على الخطوة دي.' }], { to: i.parent, st: tnlMoveStep(m, i, i.parent) }, function (o) {
+    if (o.to === i.parent) return 'مفيش تغيير.'; return tnRpc('tn_recode', { p_item: pid, p_parent: o.to, p_data: Object.assign({ step: o.st === '-' ? '' : o.st }, tnlPlEl(m[o.to]) === tnlPlEl(m[i.parent]) ? {} : { face: '' }), p_ver: i.ver }).then(function (r) { if (!r || r.id !== pid) throw tnE(TN_ODD, 'lost'); }).catch(function (e) { if (!e.lost) throw e; return tnPull(id).then(function () { if (tnCur(id).items[pid].parent !== o.to) throw e; }); }).then(function () { tnDrive('fix', id).catch(tnQuiet); return tnPull(id).catch(tnQuiet); }).then(function () { return '✔ الصورة اتنقلت'; });
   }, 'الكود واسم الملف هيتغيّروا مع المكان.');
 }
 /** نفس العنصر بنفس الاسم مرتين في نفس المكان (موبايلين من غير نت). */
