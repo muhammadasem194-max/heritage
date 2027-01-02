@@ -1230,6 +1230,7 @@
     'الكود واسم الملف هيتغيّروا مع المكان.': 'The code and file name change with the place.',
     '✔ الصورة اتنقلت': '✔ Photo moved',
     'أماكن متسجلة مرتين بنفس الاسم': 'Places recorded twice with the same name',
+    'أعمدة': 'Columns',
     'مفيش نت. هيترفع لوحده لما النت يرجع.': 'No internet. It will upload by itself when the connection is back.',
     'الرفع وقف، وبيجرّب تاني لوحده.': 'The upload stopped and is retrying by itself.',
     'بيترفع دلوقتي.': 'Uploading now.',

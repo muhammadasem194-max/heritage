@@ -4,12 +4,12 @@
  * من الملف بناخد النوع والكود والمكان بس. المصادر ومسارات الملفات والحدود ما بتتسجلش.
  */
 var TNK_DIR = { 'شمال': 'N', 'شمالية': 'N', N: 'N', 'شمال شرق': 'NE', 'شمال شرقي': 'NE', NE: 'NE', 'شرق': 'E', 'شرقية': 'E', E: 'E', 'جنوب شرق': 'SE', 'جنوب شرقي': 'SE', SE: 'SE', 'جنوب': 'S', 'جنوبية': 'S', S: 'S', 'جنوب غرب': 'SW', 'جنوب غربي': 'SW', SW: 'SW', 'غرب': 'W', 'غربية': 'W', W: 'W', 'شمال غرب': 'NW', 'شمال غربي': 'NW', NW: 'NW' };
-var TNK_S = { WL: 'W', CL: 'C', FL: 'F', W: 'O', D: 'D' };
+var TNK_S = { WL: 'W', CL: 'C', FL: 'F', W: 'O', D: 'D', CO: 'P' }; // CO عمود: القاعدة بتقبله من phase35
 function tnkCoded(c) { return tnAll(c, 'place').filter(function (p) { return p.data.ref; }); }
 /** الدور زي ما القاعدة بتعرفه. اسم مش معروف بنسأل عنه، ما بنخمنش. */
 function tnkLv(v) { v = String(v == null ? '' : v).trim().toUpperCase(); return v === 'GF' || v === 'G' || v === '0' ? '0' : /^(B[1-9]|M[1-9]|RF|ST)$/.test(v) ? v : /^0*[1-9][0-9]?$/.test(v) ? String(+v) : ''; }
 /** بيقرا الملف. rows = اللي ينفع يتسجل، pend = اللي واقف وسببه، lv = أدوار محتاجة اختيار. */
-function tnkRead(txt) {
+function tnkRead(txt, link) {
   var f = null, o = { bld: '', rows: [], pend: [], lv: [] }, seen = {}, by = {}; try { f = JSON.parse(String(txt).replace(/^\ufeff/, '')); } catch (e) { }
   if (!f || !Array.isArray(f.rows) || !f.rows.length) throw new Error('ده مش ملف تكويد. اختار register.json اللي بعتته الإدارة.');
   o.bld = String(f.building || '').trim(); if (!/^[A-Za-z0-9][A-Za-z0-9_]{0,19}$/.test(o.bld)) throw new Error('كود المبنى في الملف ناقص أو فيه حروف مش مقبولة.');
@@ -25,7 +25,7 @@ function tnkRead(txt) {
     if (k === 'ELV') { d = { type: 'facade', dir: TNK_DIR[String(r.orientation || '').trim().replace(/^ال/, '')] }; if (!d.dir) return no('اتجاه الواجهة مش مكتوب'); }
     else if (k === 'space' || k === 'zone') {
       var sp = k === 'zone' ? by[r.space] : r; if (!sp || sp.pending) return no('الفراغ بتاعه مش موجود في الملف'); var raw = String(sp.level == null ? '' : sp.level), lv = tnkLv(raw); d = { type: 'space', lv: lv }; if (!lv) { d.raw = raw; if (o.lv.indexOf(raw) < 0) o.lv.push(raw); } if (k === 'zone') up = r.space;
-    } else if (TNK_S[k]) {
+    } else if (TNK_S[k] && (k !== 'CO' || link)) {
       up = r.zone && by[r.space + r.zone] ? r.space + r.zone : r.space; if (r.zone && up === r.space && Object.keys(by).some(function (x) { return by[x].kind === 'zone' && by[x].space === r.space && by[x].zone === r.zone; })) up = Object.keys(by).filter(function (x) { return by[x].kind === 'zone' && by[x].space === r.space && by[x].zone === r.zone; })[0];
       if (!by[up]) return no('الفراغ بتاعه مش موجود في الملف'); d = { type: 'surface', s: TNK_S[k] };
     } else return no('نوع مش مدعوم في المعاينة: ' + k);
@@ -104,14 +104,14 @@ function tnkPick(id, i) {
   var f = i.files[0]; if (!f) return; $('tn_err').innerHTML = ''; if (f.size > 20 * 1024 * 1024) return tnErr('الملف أكبر من 20 ميجا.');
   if (tnoMine(id).some(function (r) { return r.kind === 'place'; })) return tnErr('فيه أماكن لسه على الموبايل ده. استنى لما تترفع، وبعدها ارفع التكويد.');
   var r = new FileReader(); r.onerror = function () { tnErr('مش قادر أقرا الملف. اختاره تاني.'); };
-  r.onload = function () { tnPull(id).then(function () { if (!$('tnk_f')) return; var o = tnkPlan(id, tnCur(id), tnkRead(r.result)); TN.cod = Object.assign(o, { t: id, txt: r.result, op: tnId(), send: null }); tnkShow(); }).catch(function (e) { if (tnAuth(e)) return tnFail(e); if ($('tnk_f')) tnErr(e.message); }); }; r.readAsText(f);
+  r.onload = function () { tnPull(id).then(function () { if (!$('tnk_f')) return; var o = tnkPlan(id, tnCur(id), tnkRead(r.result, tnlOn(tnCur(id)))); TN.cod = Object.assign(o, { t: id, txt: r.result, op: tnId(), send: null }); tnkShow(); }).catch(function (e) { if (tnAuth(e)) return tnFail(e); if ($('tnk_f')) tnErr(e.message); }); }; r.readAsText(f);
 }
 function tnkCt(k) { return (k.ph ? ' · <span>صور:</span> <b class="vn">' + k.ph + '</b>' : '') + (k.dm ? ' · <span>تلفيات:</span> <b class="vn">' + k.dm + '</b>' : ''); }
 /** قديم وبعده الجديد، بترتيب القراية في لغة الصفحة. الترجمة بتقلب السهم مع الاتجاه. */
 function tnkTo(x) { return '<span><bdi>' + tnkC(x[0]) + '</bdi> ← <bdi>' + tnkC(x[1]) + '</bdi></span>'; }
 function tnkC(x) { return '<span class="code nt" dir="ltr">' + esc(x) + '</span>'; }
 function tnkShow() {
-  var o = TN.cod, nw = o.rows.filter(function (x) { return !x.old; }), kinds = {}, h = ''; o.rows.forEach(function (x) { var k = x.d.type === 'facade' ? 'واجهات' : x.d.type === 'space' ? x.d.lv === 'ST' ? 'سلالم' : 'فراغات' : { W: 'حوائط', C: 'أسقف', F: 'أرضيات', O: 'شبابيك', D: 'أبواب' }[x.d.s]; kinds[k] = (kinds[k] || 0) + 1; });
+  var o = TN.cod, nw = o.rows.filter(function (x) { return !x.old; }), kinds = {}, h = ''; o.rows.forEach(function (x) { var k = x.d.type === 'facade' ? 'واجهات' : x.d.type === 'space' ? x.d.lv === 'ST' ? 'سلالم' : 'فراغات' : { W: 'حوائط', C: 'أسقف', F: 'أرضيات', O: 'شبابيك', D: 'أبواب', P: 'أعمدة' }[x.d.s]; kinds[k] = (kinds[k] || 0) + 1; });
   if (o.note) h += '<div class="alert warn">حد غيّر أماكن العطاء بعد ما راجعت. راجع القايمة ووافق تاني.</div>';
   h += '<div><span>المبنى:</span> ' + tnkC(o.bld) + '</div><div class="vacts" style="margin:8px 0">' + Object.keys(kinds).map(function (k) { return '<span class="chip"><span>' + k + '</span> <b class="vn">' + kinds[k] + '</b></span>'; }).join('') + '</div><div class="muted"><span>أماكن جديدة:</span> <b class="vn">' + nw.length + '</b> · <span>متسجلة قبل كده:</span> <b class="vn">' + (o.rows.length - nw.length) + '</b></div>';
   if (o.stop.length) h += '<div class="alert err">الرفع واقف. الأكواد دي ملخبطة بين الملف والمتسجل. راجعها مع الإدارة.</div>' + o.stop.slice(0, 30).map(function (s) { return '<div class="vpr"><span class="grow"><b>' + tnkTo(s) + '</b><small>' + s[2] + '</small></span></div>'; }).join('');
@@ -156,7 +156,7 @@ function tnkSave() {
   var lock = function (y) { document.querySelectorAll('#vm .vm-c input, #vm .vm-c select').forEach(function (x) { x.disabled = y; }); }; b.disabled = true; b.setAttribute('data-busy', ''); lock(true);
   // زميل ممكن يكون سجّل حاجة وقت المراجعة: لو قايمة التغييرات اختلفت بتتعرض تاني. بعد رد ضايع بنكمّل بنفس الطلب
   (o.send ? Promise.resolve() : tnPull(id).then(function () {
-    if (!me()) throw tnE('المراجعة اتقفلت.'); var n = tnkPlan(id, tnCur(id), tnkRead(o.txt)); if (JSON.stringify(tnkLists(n, z)) !== o.sig) { tnkAgain(o, n, z); throw tnE('', 'again'); } o.send = rows;
+    if (!me()) throw tnE('المراجعة اتقفلت.'); var n = tnkPlan(id, tnCur(id), tnkRead(o.txt, tnlOn(tnCur(id)))); if (JSON.stringify(tnkLists(n, z)) !== o.sig) { tnkAgain(o, n, z); throw tnE('', 'again'); } o.send = rows;
   })).then(function () { return tnTime(tnRpc('tn_codes', { p_tender: id, p_op: o.op, p_rows: o.send, p_multi: o.multi }), 90000); }).then(function (r) {
     if (!r || r.status !== 'ok' || r.total !== o.send.length || r.added + r.changed + r.same !== r.total) throw tnE(TN_ODD, 'lost'); got = r; return tnPull(id).catch(tnQuiet);
   }).then(function () {
