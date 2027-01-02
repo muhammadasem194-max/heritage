@@ -33,9 +33,9 @@ function tnlN(x, s) { return (x.ph[s.id] || []).length; }
 function tnlWant(x, s) { var d = s.data; return !!(d.grp || d.el || d.shot || d.place || tnlN(x, s)); }
 /** st: ok اتصوّر، no ليها سبب متسجل، miss ناقص، '' مش محتاجة صورة. left: وشوش الباب أو الشباك الناقصة (0 بره، 1 جوه). السبب بيحل محل صورة الوش بتاعه. */
 function tnlState(x, s) {
-  var d = s.data, el = tnlEl(x.m, s), l = x.ph[s.id] || [], n = l.length, need = +d.need || 1, no = 0, left = [];
+  var d = s.data, el = tnlEl(x.m, s), l = x.ph[s.id] || [], n = l.length, need = +d.need || 1, no = 0, left = [], all = d.no || d.no_out && d.no_in;
   if (tnlTwo(el)) TNL_NO.forEach(function (k, i) { if (l.some(function (p) { return p.data.face === TNL_F[el][i]; })) return; if (d.no || d[k]) no++; else left.push(i); });
-  var st = tnlTwo(el) ? !left.length && n + no >= need ? n ? 'ok' : 'no' : 'miss' : n >= need ? 'ok' : d.no ? 'no' : tnlWant(x, s) ? 'miss' : ''; return { st: st, n: n, need: need, left: left, two: tnlTwo(el) };
+  var st = tnlTwo(el) ? !left.length && (n + no >= need || all) ? n && n + no >= need ? 'ok' : 'no' : 'miss' : n >= need ? 'ok' : d.no ? 'no' : tnlWant(x, s) ? 'miss' : ''; return { st: st, n: n, need: need, left: left, two: tnlTwo(el) };
 }
 function tnlIs(x, s) { return tnlState(x, s).st; }
 function tnlName(s) { return s.data.lab || s.data.title; }
