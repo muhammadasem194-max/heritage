@@ -4,14 +4,14 @@
  * القايمة نفسها بتتعدّل من tenders/types. السيرفر هو اللي بيحدد مين يعدّل (may): المالك ورئيس الإدارة الهندسية المعتمد. اللي اتستخدم بيتوقف بس، ومفيش مسح.
  */
 var TND_MS = 600000;
-/** القايمة: من الموبايل الأول، وبعدها من السيرفر لو فات عليها وقت. force: دلوقتي. */
-function tndGet(force) {
-  var s = tnS(), o = s.dt = s.dt || { list: [], wait: [], may: false, at: 0 }, me = vMe(); if (o.run || o.no || !force && Date.now() - o.at < TND_MS) return o.run || Promise.resolve(o);
+/** القايمة: من الموبايل الأول، وبعدها من السيرفر لو فات عليها وقت. force: دلوقتي. use: ومعاها العدّ والأسامي المستنية كود، لصفحة القايمة بس. */
+function tndGet(force, use) {
+  var s = tnS(), o = s.dt = s.dt || { list: [], wait: [], may: false, at: 0, uat: 0 }, me = vMe(); if (use && Date.now() - o.uat >= TND_MS) force = true; if (o.run || o.no || !force && Date.now() - o.at < TND_MS) return o.run || Promise.resolve(o);
   var snap = o.list.length ? Promise.resolve() : tnzRead().then(function (z) { if (z && z.dt && !o.list.length) { o.list = z.dt.list; tndDraw(s); } });
-  return o.run = snap.then(function () { return tnTime(tnRpc('tn_dtypes_get'), 30000); }).then(function (r) {
-    if (!r || !Array.isArray(r.list)) throw tnE(TN_ODD); o.list = r.list.sort(function (a, b) { return (b.g === 'عام') - (a.g === 'عام') || (a.c < b.c ? -1 : 1); }); o.wait = r.wait || []; o.may = r.may === true; o.at = Date.now(); o.err = ''; o.run = null;
+  return o.run = snap.then(function () { return tnTime(tnRpc('tn_dtypes_get', { p_use: !!use }), 30000); }).then(function (r) {
+    if (!r || !Array.isArray(r.list)) throw tnE(TN_ODD); if (!r.use) { var was = {}; o.list.forEach(function (x) { was[x.c] = x.used; }); r.list.forEach(function (x) { x.used = was[x.c]; }); } if (use) o.uat = Date.now(); o.list = r.list.sort(function (a, b) { return (b.g === 'عام') - (a.g === 'عام') || (a.c < b.c ? -1 : 1); }); if (r.use || r.may !== true) o.wait = r.wait || []; o.may = r.may === true; o.at = Date.now(); o.err = ''; o.run = null;
     if (vMe() === me) tnzPut({ dt: { list: o.list.map(function (x) { return { c: x.c, n: x.n, g: x.g, e: x.e, on: x.on, also: x.also }; }) } }); tndDraw(s); return o;
-  }).catch(function (e) { o.run = null; o.err = e.message; if (e.status === 404) o.no = true; else o.at = Date.now() - TND_MS + 30000; if (force) throw e; return o; }); // القاعدة لسه من غير phase35، أو مفيش نت: بيجرّب بعد نص دقيقة
+  }).catch(function (e) { o.run = null; o.err = e.message; if (e.status === 404) o.no = true; else o.at = Date.now() - TND_MS + 30000; if (use) o.uat = Date.now() - TND_MS + 30000; if (force) throw e; return o; }); // القاعدة لسه من غير phase35، أو مفيش نت: بيجرّب بعد نص دقيقة
 }
 function tndList() { return (tnS().dt || {}).list || []; }
 function tndDraw(s) { if (s !== TN) return; if ($('sl_sheet')) tnlSheet(); else if ($('dm_sheet')) tndShow(); else tnDraw(); }
@@ -67,13 +67,13 @@ function tndNames(el) { var l = tndList().filter(function (x) { return x.on; }),
 // ================= صفحة القايمة =================
 function tndPage() {
   V.title = 'أنواع التلف'; V.crumb = [['الرئيسية', 'home'], ['الدراسات والعطاءات', 'tenders'], ['أنواع التلف']];
-  var o = tnS().dt, hero = vHero('أنواع التلف', 'قايمة واحدة لكل العطاءات، بأكواد ثابتة'); if (!o || !o.at && !o.err) { tndGet().catch(tnQuiet); return hero + '<div class="card"><div class="empty">بحمّل…</div></div>'; }
-  if (o.no) return hero + vEmpty('القايمة لسه مش مفتوحة على السيرفر.'); if (o.err && !o.list.length) return hero + tnFailed(o.err, 'TN.dt=null;vRR()'); tndGet().catch(tnQuiet);
+  var o = tnS().dt, hero = vHero('أنواع التلف', 'قايمة واحدة لكل العطاءات، بأكواد ثابتة'); if (!o || !o.at && !o.err) { tndGet(false, true).catch(tnQuiet); return hero + '<div class="card"><div class="empty">بحمّل…</div></div>'; }
+  if (o.no) return hero + vEmpty('القايمة لسه مش مفتوحة على السيرفر.'); if (o.err && !o.list.length) return hero + tnFailed(o.err, 'TN.dt=null;vRR()'); tndGet(false, true).catch(tnQuiet);
   var gs = []; o.list.forEach(function (x) { if (gs.indexOf(x.g) < 0) gs.push(x.g); }); var g = TN.dg = gs.indexOf(TN.dg) >= 0 ? TN.dg : gs[0], on = tnS().on;
   return hero + (o.may && o.wait.length ? vSec('أسامي كتبها الفريق ومستنية كود', o.wait.map(function (w, i) { return '<div class="dm-r"><span class="grow"><b class="nt">' + esc(w.n) + '</b><small><span>اتكتب:</span> <b class="vn">' + w.k + '</b></small></span><span class="vacts">' + vBtn('زوّده', 'tndForm(\'\',' + i + ')', 'plus', 'pri') + vBtn('نفس نوع موجود', 'tndSame(' + i + ')', '', 'ghost') + '</span></div>'; }).join(''), '<em class="vcnt">' + o.wait.length + '</em>') : '') +
     vSec('الأنواع', '<div class="muted">النوع اللي اتستخدم بيتوقف بس، وما بيتمسحش. والكود ما بيتغيّرش.</div><div class="dm-g">' + gs.map(function (x) { return '<button type="button" class="chip tog' + (x === g ? ' on' : '') + '" data-g="' + esc(x) + '" onclick="TN.dg=this.getAttribute(\'data-g\');tnDraw()"><span>' + esc(x || 'من غير خامة') + '</span> <b class="vn">' + o.list.filter(function (y) { return y.g === x; }).length + '</b></button>'; }).join('') + '</div>' +
       o.list.filter(function (x) { return x.g === g; }).map(function (x) {
-        return '<div class="dm-r' + (x.on ? '' : ' off') + '" data-c="' + esc(x.c) + '"><span class="code nt" dir="ltr">' + esc(x.c) + '</span><span class="grow">' + tndNm(x, 'b') + '<small>' + (x.on ? '' : '<span>موقوف</span> · ') + (o.may ? x.used ? '<span>اتستخدم:</span> <b class="vn">' + x.used + '</b> · ' : '<span>ما اتستخدمش</span> · ' : '') + (x.e ? '<span>' + x.e.split('').map(tniSurf).join('، ') + '</span>' : '<span>كل العناصر</span>') + '</small></span>' + (o.may ? '<span class="vacts">' + tnIcon('edit', 'تعديل', 'tndForm(\'' + esc(x.c) + '\')', 'dt' + x.c) + tnBtn('dt' + x.c, x.on ? 'وقّفه' : 'رجّعه', 'tndOn(\'' + esc(x.c) + '\',' + !x.on + ')', '', 'ghost') + '</span>' : '') + '</div>';
+        return '<div class="dm-r' + (x.on ? '' : ' off') + '" data-c="' + esc(x.c) + '"><span class="code nt" dir="ltr">' + esc(x.c) + '</span><span class="grow">' + tndNm(x, 'b') + '<small>' + (x.on ? '' : '<span>موقوف</span> · ') + (o.may && x.used != null ? x.used ? '<span>اتستخدم:</span> <b class="vn">' + x.used + '</b> · ' : '<span>ما اتستخدمش</span> · ' : '') + (x.e ? '<span>' + x.e.split('').map(tniSurf).join('، ') + '</span>' : '<span>كل العناصر</span>') + '</small></span>' + (o.may ? '<span class="vacts">' + tnIcon('edit', 'تعديل', 'tndForm(\'' + esc(x.c) + '\')', 'dt' + x.c) + tnBtn('dt' + x.c, x.on ? 'وقّفه' : 'رجّعه', 'tndOn(\'' + esc(x.c) + '\',' + !x.on + ')', '', 'ghost') + '</span>' : '') + '</div>';
       }).join(''), o.may ? vBtn('نوع جديد', 'tndForm(\'\')', 'plus', 'pri') : '');
 }
 /** أول كود فاضي بنفس حروف الخامة. اقتراح بس. */
@@ -89,14 +89,14 @@ function tndForm(code, wi) {
   if (!old) $('tn_c').dir = 'ltr';
 }
 function tndNew() { var c = $('tn_c'), g = $('tn_g').value; if (c && (!c.value || tndList().some(function (x) { return tndNext(x.g) === c.value; }))) c.value = g === '+' ? '' : tndNext(g); }
-function tndSave(c, n, g, e, ver, from) { return tnTime(tnRpc('tn_dtype_save', { p_code: c, p_name: n, p_grp: g, p_els: e, p_ver: ver, p_from: from }), 45000).then(function (r) { if (!r || r.status !== 'ok') throw tnE(TN_ODD, 'lost'); return tndGet(true).catch(tnQuiet).then(function () { return r.linked; }); }, function (e) { if (!tnAuth(e)) tndGet(true).catch(tnQuiet); throw e; }); }
+function tndSave(c, n, g, e, ver, from) { return tnTime(tnRpc('tn_dtype_save', { p_code: c, p_name: n, p_grp: g, p_els: e, p_ver: ver, p_from: from }), 45000).then(function (r) { if (!r || r.status !== 'ok') throw tnE(TN_ODD, 'lost'); return tndGet(true, true).catch(tnQuiet).then(function () { return r.linked; }); }, function (e) { if (!tnAuth(e)) tndGet(true, true).catch(tnQuiet); throw e; }); }
 /** اسم مكتوب بالإيد، وهو نفس نوع متسجل: الصور بتتربط بكوده، والاسم بيتعرف بعدها لوحده. */
 function tndSame(i) {
   var w = tnS().dt.wait[i]; tnForm('نفس نوع موجود', [{ k: 'c', l: 'النوع', t: 'sel', req: 1, full: 1, opt: [['', '— اختار —']].concat(tndList().filter(function (x) { return !tndOther(x); }).map(function (x) { return [x.c, x.c + ' — ' + x.n, /[\u0600-\u06FF]/.test(I18N.tr(x.n)) ? 1 : 0]; })) }], {}, function (f) { var x = tndOf(f.c); return tndSave(x.c, x.n, x.g, x.e, x.v, w.n).then(function (k) { return '✔ اتحفظ، واتربط بيه صور: ' + k; }); }, '<b class="nt">' + esc(w.n) + '</b>');
 }
 function tndOn(c, on) {
   var s = tnS(), k = 'dt' + c, end = function (m, ms) { delete s.on[k]; toast(m, ms); if (s === TN) tnDraw(); }; if (s.on[k]) return; s.on[k] = 1; tnDraw();
-  tnTime(tnRpc('tn_dtype_on', { p_code: c, p_on: on }).then(tnTrue), 30000).then(function () { return tndGet(true).catch(tnQuiet); }).then(function () { end(on ? '✔ رجع للقايمة' : '✔ اتوقف. اللي اتسجل بيه قبل كده زي ما هو.', 4000); }, function (e) { if (tnAuth(e)) { delete s.on[k]; return fail(e); } tndGet(true).catch(tnQuiet); end(e.message, 6000); });
+  tnTime(tnRpc('tn_dtype_on', { p_code: c, p_on: on }).then(tnTrue), 30000).then(function () { return tndGet(true, true).catch(tnQuiet); }).then(function () { end(on ? '✔ رجع للقايمة' : '✔ اتوقف. اللي اتسجل بيه قبل كده زي ما هو.', 4000); }, function (e) { if (tnAuth(e)) { delete s.on[k]; return fail(e); } tndGet(true, true).catch(tnQuiet); end(e.message, 6000); });
 }
 TNX.pages = { types: tndPage };
 /** زرار القايمة في صفحة العطاءات: لمدير أو المالك بس، وبعد ما السيرفر يقول إنه يقدر يعدّل. */
