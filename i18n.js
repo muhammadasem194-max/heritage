@@ -1226,7 +1226,7 @@
     'ابحث…': 'Search…',
     'فيه تعديل على الخطوات لسه على الموبايل. استنى لما يترفع وجرّب تاني.': 'A change to the steps is still on the phone. Wait until it uploads, then try again.',
     'انقلها لمكان تاني': 'Move it to another place',
-    'انقل الصورة': 'Move the photo',
+    'انقل الصورة': 'Move the photo', 'امسح الصورة': 'Delete the photo',
     'الكود واسم الملف هيتغيّروا مع المكان.': 'The code and file name change with the place.',
     '✔ الصورة اتنقلت': '✔ Photo moved',
     'أماكن متسجلة مرتين بنفس الاسم': 'Places recorded twice with the same name',
