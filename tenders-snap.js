@@ -37,7 +37,7 @@ TNX.listed = function (l, from) {
   var me = vMe(), mine = {}; if (MOCK || !me || !window.indexedDB || PROF.off || !l.every(function (t) { return t && t.id; })) return Promise.resolve(); l.forEach(function (t) { if (t.mine) mine['t:' + t.id] = 1; });
   return tnzTx('readwrite', function (k) {
     var q = k.get('me'); q.onsuccess = function () {
-      if (!q.result || q.result.id !== me) return; var g = k.openCursor(); g.onsuccess = function () { var c = g.result; if (!c) return; if (String(c.key).indexOf('t:') === 0 && !mine[c.key] && !(c.value.at > from)) c.delete(); c.continue(); };
+      if (!q.result || q.result.id !== me) return; var g = k.openCursor(); g.onsuccess = function () { var c = g.result; if (!c) return; if (String(c.key).indexOf('t:') === 0 && !mine[c.key] && !(c.value.at > from)) { var t = tnS().t[c.key.slice(2)]; c.delete(); if (t) t.snap = 0; /* لو رجع للفريق بيتخزّن مع أول سحب */ } c.continue(); };
     };
   }).catch(tnQuiet);
 };
