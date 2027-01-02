@@ -152,7 +152,7 @@ function tnlWhy(c, m, s, lab, go) {
 }
 /** حالة الباب أو الشباك وش وش. */
 function tnlFaces(m, x, s) {
-  var q = tnlState(x, s), el = tnlEl(m, s); if (!q.two) return ''; return '<div class="sl-v">' + [0, 1].map(function (i) { var has = (x.ph[s.id] || []).some(function (p) { return p.data.face === TNL_F[el][i]; }), no = !has && q.left.indexOf(i) < 0; return '<span class="vb ' + (has ? 'ok' : no ? '' : 'bad') + '"><span>' + TNL_F[el][i] + '</span>: <b>' + (has ? 'اتصوّر' : no ? 'ماينفعش' : 'ناقص') + '</b></span>'; }).join('') + (q.need > 2 ? '<span class="vb"><span>المطلوب:</span> <b class="vn">' + q.need + '</b></span>' : '') + '</div>';
+  var q = tnlState(x, s), el = tnlEl(m, s); if (!q.two) return ''; return '<div class="sl-v">' + [0, 1].map(function (i) { var has = (x.ph[s.id] || []).some(function (p) { return p.data.face === TNL_F[el][i]; }), no = !has && q.left.indexOf(i) < 0; return '<span class="vb ' + (has ? 'ok' : no ? '' : 'bad') + '"><span>' + TNL_F[el][i] + '</span> · <b>' + (has ? 'اتصوّر' : no ? 'ماينفعش' : 'ناقص') + '</b></span>'; }).join('') + (q.need > 2 ? '<span class="vb"><span>المطلوب:</span> <b class="vn">' + q.need + '</b></span>' : '') + '</div>';
 }
 function tnlNoForm(z, m, x, s) {
   var el = tnlEl(m, s), q = tnlState(x, s), a = '<button type="button" class="chip tog'; if (!z.no) return ''; if (q.two && !z.nof) z.nof = q.left.length === 2 ? 'both' : q.left[0] === 1 ? 'no_in' : 'no_out';
