@@ -96,10 +96,15 @@ function tnoSave(t, kind, st, parent, data, ph) {
 function tnoDrop(r) { TNO.l = TNO.l.filter(function (x) { return x !== r; }); delete TNO.mem[r.op]; if (r.ph) delete TNO.ph[r.id]; return TNODB.del(r).catch(tnQuiet); }
 
 // ---------- الرفع ----------
+/** خطوة (أو خطوة أم) لسه السيرفر ما عندوش، وهتتبعت: اللي مربوط بيها بيستناها. لو هي نفسها واقفة أو مستنية حاجة واقفة ما بتوقّفش حد: القاعدة بتحتفظ برقمها، والربط بيكمل لما توصل. */
+function tnoStepWait(l, t, id) {
+  if (!id || tnCur(t) && tnCur(t).items[id]) return false; var left = l.filter(function (r) { return !r.done && !r.fin; }), dead = function (k, seen) { return !!k && seen.indexOf(k) < 0 && left.some(function (r) { return r.id === k && (r.stop || dead(r.parent, seen.concat(k)) || dead((r.data || {}).gen, seen.concat(k)) || dead((r.data || {}).place, seen.concat(k))); }); };
+  return left.some(function (r) { return r.id === id; }) && !dead(id, []);
+}
 /** اللي ينفع يتبعت: اللي جوه مكان أو على صورة لسه ما وصلوش بيستنى، والتعديل بيستنى اللي قبله. ميعاد المحاولة (next) بيتشاف بره. */
 function tnoCan() {
   var l = tnoMine(), un = {}; l.forEach(function (r) { if (!r.done && !r.fin) un[r.id] = 1; });
-  return l.filter(function (r) { return !r.stop && (r.done || r.fin || !un[r.parent] && !un[(r.data || {}).gen] && !un[(r.data || {}).place] && !l.some(function (x) { return x !== r && !x.done && !x.fin && (x.op === r.prev || x.op === r.after && !x.stop); })); });
+  return l.filter(function (r) { return !r.stop && (r.done || r.fin || !un[r.parent] && !un[(r.data || {}).gen] && !un[(r.data || {}).place] && !tnoStepWait(l, r.t, (r.data || {}).step) && !tnoStepWait(l, r.t, (r.data || {}).grp) && !l.some(function (x) { return x !== r && !x.done && !x.fin && (x.op === r.prev || x.op === r.after && !x.stop); })); });
 }
 function tnoNext() { var now = Date.now(); return tnoCan().filter(function (r) { return r.next <= now; })[0]; }
 function tnoLater(ms) { clearTimeout(TNO.timer); TNO.timer = setTimeout(tnoRun, ms); }

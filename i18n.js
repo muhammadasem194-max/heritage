@@ -1231,6 +1231,8 @@
     '✔ الصورة اتنقلت': '✔ Photo moved',
     'أماكن متسجلة مرتين بنفس الاسم': 'Places recorded twice with the same name',
     'أعمدة': 'Columns',
+    'خطوتها لسه ما وصلتش': 'Its step has not arrived yet',
+    'خطوتها لسه ما وصلتش السيرفر. الصورة في مكانها، وهتتربط لوحدها لما الخطوة توصل.': 'Its step has not reached the server yet. The photo is in its place, and will link on its own when the step arrives.',
     'مفيش نت. هيترفع لوحده لما النت يرجع.': 'No internet. It will upload by itself when the connection is back.',
     'الرفع وقف، وبيجرّب تاني لوحده.': 'The upload stopped and is retrying by itself.',
     'بيترفع دلوقتي.': 'Uploading now.',
