@@ -7,7 +7,7 @@ var SB = (function () {
   function cfg() { var c = window.HERITAGE_CONFIG || {}; return { url: String(c.supabaseUrl || '').replace(/\/$/, ''), key: c.supabaseKey || '' }; }
   function enabled() { if (typeof MOCK !== 'undefined' && MOCK) return true; var c = cfg(); return !!(c.url && c.key); }
   function load() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
-  function save(s) { if (s) localStorage.setItem(KEY, JSON.stringify(s)); else { localStorage.removeItem(KEY); localStorage.removeItem('hc_me'); } }
+  function save(s) { if (s) localStorage.setItem(KEY, JSON.stringify(s)); else { localStorage.removeItem(KEY); localStorage.removeItem('hc_me'); try { indexedDB.deleteDatabase('tn_snap'); } catch (e) { } } /* نسخة المعاينة اللي على الموبايل (tenders-snap.js) بتتمسح مع أي خروج */ }
   function fromToken(j) {
     return { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (+j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || '' };
   }

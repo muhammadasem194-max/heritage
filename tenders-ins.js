@@ -30,7 +30,7 @@ function tniIs(k) { return function (i) { return i.data.type === k; }; }
 function tniKind(i) { var d = i.data; return esc(d.type === 'facade' ? 'واجهة ' + (TNI_DIR[d.dir] || d.dir || '') : d.type === 'space' ? tniLv(d.lv) : d.s != null ? tniSurf(d.s) : d.type || ''); }
 function tniCode(i) { return i.code ? '<span class="code nt" dir="ltr">' + esc(i.code) + '</span>' : '<span class="vb wait">الكود بعد الرفع</span>'; }
 function tniState(i) { var r = i.wait; return !r ? '' : r.stop ? ' <span class="vb bad">ما دخلش</span>' : ' <span class="vb wait">على الموبايل</span>'; }
-function tniBoq(c, d) { var b = d.boq && c.items[d.boq]; return b ? '<span>بند</span> <span class="nt">' + esc((b.data.no || '') + ' — ' + boqShort(b.data.title)) + '</span>' + (b.del ? ' <span class="vb bad">البند اتمسح</span>' : '') : '<span>مالوش بند</span>'; }
+function tniBoq(c, d) { var b = d.boq && c.items[d.boq]; return d.boq && !b && c.kept ? '<span>البند متسجل، واسمه بيظهر مع النت</span>' : b ? '<span>بند</span> <span class="nt">' + esc((b.data.no || '') + ' — ' + boqShort(b.data.title)) + '</span>' + (b.del ? ' <span class="vb bad">البند اتمسح</span>' : '') : '<span>مالوش بند</span>'; }
 
 // ================= الصور =================
 /** الصورة: من الذاكرة، أو من الموبايل لو لسه ما اترفعتش، أو من الدرايف. */
@@ -243,6 +243,7 @@ function tniDmg(id, parent, rid, gen, back) {
   var m = tniAll(id), c = tnCur(id), old = tniOld(id, rid), d = old ? old.data : {}, g = m[gen || d.gen], st = tniSt(old, back), l = tnBoqs(c), p = tnPaths(l), opt = [['', '— اختار —'], ['-', 'مالوش بند']];
   if (!g) return toast('صوّر صورة عامة للمكان الأول.', 5000);
   l.forEach(function (b, i) { if (!b.data.section) opt.push([b.id, (b.data.no || '') + ' — ' + boqShort(b.data.title) + (p[i].name ? ' (' + boqShort(p[i].name) + ')' : ''), 1]); });
+  if (c.kept && d.boq && !c.items[d.boq]) opt.push([d.boq, 'البند المتسجل (اسمه بيظهر مع النت)']);
   var ty = TNI_DMG.slice(); if (d.dtype && ty.indexOf(d.dtype) < 0) ty.push(d.dtype);
   tniOpen(old ? 'تعديل التلف' : 'تلف جديد', [{ k: 'xy', l: 'دوس على مكان التلف في الصورة', t: 'raw', full: 1, req: 1, html: '<div class="tnpic pick" onclick="tniMark(event,this)">' + tniImg(g) + '<i class="tnmk hide" id="tn_mk"></i></div><div class="muted" data-pherr="' + g.id + '"></div>' },
     { k: 'dtype', l: 'نوع التلف', t: 'sel', req: 1, opt: [['', '— اختار —']].concat(ty.map(function (x) { return [x, x]; })) }, { k: 'sev', l: 'الدرجة', t: 'sel', opt: [['', '— اختار —']].concat(TNI_SEV.map(function (x) { return [x, x]; })) }, { k: 'boq', l: 'بند المقايسة', t: 'sel', req: 1, full: 1, opt: opt }, { k: 'note', l: 'ملاحظة', t: 'area', max: 1000, hint: TNI_WARN }],

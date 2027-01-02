@@ -42,19 +42,24 @@ function tnListGet() {
     if (s !== TN || s.me !== vMe() || n < (s.lg || 0)) return l;
     var had = JSON.stringify(s.l), nav = !s.l; s.lg = n; s.l = l; s.err = ''; if (s.run === p) { s.run = null; s.at = Date.now(); } else if (s.at && !s.run) s.at = Date.now();
     if (nav) drawNav(); if (had !== JSON.stringify(l)) tnDraw(); return l;
-  }), TN_LIST_MS).then(function (l) { if (s.run === p) s.run = null; return l; }, function (e) { if (s.run === p) s.run = null; s.err = e.message; s.at = Date.now(); if (s === TN) tnDraw(); throw e; });
+  }), TN_LIST_MS).then(function (l) { if (s.run === p) s.run = null; return l; }, function (e) { if (s.run === p) s.run = null; s.err = e.message; s.at = Date.now(); if (s === TN) tnDraw(); if (!s.l && TNX.backList && !tnAuth(e)) TNX.backList(); throw e; });
 }
 
 /** بيسحب اللي اتغيّر بس بعد آخر رقم عنده. */
 function tnPull(id) {
   var s = tnS(), c = s.t[id] = s.t[id] || { items: {}, seq: 0, d: null, err: '', at: 0, run: null, pend: {}, last: {} };
-  var step = function () {
-    return tnTime(vRpc('tn_pull', { p_tender: id, p_since: c.seq }), 60000).then(function (r) { r.items.forEach(function (i) { c.items[i.id] = i; }); c.seq = r.seq; var more = r.more, n = r.items.length; delete r.items; delete r.seq; c.new = c.new || n > 0; if (more) return step(); return r; });
+  var box = null, step = function () {
+    if (!c.seq) box = {}; // من الأول: القديم بيفضل معروض لحد ما الجديد يكمل، فسجل اتمسح ما بيفضلش من نسخة الموبايل
+    return tnTime(vRpc('tn_pull', { p_tender: id, p_since: c.seq }), 60000).then(function (r) { r.items.forEach(function (i) { (box || c.items)[i.id] = i; }); c.seq = r.seq; var more = r.more, n = r.items.length; delete r.items; delete r.seq; c.new = c.new || n > 0; if (more) return step(); return r; });
   };
   if (c.run) return c.run.catch(function () { }).then(function () { return tnPull(id); });
+  if (!c.d && TNX.back) setTimeout(function () { if (c.run && !c.d) TNX.back(id); }, 8000);
   return c.run = step().then(function (r) {
-    var ch = c.new || JSON.stringify(c.d) !== JSON.stringify(r); c.new = false; c.d = r; c.err = ''; c.at = Date.now(); c.run = null; c.hist = null; return ch;
-  }, function (e) { c.run = null; c.err = e.message; c.at = Date.now(); if (/مش مفتوح لحسابك/.test(e.message)) { c.d = null; c.items = {}; c.seq = 0; e.shut = true; } throw e; });
+    if (box) c.items = box; var ch = c.new || c.kept || JSON.stringify(c.d) !== JSON.stringify(r); c.new = false; c.kept = 0; c.d = r; c.err = ''; c.at = Date.now(); c.run = null; c.hist = null; if (ch && TNX.saved) TNX.saved(id, c); return ch;
+  }, function (e) {
+    c.run = null; c.err = e.message; c.at = Date.now(); if (box) c.seq = 0;
+    if (/مش مفتوح لحسابك/.test(e.message)) { c.d = null; c.items = {}; c.seq = 0; c.kept = 0; e.shut = c.shut = true; if (TNX.saved) TNX.saved(id, null); } else if (!c.d && TNX.back && !tnAuth(e)) TNX.back(id); throw e;
+  });
 }
 function tnCur(id) { return tnS().t[id]; }
 function tnAll(c, kind) {
@@ -262,7 +267,7 @@ V.P.tenders = function (st) {
   var n = function (k) { return l.list.filter(function (t) { return t.status === k; }).length; };
   V.after = tnListDraw;
   return vHero('الدراسات والعطاءات', TNX.sub, (l.create ? '<button class="btn small light" onclick="tnTenForm()">' + ic('plus') + '<span>عطاء جديد</span></button>' : '') + (tnOwner() ? '<button class="btn small light" onclick="vgo(\'tenders/approve\')">' + ic('shield') + '<span>اعتماد المديرين</span></button>' : '')) +
-    top + tnWait(l) + (l.list.length ? vTabs([['all', 'الكل', 'grid', l.list.length]].concat(Object.keys(TN_ST).map(function (k) { return [k, TN_ST[k][0], TN_ST[k][2], n(k)]; })), st, 'tenders') +
+    top + (l.kept ? TNX.keptBar(l.kept, true) : tnWait(l)) + (l.list.length ? vTabs([['all', 'الكل', 'grid', l.list.length]].concat(Object.keys(TN_ST).map(function (k) { return [k, TN_ST[k][0], TN_ST[k][2], n(k)]; })), st, 'tenders') +
       '<div class="vbar"><input type="search" id="tn_q" data-q placeholder="ابحث باسم العطاء أو الجهة أو الرقم" aria-label="بحث" value="' + esc(s.q) + '" oninput="TN.q=this.value;tnListDraw()"></div><div id="tnl" data-st="' + st + '"></div>'
       : tnMgr() && !l.create ? '' : '<section class="card">' + vEmpty(l.create ? 'لسه مفيش عطاءات. دوس «عطاء جديد» علشان تبدأ.' : 'مفيش عطاءات مفتوحة لحسابك. مدير القسم هو اللي بيضيفك لفريق العطاء.') + '</section>');
 };
@@ -359,12 +364,13 @@ V.P.tender = function (id, tab) {
   if (!c.d) return (TNX.bar ? TNX.bar(id) : '') + (c.err ? tnFailed(c.err, 'TN.t={};vRR()') : '<div class="card"><div class="empty">بحمّل العطاء…</div></div>');
   var t = c.d.tender, dec = c.d.conflicts.length + c.d.held.length, w = c.d.can.write, tabs = [['info', 'البيانات', 'file'], ['docs', 'المستندات', 'folder', tnAll(c, 'doc').length], dec ? ['fix', 'محتاج قرار', 'warn', dec] : null, ['log', 'السجل', 'history']], draw = { info: tnInfo, docs: tnDocs, fix: tnFixTab, log: tnLog };
   TNX.tabs.forEach(function (x, i) { tabs.splice(2 + i, 0, [x[0], x[1], x[2], x[3](c)]); draw[x[0]] = x[4]; });
-  var awt = TNX.award && TNX.award.tab(c, t); if (awt) { tabs.splice(tabs.length - 1, 0, awt); draw.award = TNX.award.draw; }
-  tab = tabs.some(function (x) { return x && x[0] === tab; }) ? tab : 'info';
+  if (c.kept) tabs = tabs.filter(function (x) { return x && (x[0] === 'steps' || x[0] === 'ins'); }); // الباقي مش على الموبايل
+  var awt = !c.kept && TNX.award && TNX.award.tab(c, t); if (awt) { tabs.splice(tabs.length - 1, 0, awt); draw.award = TNX.award.draw; }
+  tab = tabs.some(function (x) { return x && x[0] === tab; }) ? tab : c.kept ? 'ins' : 'info';
   V.title = t.name; V.crumb = [['الدراسات والعطاءات', 'tenders'], ['<span class="nt">' + esc(t.no) + '</span>']];
   var shut = t.status === 'awarded' || t.status === 'lost', mate = c.d.team.some(function (m) { return m.id === vMe() && m.on; });
-  return '<section class="card vdh"><span class="vdh-i">' + ic('file') + '</span><div class="grow"><div class="row" style="gap:8px"><span class="code nt">' + esc(t.no) + '</span>' + tnChip(t.status) + '</div><h2 class="nt">' + esc(t.name) + '</h2><div class="muted"><span class="nt">' + esc(t.client) + '</span>' + (t.client ? ' · ' : '') + tnDue(t) + '</div></div>' + (c.d.can.manage && !shut ? '<div class="vacts">' + vBtn('تعديل', 'tnTenForm(\'' + id + '\')', 'edit') + '</div>' : '') + '</section>' +
-    (c.err ? '<div class="alert warn">البيانات دي من آخر تحميل، والتحديث وقف: ' + esc(c.err) + '</div>' : '') +
+  return '<section class="card vdh"><span class="vdh-i">' + ic('file') + '</span><div class="grow"><div class="row" style="gap:8px"><span class="code nt">' + esc(t.no) + '</span>' + tnChip(t.status) + '</div><h2 class="nt">' + esc(t.name) + '</h2><div class="muted"><span class="nt">' + esc(t.client) + '</span>' + (t.client ? ' · ' : '') + tnDue(t) + '</div></div>' + (c.d.can.manage && !shut && !c.kept ? '<div class="vacts">' + vBtn('تعديل', 'tnTenForm(\'' + id + '\')', 'edit') + '</div>' : '') + '</section>' +
+    (c.kept ? TNX.keptBar(c.kept) : c.err ? '<div class="alert warn">البيانات دي من آخر تحميل، والتحديث وقف: ' + esc(c.err) + '</div>' : '') +
     (shut ? '<div class="alert warn">' + ic('lock') + ' <span>العطاء مقفول للقراية بس.</span>' + (TNX.award ? TNX.award.line(t) : '') + '</div>' : !w ? '<div class="alert warn row"><span class="grow">' + (c.d.can.manage && !mate ? 'التسجيل لفريق العطاء بس، وإنت مش فيه.' : 'بتشوف العطاء ده من غير تسجيل.') + '</span>' + (c.d.can.manage && !mate && tnFitMe() ? tnBtn('u' + vMe(), 'ضيفني للفريق', 'tnMember(\'' + id + '\',\'' + vMe() + '\',true)', 'plus') : '') + '</div>' : '') +
     vTabs(tabs, tab, 'tender/' + id) + draw[tab](id, c, t, w);
 };
