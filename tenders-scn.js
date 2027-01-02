@@ -62,7 +62,8 @@ function tnlOnly(id) { return !!(TN.slo && TN.slo[id]); }
 // ---------- «خلصنا الموقع» ----------
 /** إشعار للمديرين بالناقص، وما بيمنعش حد يمشي. بيتكتب على الموبايل باسم صاحبه، وبيتبعت لما النت يبقى موجود، ورقمه ثابت فما بيتكررش. */
 function tnlLefts() { try { return JSON.parse(localStorage.getItem('tn_left_' + vMe()) || '[]'); } catch (e) { return []; } }
-function tnlLeftPut(l) { var k = 'tn_left_' + vMe(); if (l.length) localStorage.setItem(k, JSON.stringify(l)); else localStorage.removeItem(k); }
+/** false = الموبايل مش قادر يخزّن، واللي كان متخزّن زي ما هو. */
+function tnlLeftPut(l) { var k = 'tn_left_' + vMe(); try { if (l.length) localStorage.setItem(k, JSON.stringify(l)); else localStorage.removeItem(k); return true; } catch (e) { return false; } }
 function tnlLeftBar(id, c) {
   var q = tnlLefts().filter(function (x) { return x.t === id; })[0], d = c.d.left, n = function (t, v) { return v ? ' · <span>' + t + '</span> <b class="vn">' + v + '</b>' : ''; };
   return (q ? '<div class="alert warn" style="margin:8px 0 0">«خلصنا الموقع» لسه على الموبايل، وهتتبعت للمديرين لما النت يرجع.</div>' : '') + (d ? '<div class="alert" style="margin:8px 0 0"><span>آخر «خلصنا الموقع»:</span> <span class="nt">' + esc(d.by) + '</span> · ' + tnzAt(d.at) + n('ناقص', d.miss) + n('كان لسه على الموبايل:', d.pend) + n('صور ما كانتش وصلت:', d.late) + '</div>' : '');
@@ -70,14 +71,20 @@ function tnlLeftBar(id, c) {
 function tnlLeftAsk(id) {
   var m = tniAll(id), x = tnlIdx(m), n = tnlCount(x), pend = tnoMine(id).length, l = n.l.map(tnlName).join('، ').slice(0, 300), q = function (t, v) { return v ? '\n' + t + ' ' + v : ''; };
   askBox({ icon: 'pin', title: 'خلصنا الموقع؟', text: (n.miss ? 'أماكن ناقصة: ' + n.miss + '\n' + l : 'مفيش أماكن ناقصة في السيناريو.') + q('حاجات لسه على الموبايل:', pend) + q('صور محسوبة ولسه ما وصلتش السيرفر:', n.late) + '\nالمديرين هيوصلهم إشعار بالناقص. تقدر تمشي وتكمّل بعدين عادي.', ok: 'خلصنا الموقع', cancel: 'رجوع' }).then(function (y) {
-    if (!y) return; tnlLeftPut(tnlLefts().filter(function (r) { return r.t !== id; }).concat([{ op: tnId(), t: id, at: new Date().toISOString(), miss: n.miss, pend: pend, late: n.late, list: l }])); toast(navigator.onLine === false ? 'محفوظ على الموبايل، وهيتبعت للمديرين لما النت يرجع.' : 'بيتبعت للمديرين…', 4000); tnDraw(id); tnlLeftGo();
+    if (!y) return; var r = { op: tnId(), t: id, at: new Date().toISOString(), miss: n.miss, pend: pend, late: n.late, list: l }, kept = tnlLeftPut(tnlLefts().filter(function (q) { return q.t !== id; }).concat([r]));
+    if (!kept && navigator.onLine === false) return toast('ما اتحفظتش: مساحة الموبايل خلصانة ومفيش نت. فضّي مساحة أو استنى النت، وجرّب تاني.', 8000);
+    toast(navigator.onLine === false ? 'محفوظ على الموبايل، وهيتبعت للمديرين لما النت يرجع.' : 'بيتبعت للمديرين…', 4000); tnDraw(id); tnlLeftGo(kept ? null : r);
   });
 }
-function tnlLeftGo() {
-  var me = vMe(), r = tnlLefts()[0]; if (!r || TN.lrun || navigator.onLine === false || !signedIn() || !PROF || PROF.off || PROF.status !== 'active') return; TN.lrun = true; var s = TN;
-  var drop = function () { if (vMe() === me) tnlLeftPut(tnlLefts().filter(function (x) { return x.op !== r.op; })); };
-  return tnTime(tnRpc('tn_left', { p_tender: r.t, p_op: r.op, p_at: r.at, p_miss: r.miss, p_pend: r.pend, p_list: r.list, p_late: r.late || 0 }).then(tnTrue), 30000).then(function () { drop(); s.lrun = false; toast('✔ المديرين وصلهم إنكم خلصتوا الموقع', 4000); tnPull(r.t).catch(tnQuiet).then(function () { tnDraw(r.t); }); return tnlLeftGo(); }, function (e) {
-    s.lrun = false; if (tnAuth(e) || e.lost || tnoNet(e)) return; drop(); toast('«خلصنا الموقع» ما وصلتش. ' + e.message, 6000); tnDraw(r.t); return tnlLeftGo();
+/** one: طلب الموبايل ما قدرش يخزّنه، فبيتبعت على طول، ولو ما وصلش المستخدم بيعرف ويدوس تاني. */
+function tnlLeftGo(one) {
+  var me = vMe(), r = one || tnlLefts()[0], lost = function (m) { toast('«خلصنا الموقع» ما اتبعتتش وما اتحفظتش على الموبايل. جرّب تاني.' + (m ? ' ' + m : ''), 8000); };
+  if (!r) return; if (TN.lrun) { if (one) setTimeout(function () { if (vMe() === me) tnlLeftGo(one); }, 1000); return; } if (navigator.onLine === false || !signedIn() || !PROF || PROF.off || PROF.status !== 'active') { if (one) lost(); return; } TN.lrun = true; var s = TN;
+  var drop = function () { if (!one && vMe() === me) tnlLeftPut(tnlLefts().filter(function (x) { return x.op !== r.op; })); };
+  return tnTime(tnRpc('tn_left', { p_tender: r.t, p_op: r.op, p_at: r.at, p_miss: r.miss, p_pend: r.pend, p_list: r.list, p_late: r.late || 0 }).then(function (x) { if (!x || x.status !== 'ok' && x.status !== 'dup') throw tnE(TN_ODD, 'lost'); return x; }), 30000).then(function (x) {
+    drop(); s.lrun = false; toast(x.status === 'dup' ? 'اتبعتت للمديرين قبل كده من أقل من ساعة، وعدد الناقص زي ما هو.' : '✔ المديرين وصلهم إنكم خلصتوا الموقع', 5000); tnPull(r.t).catch(tnQuiet).then(function () { tnDraw(r.t); }); return tnlLeftGo();
+  }, function (e) {
+    s.lrun = false; if (tnAuth(e) || e.lost || tnoNet(e)) { if (one) lost(); return; } drop(); toast('«خلصنا الموقع» ما وصلتش. ' + e.message, 6000); tnDraw(r.t); return tnlLeftGo();
   });
 }
 function tnlFree(id, w, left) { return w ? '<div class="sl-f">' + vBtn('صورة بره الخطوات', 'tnlOpen(\'' + id + '\',\'\')', 'camera', 'secondary') + (left ? vBtn('خلصنا الموقع', 'tnlLeftAsk(\'' + id + '\')', 'pin', 'pri') : '') + '</div>' : ''; }
