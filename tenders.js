@@ -260,13 +260,13 @@ function tnDue(t) {
 V.P.tenders = function (st) {
   V.title = 'الدراسات والعطاءات'; V.crumb = [['الرئيسية', 'home'], ['الدراسات والعطاءات']];
   if (!tnMay()) return vDeny();
-  if (st === 'approve') return tnApprovePage();
+  if (st === 'approve') return tnApprovePage(); if (TNX.pages && TNX.pages[st]) return TNX.pages[st]();
   var s = tnS(), l = s.l; st = TN_ST[st] ? st : 'all';
   if (!s.run && Date.now() - s.at > 15000) tnListGet().catch(tnQuiet);
   var top = TNX.top ? TNX.top() : ''; if (!l) return s.err ? top + tnFailed(s.err, 'TN.err=\'\';TN.at=0;vRR()') : '<div class="card"><div class="empty">بحمّل العطاءات…</div></div>';
   var n = function (k) { return l.list.filter(function (t) { return t.status === k; }).length; };
   V.after = tnListDraw;
-  return vHero('الدراسات والعطاءات', TNX.sub, (l.create ? '<button class="btn small light" onclick="tnTenForm()">' + ic('plus') + '<span>عطاء جديد</span></button>' : '') + (tnOwner() ? '<button class="btn small light" onclick="vgo(\'tenders/approve\')">' + ic('shield') + '<span>اعتماد المديرين</span></button>' : '')) +
+  return vHero('الدراسات والعطاءات', TNX.sub, (l.create ? '<button class="btn small light" onclick="tnTenForm()">' + ic('plus') + '<span>عطاء جديد</span></button>' : '') + (tnOwner() ? '<button class="btn small light" onclick="vgo(\'tenders/approve\')">' + ic('shield') + '<span>اعتماد المديرين</span></button>' : '') + (TNX.hero ? TNX.hero() : '')) +
     top + (l.kept ? TNX.keptBar(l.kept, true) : tnWait(l)) + (l.list.length ? vTabs([['all', 'الكل', 'grid', l.list.length]].concat(Object.keys(TN_ST).map(function (k) { return [k, TN_ST[k][0], TN_ST[k][2], n(k)]; })), st, 'tenders') +
       '<div class="vbar"><input type="search" id="tn_q" data-q placeholder="ابحث باسم العطاء أو الجهة أو الرقم" aria-label="بحث" value="' + esc(s.q) + '" oninput="TN.q=this.value;tnListDraw()"></div><div id="tnl" data-st="' + st + '"></div>'
       : tnMgr() && !l.create ? '' : '<section class="card">' + vEmpty(l.create ? 'لسه مفيش عطاءات. دوس «عطاء جديد» علشان تبدأ.' : 'مفيش عطاءات مفتوحة لحسابك. مدير القسم هو اللي بيضيفك لفريق العطاء.') + '</section>');

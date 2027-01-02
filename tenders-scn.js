@@ -39,7 +39,7 @@ function tnlDone(id, rid, on) { var m = tniAll(id), s = m[rid]; if (!s) return; 
 
 // ================= شاشة الخطوات =================
 function tnlTab(id, c, t, w) {
-  var m = tniAll(id), x = tnlIdx(m), on = tnS().on, full = w && !c.kept, one = full ? vBtn('إضافة خطوة', 'tnStepForm(\'' + id + '\')', 'plus', 'ghost') : '', h = tnoBar(id);
+  tndGet(); var m = tniAll(id), x = tnlIdx(m), on = tnS().on, full = w && !c.kept, one = full ? vBtn('إضافة خطوة', 'tnStepForm(\'' + id + '\')', 'plus', 'ghost') : '', h = tnoBar(id);
   if (!x.heads.length) return h + (full ? vSec('سيناريو المعاينة', tnScnBox(id, c), one) : vSec('خطوات المعاينة', vEmpty('لسه مفيش خطوات.'))) + tnlFree(id, w);
   h += vSec('خطوات المعاينة', tnlTop(id, c, m, x), full ? '<span class="vacts">' + vBtn('سيناريو جديد', 'tnScnOpen(\'' + id + '\')', 'projects', 'secondary') + one + '</span>' : '');
   var only = tnlOnly(id), l = x.heads.map(function (s, i) { return only && !tnlPts(x, s).some(function (p) { return tnlOpenYet(x, p); }) ? '' : tnlCard(id, c, m, x, s, i, w, full, on, only); }).join('');
@@ -168,7 +168,7 @@ function tnlNoSave() {
 function tnlNoDel(k) { var z = TN.sh, o = {}; o[k] = ''; tnlStep(z.id, z.step, o).then(function (r) { toast(r, 3000); z.face = ''; tnDraw(z.id); if (TN.sh === z && $('sl_sheet')) tnlSheet(); }); }
 function tnlPics(id, m, x, z) {
   var l = z.step ? x.ph[z.step] || [] : []; if (!l.length) return '';
-  return '<div class="sl-p">' + l.map(function (p) { var q = m[p.parent]; return '<figure onclick="tniShow(\'' + id + '\',\'' + p.id + '\')">' + tniImg(p) + '<figcaption>' + (p.data.face ? esc(p.data.face) : q ? tniCode(q) : '') + '</figcaption>' + (p.wait ? '<small>على الموبايل</small>' : p.file ? '<small class="ok">اترفعت</small>' : '<small>ما اترفعتش</small>') + '</figure>'; }).join('') + '</div>';
+  return '<div class="sl-p">' + l.map(function (p) { var q = m[p.parent]; return '<figure onclick="tniShow(\'' + id + '\',\'' + p.id + '\')">' + tniImg(p) + '<figcaption>' + (p.data.face ? esc(p.data.face) : q ? tniCode(q) : '') + '</figcaption>' + (p.data.dmg || p.data.dmgx ? '<small class="dm-n">' + (p.data.dmg === '-' ? 'مفيش تلف' : '<span>تلف:</span> <b class="vn">' + (tndSel(p.data).c.length + (p.data.dmgx ? 1 : 0)) + '</b>') + '</small>' : '') + (p.wait ? '<small>على الموبايل</small>' : p.file ? '<small class="ok">اترفعت</small>' : '<small>ما اترفعتش</small>') + '</figure>'; }).join('') + '</div>';
 }
 function tnlSheet() {
   var z = TN.sh, id = z.id, c = tnCur(id), m = tniAll(id), x = tnlIdx(m), s = z.step && m[z.step], h = s && (tnlHead(m, s) || s), w = c.d && c.d.can.write, sp = m[z.sp], full = w && !c.kept, y = document.querySelector('#vm .vm-c'), top = y && $('sl_sheet') ? y.scrollTop : 0;
@@ -190,7 +190,6 @@ function tnlNewOpt(z, k) { return '<option value="+"' + (z[k] === '+' ? ' select
 function tnlInp(k, l, v, ph) { return '<label for="sl_' + k + '">' + l + '</label><input id="sl_' + k + '" class="nt" dir="auto" maxlength="120" value="' + esc(v || '') + '" placeholder="' + (ph || '') + '" oninput="TN.sh.' + k + '=this.value">'; }
 function tnlNewSp(z) { return z.sp !== '+' ? '' : tnlInp('spn', 'اسم المكان', z.spn) + (z.el === 'S' ? '' : '<label for="sl_lv">الدور</label><select id="sl_lv" onchange="tnlSet(\'lv\',this.value)">' + tniOpts('space').map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === z.lv ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'); }
 function tnlNewPl(z) { return z.pl !== '+' ? '' : tnlInp('nm', 'اسم العنصر', z.nm) + '<div class="muted">هيتسجل مع أول صورة، ويتربط بكود اللوحة بعدين.</div>'; }
-function tnlDmg() { return ''; }
 /** المربوط بالصورة بيتحدد من لحظة الدوس. تغيير الشاشة والكاميرا مفتوحة ما بيغيّرش حاجة. */
 function tnlShoot() {
   var z = TN.sh, id = z.id, m = tniAll(id), to = tnlWhere(m), step = z.step; if (to.no) return toast(to.no, 4000);
@@ -198,9 +197,9 @@ function tnlShoot() {
   tniShoot(id, to.make || to.id, 'general', { data: Object.assign(step ? { step: step } : {}, tnlMore(z)), then: function (at) { tnlBind(id, step, at); if (TN.sh === z && $('sl_sheet')) { tnlAfter(z, at); tnlSheet(); } } });
 }
 /** اللي بيتسجل مع الصورة غير مكانها وخطوتها. */
-function tnlMore(z) { var m = tniAll(z.id), f = tnlFace(z, m, tnlIdx(m)); return f ? { face: f } : {}; }
+function tnlMore(z) { var m = tniAll(z.id), f = tnlFace(z, m, tnlIdx(m)); var o = z.dm && tndAny(z.dm) ? tndData(z.dm) : {}; if (f) o.face = f; return o; }
 /** بعد الصورة: المكان اللي اتعمل بيبقى هو المختار، والوش بيتنقل للي بعده. */
-function tnlAfter(z, at) { var m = tniAll(z.id), p = m[at], t = tnlTopOf(m, p); if (!p || !t) return; z.sp = t.id; z.pl = p === t ? '' : p.id; z.spn = z.nm = z.lv = z.face = ''; TN.slp[z.id] = t.id; }
+function tnlAfter(z, at) { var m = tniAll(z.id), p = m[at], t = tnlTopOf(m, p); if (!p || !t) return; z.sp = t.id; z.pl = p === t ? '' : p.id; z.spn = z.nm = z.lv = z.face = ''; z.dm = null; TN.slp[z.id] = t.id; }
 /** أول صورة لعنصر لسه من غير مكان: مكانه بيتحفظ على الخطوة، فاللي بعده يلاقيه جاهز. */
 function tnlBind(id, step, at) {
   var m = tniAll(id), s = step && m[step], p = s && m[s.data.place], n = m[at]; if (!s || !s.data.el || !n || tnlPlEl(n) !== s.data.el || p && tnlPlEl(p) === s.data.el) return;
@@ -215,8 +214,8 @@ function tnlTake() { var z = TN.sh, m = tniAll(z.id), l = tnlIdx(m).loose[tnlWhe
 /** في شاشة الصورة: خطوتها، وتغييرها بدوسة. */
 function tnlInfo(id, p, w) {
   var c = tnCur(id); if (!tnlOn(c)) return ''; var m = tniAll(id), x = tnlIdx(m), s = m[p.data.step], fs = TNL_F[tnlPlEl(m[p.parent])], fc = p.data.face || '', n = function (h, q) { return (x.heads.indexOf(h) + 1) + '. ' + (q === h ? h.data.title : tnlName(q)); };
-  if (!w) return '<div class="muted">' + (fc ? '<span>' + esc(fc) + '</span> · ' : '') + (s ? '<span>الخطوة:</span> <span class="nt">' + esc(n(tnlHead(m, s) || s, s)) + '</span>' : p.data.step ? 'خطوتها اتشالت' : '') + '</div>';
-  return (p.data.step && !s ? '<div class="alert warn">خطوتها اتشالت. الصورة في مكانها، واختار لها خطوة لو عايز.</div>' : '') + '<label for="sl_ps">الخطوة</label><select id="sl_ps" onchange="tnlPicSet(\'' + id + '\',\'' + p.id + '\',\'step\',this.value)"><option value="">من غير خطوة</option>' + x.heads.map(function (h) { return [h].concat(x.pts[h.id] || []).map(function (q) { return '<option class="nt" value="' + q.id + '"' + (s === q ? ' selected' : '') + '>' + esc((q === h ? '' : '— ') + n(h, q)) + '</option>'; }).join(''); }).join('') + '</select>' + (fs ? '<label for="sl_pf">الوش أو الجزء</label><select id="sl_pf" onchange="tnlPicSet(\'' + id + '\',\'' + p.id + '\',\'face\',this.value)"><option value="">— اختار —</option>' + fs.concat(fc && fs.indexOf(fc) < 0 ? [fc] : []).map(function (f) { return '<option value="' + esc(f) + '"' + (f === fc ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select>' : '');
+  if (!w) return '<div class="muted">' + (fc ? '<span>' + esc(fc) + '</span> · ' : '') + (p.data.dmg || p.data.dmgx ? tndChips(tndSel(p.data)) + ' · ' : '') + (s ? '<span>الخطوة:</span> <span class="nt">' + esc(n(tnlHead(m, s) || s, s)) + '</span>' : p.data.step ? 'خطوتها اتشالت' : '') + '</div>';
+  return (p.data.step && !s ? '<div class="alert warn">خطوتها اتشالت. الصورة في مكانها، واختار لها خطوة لو عايز.</div>' : '') + '<label for="sl_ps">الخطوة</label><select id="sl_ps" onchange="tnlPicSet(\'' + id + '\',\'' + p.id + '\',\'step\',this.value)"><option value="">من غير خطوة</option>' + x.heads.map(function (h) { return [h].concat(x.pts[h.id] || []).map(function (q) { return '<option class="nt" value="' + q.id + '"' + (s === q ? ' selected' : '') + '>' + esc((q === h ? '' : '— ') + n(h, q)) + '</option>'; }).join(''); }).join('') + '</select>' + (fs ? '<label for="sl_pf">الوش أو الجزء</label><select id="sl_pf" onchange="tnlPicSet(\'' + id + '\',\'' + p.id + '\',\'face\',this.value)"><option value="">— اختار —</option>' + fs.concat(fc && fs.indexOf(fc) < 0 ? [fc] : []).map(function (f) { return '<option value="' + esc(f) + '"' + (f === fc ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select>' : '') + '<label>التلف في الصورة دي</label>' + tndInfo(id, p, w);
 }
 function tnlPicSet(id, pid, k, v) { var p = tniAll(id)[pid], o = {}; o[k] = v; if (p) tnlLink(id, [p], o).then(function () { if ($('sl_ps')) tniShow(id, pid); }); }
 /** المطلوب في صفحة المكان، بزرار تصوير لكل خطوة. */

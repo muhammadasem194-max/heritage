@@ -85,7 +85,7 @@ function tniPics(id, m, parent, w, role) {
 
 // ================= الصفحات =================
 function tniTab(id, c, t, w) {
-  var sub = V.p.split('/')[3] || '', m = tniAll(id), dr = tniDraft(), h = tnoBar(id); setTimeout(function () { tniLoad(id); }, 0);
+  var sub = V.p.split('/')[3] || '', m = tniAll(id), dr = tniDraft(), h = tnoBar(id); setTimeout(function () { tniLoad(id); }, 0); if (tnlOn(c)) tndGet();
   if (dr && dr.id === id && !tnOpenF(TN.f)) h += '<div class="alert warn row"><span class="grow">فيه كلام كتبته وما اتحفظش.</span>' + vBtn('كمّله', 'tniResume()', 'edit', 'pri') + vBtn('سيبه', 'tniUndraft();tnDraw()', 'x', 'ghost') + '</div>';
   if (sub !== 'list' && w) h += '<div class="muted" style="margin-bottom:10px">الصورة بتتحفظ بعد ما ترجع من الكاميرا للتطبيق.</div>';
   if (sub === 'list') return tniBack(id, '') + h + tniList(tniKids(m, 'place').concat(tniKids(m, 'damage')));
@@ -247,7 +247,7 @@ function tniDmg(id, parent, rid, gen, back) {
   if (!g) return toast('صوّر صورة عامة للمكان الأول.', 5000);
   l.forEach(function (b, i) { if (!b.data.section) opt.push([b.id, (b.data.no || '') + ' — ' + boqShort(b.data.title) + (p[i].name ? ' (' + boqShort(p[i].name) + ')' : ''), 1]); });
   if (c.kept && d.boq && !c.items[d.boq]) opt.push([d.boq, 'البند المتسجل (اسمه بيظهر مع النت)']);
-  var ty = TNI_DMG.slice(); if (d.dtype && ty.indexOf(d.dtype) < 0) ty.push(d.dtype);
+  var ty = tnlOn(c) ? tndNames(tnlPlEl(m[parent])) : TNI_DMG.slice(); if (d.dtype && ty.indexOf(d.dtype) < 0) ty.push(d.dtype);
   tniOpen(old ? 'تعديل التلف' : 'تلف جديد', [{ k: 'xy', l: 'دوس على مكان التلف في الصورة', t: 'raw', full: 1, req: 1, html: '<div class="tnpic pick" onclick="tniMark(event,this)">' + tniImg(g) + '<i class="tnmk hide" id="tn_mk"></i></div><div class="muted" data-pherr="' + g.id + '"></div>' },
     { k: 'dtype', l: 'نوع التلف', t: 'sel', req: 1, opt: [['', '— اختار —']].concat(ty.map(function (x) { return [x, x]; })) }, { k: 'sev', l: 'الدرجة', t: 'sel', opt: [['', '— اختار —']].concat(TNI_SEV.map(function (x) { return [x, x]; })) }, { k: 'boq', l: 'بند المقايسة', t: 'sel', req: 1, full: 1, opt: opt }, { k: 'note', l: 'ملاحظة', t: 'area', max: 1000, hint: TNI_WARN }],
     back ? back.v : old ? { xy: d.gen === g.id ? d.x + ',' + d.y : '', dtype: d.dtype, sev: d.sev, boq: d.noboq ? '-' : d.boq, note: d.note } : {}, 'dmg', id, [id, parent, rid || '', g.id], st, function (o) {
