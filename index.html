@@ -111,12 +111,16 @@ window.addEventListener('error', function (e) {
   /* الإيميل والكلام الإنجليزي الطويل بيتكسر جوه الكارت بدل ما يطلع بره (word-break لـ Safari أقدم من iOS 15.4). الزراير بتفضل زي ما هي */
   .grow, .muted, .entry, .login-box, .vkv dd { overflow-wrap: anywhere; word-break: break-word; }
   button, .btn { overflow-wrap: normal; word-break: normal; }
-  /* الموبايل: كارت فيه شارات (زي الموظف: آخر يوم والجهاز)، الشارات في سطر لوحدها تحت الاسم والإيميل.
-     Safari أقدم من 15.4 (من غير :has): الشارات بتنزل سطر جديد لما ما يبقاش فيه مكان */
+  /* الأرقام والمبالغ والتواريخ والأوقات والأكواد ما بتتقسمش في النص أبداً */
+  .vn, time, .code { overflow-wrap: normal; word-break: normal; }
+  /* الموبايل، إدارة ملفات الموظفين بس (الكارت اللي كان بيطلع بره): الشارات في سطر لوحدها تحت الاسم والإيميل.
+     Safari أقدم من 15.4 (من غير :has): الشارات بتنزل سطر جديد لما ما يبقاش فيه مكان. باقي القوايم (المشروعات، العمالة) زي ما هي */
   @media (max-width: 700px) {
-    .list-item { flex-wrap: wrap; row-gap: 6px; }
-    .list-item:has(> .chip) > .grow { flex-basis: 100%; min-width: 0; }
-    .vt td { overflow-wrap: anywhere; word-break: break-word; } .vt td > * { min-width: 0; }
+    #empList .list-item { flex-wrap: wrap; row-gap: 6px; }
+    #empList .list-item:has(> .chip) > .grow { flex-basis: 100%; min-width: 0; }
+    /* خانة الجدول: القيمة الطويلة بتنزل تحت العنوان بدل ما تتقسم جنبه */
+    .vt td { flex-wrap: wrap; row-gap: 2px; } .vt td > * { min-width: 0; }
+    .vt td > :not(.vn):not(time):not(.code) { overflow-wrap: anywhere; word-break: break-word; }
   }
   .code { font-family: 'Consolas', 'Courier New', monospace; font-weight: 700; direction: ltr; unicode-bidi: embed; letter-spacing: .3px; }
   .chip { display: inline-block; padding: 3px 10px; border-radius: 99px; background: var(--chip); color: var(--ink); font-size: 12px; margin: 2px; }

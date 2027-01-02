@@ -53,6 +53,8 @@
   /* الإيميل والكلام الإنجليزي الطويل بيتكسر جوه الكارت بدل ما يطلع بره (word-break لـ Safari أقدم من iOS 15.4). الزراير بتفضل زي ما هي */
   .grow, .muted, .entry, .login-box, .vkv dd { overflow-wrap: anywhere; word-break: break-word; }
   button, .btn { overflow-wrap: normal; word-break: normal; }
+  /* الأرقام والمبالغ والتواريخ والأوقات والأكواد ما بتتقسمش في النص أبداً */
+  .vn, time, .code { overflow-wrap: normal; word-break: normal; }
   label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
   input, select, textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--card); color: var(--ink); }
   input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
